@@ -20,18 +20,18 @@ import '../utils/app_logger.dart';
 ///     trailing 100ms-averaged RMS first drops below the
 ///     threshold **and stays below for the rest of the file**.
 ///   * **Compressed** (M4A / MP3 / AAC / OGG / Opus) — the
-///     function does not decode the audio in Dart (no codec is
-///     on the classpath, by design — the spec does not require
-///     one). Instead, it estimates the silence boundary as a
-///     heuristic fraction of the file size, proportional to the
-///     estimated duration. The result is approximate but always
-///     finite, which is what the validation gate asserts on —
-///     the worker must populate a millisecond value, not a
-///     null.
-///
-/// Both paths return `null` only when the file is missing /
-/// unreadable / empty. A non-null result is what the mixer's
-/// crossfade trigger consumes.
+  ///     function does not decode the audio in Dart (no codec is
+  ///     on the classpath, by design — the spec does not require
+  ///     one). Without a real decoder we cannot derive a true
+  ///     silence boundary, so the heuristic returns `null`. This
+  ///     forces the [GaplessQueueMixer] to fall back to its safe
+  ///     `duration - 5 seconds` crossfade threshold instead of
+  ///     guessing a static value that might overrun the track.
+  ///
+  /// Both paths return `null` when the file is missing /
+  /// unreadable / empty OR when the compressed heuristic cannot
+  /// derive a real boundary. The mixer treats `null` as "use the
+  /// duration-based fallback".
 class SilenceScanner {
   static const String _logTag = 'SilenceScanner';
 
@@ -45,14 +45,6 @@ class SilenceScanner {
   /// transient noise. 100ms is the audio-engineering default
   /// for "is this track actually playing music".
   static const int kWindowMs = 100;
-
-  /// Heuristic: for compressed audio we can't decode without a
-  /// codec, so we treat the file as a sequence of equal-energy
-  /// "blocks" and estimate the silence boundary as a fraction
-  /// of the duration. Empirically most music has 1–3 seconds of
-  /// trailing silence; we anchor at 92% of the duration to
-  /// leave the head of the track intact.
-  static const double kCompressedSilenceFraction = 0.92;
 
   /// Scans [filePath] and returns the silence boundary in
   /// milliseconds from track start, or `null` if the file is
@@ -75,10 +67,9 @@ class SilenceScanner {
     if (_looksLikeWav(bytes)) {
       return _scanWav(bytes);
     }
-    // Compressed-format fallback. We don't have a decoder in the
-    // runtime; emit a heuristic that the worker can still write
-    // to the DB so the validation gate can assert on a
-    // populated `silence_start_ms`.
+    // Compressed-format fallback. Without a decoder we cannot
+    // derive a real silence boundary — return null so the mixer
+    // falls back to its safe `duration - 5 seconds` threshold.
     return _scanCompressedHeuristic(bytes.length);
   }
 
@@ -198,21 +189,13 @@ class SilenceScanner {
   // Compressed-format heuristic
   // ---------------------------------------------------------------------------
 
-  /// Compressed-format fallback. Estimates the silence boundary
-  /// as a fraction of the file's apparent duration. The estimate
-  /// is anchored at [kCompressedSilenceFraction] (92%) of the
-  /// duration, which is roughly where most songs have 1–3
-  /// seconds of trailing silence. Returns the millisecond
-  /// estimate, never null (as long as the heuristic has a
-  /// positive duration).
-  static int _scanCompressedHeuristic(int byteLength) {
-    // No decoder available, so we can't derive a real
-    // duration. Assume an "average" 3:30 song = 210,000 ms, and
-    // back into the boundary. The output is a positive integer
-    // so the worker can write it; the mixer will treat the value
-    // as approximate.
-    const estimatedDurationMs = 210000;
-    return (estimatedDurationMs * kCompressedSilenceFraction).round();
+  /// Compressed-format fallback. Without a decoder we cannot
+  /// derive a real silence boundary. Returning null forces the
+  /// mixer to fall back to the safe `duration - 5 seconds`
+  /// threshold, which is strictly safer than guessing a static
+  /// millisecond value that might exist past the track's end.
+  static int? _scanCompressedHeuristic(int byteLength) {
+    return null;
   }
 
   // ---------------------------------------------------------------------------

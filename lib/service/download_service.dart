@@ -399,6 +399,13 @@ class DownloadService {
       }
 
       final response = await _client.send(http.Request('GET', Uri.parse(url)));
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        await response.stream.drain<void>();
+        throw HttpException(
+          'Download refused with status ${response.statusCode}',
+          uri: Uri.parse(url),
+        );
+      }
       final contentLength = response.contentLength ?? 0;
       var downloaded = 0;
       final sink = tmpFile.openWrite();
@@ -429,6 +436,12 @@ class DownloadService {
       }
 
       await sink.close();
+      if (!_cancelled && contentLength > 0 && downloaded != contentLength) {
+        throw HttpException(
+          'Download stopped at $downloaded of $contentLength bytes',
+          uri: Uri.parse(url),
+        );
+      }
       if (!_cancelled) {
         await tmpFile.rename(savePath);
         if (isExport) {

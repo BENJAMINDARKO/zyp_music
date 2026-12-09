@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt_explode;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/utils/app_logger.dart';
+import 'youtube_music_web_resolver.dart';
 
 /// Lightweight, Dart port of PlayTorrio TV's `YouTubeExtractor` + `MusicAudioExtractor`.
 ///
@@ -38,6 +39,37 @@ class YoutubeAudioExtractor {
 
   // --- Client definitions (order = priority for audioOnly short-circuit) ---
   static final List<_YtClient> _clients = [
+    // Guest clients that currently serve the whole file come first.
+    _YtClient(
+      key: 'visionos',
+      id: '101',
+      version: '0.1',
+      userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      context: {
+        'clientName': 'VISIONOS',
+        'clientVersion': '0.1',
+        'deviceMake': 'Apple',
+        'deviceModel': 'RealityDevice14,1',
+        'osName': 'visionOS',
+        'osVersion': '1.3.21O771',
+        'hl': 'en',
+        'gl': 'US',
+      },
+    ),
+    _YtClient(
+      key: 'android_vr_161',
+      id: '28',
+      version: '1.61.48',
+      userAgent:
+          'com.google.android.apps.youtube.vr.oculus/1.61.48 (Linux; U; Android 12; en_US; Oculus Quest 3; Build/SQ3A.220605.009.A1; Cronet/132.0.6808.3)',
+      context: {
+        'clientName': 'ANDROID_VR',
+        'clientVersion': '1.61.48',
+        'hl': 'en',
+        'gl': 'US',
+      },
+    ),
     _YtClient(
       key: 'android_vr',
       id: '28',
@@ -161,6 +193,153 @@ class YoutubeAudioExtractor {
   final Map<String, _CachedVideoId> _videoIdCache = {};
   final Map<String, _CachedStream> _streamCache = {};
 
+  /// Sources whose URLs stopped serving part-way through a file, and until
+  /// when to skip them. Keyed by client key, or `explode` / `piped`.
+  final Map<String, DateTime> _cutOffSources = {};
+
+  /// YouTube serves only this many bytes of some streams before answering
+  /// 403. A URL has to serve past it to be usable for a whole track.
+  static const int _cutOffProbeOffset = 1024 * 1024;
+  static const Duration _cutOffTtl = Duration(minutes: 30);
+
+  bool _isCutOff(String source) {
+    final until = _cutOffSources[source];
+    if (until == null) return false;
+    if (DateTime.now().isAfter(until)) {
+      _cutOffSources.remove(source);
+      return false;
+    }
+    return true;
+  }
+
+  void _markCutOff(String source) {
+    _cutOffSources[source] = DateTime.now().add(_cutOffTtl);
+    _log('$source: stream is cut off part-way, skipping it for now');
+  }
+
+  /// The older guest clients start here. The YouTube Music web client is
+  /// tried just before them, after the guests that usually work.
+  static const String _firstOlderClient = 'android_vr';
+  static const String _musicWeb = 'web_remix';
+
+  /// Resolves through the YouTube Music web client, with tokens and the
+  /// user's sign-in. Returns null when it has nothing usable.
+  Future<String?> _tryMusicWeb(
+    String videoId,
+    _CachedConfig config,
+    String formatPref,
+    String qualityPref,
+  ) async {
+    if (_isCutOff(_musicWeb)) return null;
+    final visitorData = config.visitorData ?? await _fetchVisitorData();
+    if (visitorData == null || visitorData.isEmpty) return null;
+    try {
+      final stream = await YoutubeMusicWebResolver.instance
+          .resolve(
+            videoId,
+            visitorData: visitorData,
+            formatPref: formatPref,
+            qualityPref: qualityPref,
+          )
+          .timeout(const Duration(seconds: 30));
+      if (stream == null) return null;
+      if (!await _servesWholeFile(
+          stream.url, stream.contentLength, _musicWeb)) {
+        _markCutOff(_musicWeb);
+        unawaited(YoutubeMusicWebResolver.instance.reportFailure());
+        return null;
+      }
+      _log('$_musicWeb: using stream');
+      _streamCache[videoId] =
+          _CachedStream(stream.url, stream.expiresAt, _musicWeb);
+      return stream.url;
+    } catch (e) {
+      _log('$_musicWeb failed: $e');
+      // Do not pay for the same failure on every track.
+      _cutOffSources[_musicWeb] = DateTime.now().add(_cutOffTtl);
+      return null;
+    }
+  }
+
+  /// Headers to send with every request to a stream URL from [source].
+  /// The stream host checks them against the client that asked for the URL.
+  Map<String, String> _streamHeaders(String? source) {
+    String userAgent = _desktopUserAgent;
+    String origin = 'https://www.youtube.com';
+    if (source == _musicWeb) {
+      userAgent = YoutubeMusicWebResolver.userAgent;
+      origin = YoutubeMusicWebResolver.origin;
+    }
+    for (final c in _clients) {
+      if (c.key == source) userAgent = c.userAgent;
+    }
+    return {
+      'User-Agent': userAgent,
+      'Accept': '*/*',
+      'Accept-Language': 'en-US,en;q=0.9',
+      'Referer': '$origin/',
+      'Origin': origin,
+    };
+  }
+
+  /// Headers the streaming proxy must send when it downloads [url].
+  Map<String, String> streamHeadersFor(String url) {
+    for (final e in _streamCache.values) {
+      if (e.url == url) return _streamHeaders(e.source);
+    }
+    return _streamHeaders(null);
+  }
+
+  /// Whether [url] serves both its first byte and a byte from the middle of
+  /// the file. Only a definite refusal counts as no; a timeout or any other
+  /// answer leaves the URL usable.
+  Future<bool> _servesWholeFile(
+      String url, int? contentLength, String source) async {
+    final length = contentLength ??
+        int.tryParse(Uri.parse(url).queryParameters['clen'] ?? '');
+    if (await _isRefusedAt(url, 0, source)) return false;
+    if (length != null && length ~/ 2 > _cutOffProbeOffset) {
+      if (await _isRefusedAt(url, length ~/ 2, source)) return false;
+    } else if (length == null) {
+      if (await _isRefusedAt(url, _cutOffProbeOffset + 1, source)) return false;
+    }
+    return true;
+  }
+
+  Future<bool> _isRefusedAt(String url, int offset, String source) async {
+    final client = http.Client();
+    try {
+      final req = http.Request('GET', Uri.parse(url))
+        ..headers.addAll(_streamHeaders(source))
+        ..headers['Range'] = 'bytes=$offset-$offset';
+      final resp = await client.send(req).timeout(const Duration(seconds: 6));
+      await resp.stream.drain<void>();
+      const refused = {401, 403, 404, 410};
+      return refused.contains(resp.statusCode);
+    } catch (_) {
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Called by the streaming proxy when [url] failed while a track was being
+  /// read. Forgets the URL and skips its source on the next resolution.
+  void reportStreamFailure(String url) {
+    final dead = _streamCache.entries
+        .where((e) => e.value.url == url)
+        .map((e) => e.key)
+        .toList();
+    for (final id in dead) {
+      final source = _streamCache.remove(id)?.source;
+      if (source == null) continue;
+      _markCutOff(source);
+      if (source == _musicWeb) {
+        unawaited(YoutubeMusicWebResolver.instance.reportFailure());
+      }
+    }
+  }
+
   // =========================================================================
   // Public API
   // =========================================================================
@@ -208,6 +387,12 @@ class YoutubeAudioExtractor {
 
     final config = await _ensureConfig();
     for (final client in _clients) {
+      if (client.key == _firstOlderClient) {
+        final webUrl =
+            await _tryMusicWeb(videoId, config, formatPref, qualityPref);
+        if (webUrl != null) return webUrl;
+      }
+      if (_isCutOff(client.key)) continue;
       if (client.requiresVisitorData &&
           (config.visitorData == null || config.visitorData!.isEmpty)) {
         continue;
@@ -224,7 +409,13 @@ class YoutubeAudioExtractor {
 
         final best = _pickBestAudio(streamingData, formatPref, qualityPref);
         if (best != null) {
-          _streamCache[videoId] = _CachedStream(best.url, best.expiresAt);
+          if (!await _servesWholeFile(
+              best.url, best.contentLength, client.key)) {
+            _markCutOff(client.key);
+            continue;
+          }
+          _streamCache[videoId] =
+              _CachedStream(best.url, best.expiresAt, client.key);
           return best.url;
         }
       } catch (e) {
@@ -240,7 +431,7 @@ class YoutubeAudioExtractor {
 
     // FALLBACK 1: If all InnerTube clients fail (e.g. LOGIN_REQUIRED block),
     // use youtube_explode_dart which has built-in PO Token bypasses.
-    try {
+    if (!_isCutOff('explode')) try {
       _log('InnerTube clients failed, falling back to youtube_explode_dart...');
       final yt = yt_explode.YoutubeExplode();
       final manifest = await yt.videos.streamsClient.getManifest(videoId);
@@ -249,16 +440,21 @@ class YoutubeAudioExtractor {
           ? mp4Streams.withHighestBitrate() 
           : manifest.audioOnly.withHighestBitrate();
       yt.close();
-      
-      _streamCache[videoId] = _CachedStream(audioInfo.url.toString(), null);
-      return audioInfo.url.toString();
+
+      final explodeUrl = audioInfo.url.toString();
+      if (await _servesWholeFile(
+          explodeUrl, audioInfo.size.totalBytes, 'explode')) {
+        _streamCache[videoId] = _CachedStream(explodeUrl, null, 'explode');
+        return explodeUrl;
+      }
+      _markCutOff('explode');
     } catch (e) {
       _log('youtube_explode_dart fallback failed: $e');
     }
 
     // FALLBACK 2: Piped API
     // If youtube is aggressively blocking this IP or client, try a third-party open source API proxy.
-    try {
+    if (!_isCutOff('piped')) try {
       _log('Falling back to Piped APIs...');
       final pipedInstances = [
         'https://pipedapi.kavin.rocks',
@@ -276,12 +472,14 @@ class YoutubeAudioExtractor {
               final best = audioStreams.first;
               final url = _str(best, 'url');
               if (url != null) {
-                _streamCache[videoId] = _CachedStream(url, null);
+                _streamCache[videoId] = _CachedStream(url, null, 'piped');
                 return url;
               }
             }
           }
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at youtube_audio_extractor:480: $e', name: 'Ignored');
+        }
       }
     } catch (e) {
       _log('Piped API fallback failed: $e');
@@ -297,6 +495,12 @@ class YoutubeAudioExtractor {
     final qualityPref = prefs.getString('youtubeMusicQuality') ?? 'adaptive';
 
     for (final client in _clients) {
+      if (client.key == _firstOlderClient) {
+        final webUrl =
+            await _tryMusicWeb(videoId, config, formatPref, qualityPref);
+        if (webUrl != null) return webUrl;
+      }
+      if (_isCutOff(client.key)) continue;
       if (client.requiresVisitorData &&
           (config.visitorData == null || config.visitorData!.isEmpty)) {
         continue;
@@ -307,10 +511,18 @@ class YoutubeAudioExtractor {
         if (streamingData == null) continue;
         final best = _pickBestAudio(streamingData, formatPref, qualityPref);
         if (best != null) {
-          _streamCache[videoId] = _CachedStream(best.url, best.expiresAt);
+          if (!await _servesWholeFile(
+              best.url, best.contentLength, client.key)) {
+            _markCutOff(client.key);
+            continue;
+          }
+          _streamCache[videoId] =
+              _CachedStream(best.url, best.expiresAt, client.key);
           return best.url;
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at youtube_audio_extractor:521: $e', name: 'Ignored');
+      }
     }
     return null;
   }
@@ -368,9 +580,28 @@ class YoutubeAudioExtractor {
       _log('watch page fetch failed: $e, using fallback key');
     }
     final c = _CachedConfig(
-        apiKey: _fallbackApiKey, visitorData: null, forced: forced);
+        apiKey: _fallbackApiKey,
+        visitorData: await _fetchVisitorData(),
+        forced: forced);
     _config = c;
     return c;
+  }
+
+  /// A guest visitor id from YouTube Music's service-worker data, for when
+  /// the watch page is refused.
+  Future<String?> _fetchVisitorData() async {
+    try {
+      final resp = await http.get(
+        Uri.parse('https://music.youtube.com/sw.js_data'),
+        headers: {'User-Agent': _desktopUserAgent},
+      ).timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) return null;
+      return RegExp(r'"(Cg[t|s][A-Za-z0-9_%-]{20,})"')
+          .firstMatch(resp.body)
+          ?.group(1);
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> _fetchPlayer(
@@ -381,6 +612,9 @@ class YoutubeAudioExtractor {
       'Content-Type': 'application/json',
       'Accept-Language': 'en-US,en;q=0.9',
       'Origin': 'https://www.youtube.com',
+      'X-Origin': 'https://www.youtube.com',
+      'Referer': 'https://www.youtube.com/',
+      'X-Goog-Api-Format-Version': '1',
       'User-Agent': client.userAgent,
       'X-YouTube-Client-Name': client.id,
       'X-YouTube-Client-Version': client.version,
@@ -391,7 +625,13 @@ class YoutubeAudioExtractor {
       'videoId': videoId,
       'contentCheckOk': true,
       'racyCheckOk': true,
-      'context': {'client': client.context},
+      'context': {
+        'client': {
+          ...client.context,
+          if (config.visitorData != null && config.visitorData!.isNotEmpty)
+            'visitorData': config.visitorData!,
+        },
+      },
       'playbackContext': {
         'contentPlaybackContext': {'html5Preference': 'HTML5_PREF_WANTS'}
       },
@@ -429,7 +669,8 @@ class YoutubeAudioExtractor {
       final bitrate =
           (_num(f, 'bitrate') ?? _num(f, 'averageBitrate') ?? 0).toDouble();
 
-      candidates.add(_AudioCandidate(url, bitrate, _expiresAt(url)));
+      candidates.add(_AudioCandidate(
+            url, bitrate, _expiresAt(url), _num(f, 'contentLength')?.toInt()));
     }
 
     if (candidates.isEmpty && formatPref.toLowerCase() != 'any') {
@@ -442,7 +683,8 @@ class YoutubeAudioExtractor {
         final bitrate =
             (_num(f, 'bitrate') ?? _num(f, 'averageBitrate') ?? 0).toDouble();
 
-        candidates.add(_AudioCandidate(url, bitrate, _expiresAt(url)));
+        candidates.add(_AudioCandidate(
+            url, bitrate, _expiresAt(url), _num(f, 'contentLength')?.toInt()));
       }
     }
 
@@ -452,7 +694,8 @@ class YoutubeAudioExtractor {
         if (url == null || url.isEmpty) continue;
         final bitrate =
             (_num(f, 'bitrate') ?? _num(f, 'averageBitrate') ?? 0).toDouble();
-        candidates.add(_AudioCandidate(url, bitrate, _expiresAt(url)));
+        candidates.add(_AudioCandidate(
+            url, bitrate, _expiresAt(url), _num(f, 'contentLength')?.toInt()));
       }
     }
 
@@ -550,8 +793,12 @@ class _CachedVideoId {
 class _CachedStream {
   final String url;
   final DateTime? expiresAt;
+
+  /// Which client or fallback produced the URL.
+  final String source;
   final DateTime cachedAt;
-  _CachedStream(this.url, this.expiresAt) : cachedAt = DateTime.now();
+  _CachedStream(this.url, this.expiresAt, this.source)
+      : cachedAt = DateTime.now();
   bool get isExpired {
     final exp = expiresAt;
     if (exp != null) {
@@ -566,5 +813,6 @@ class _AudioCandidate {
   final String url;
   final double bitrate;
   final DateTime? expiresAt;
-  _AudioCandidate(this.url, this.bitrate, this.expiresAt);
+  final int? contentLength;
+  _AudioCandidate(this.url, this.bitrate, this.expiresAt, this.contentLength);
 }

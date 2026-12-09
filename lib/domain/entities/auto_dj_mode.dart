@@ -56,13 +56,28 @@ enum AutoDJMode {
     label: 'Smart DJ',
     description: 'Auto mixes tracks from across your library',
   ),
-  
-  /// Vibe Match (Phase 4): prioritizes queuing tracks that have similar
-  /// BPM and Energy to the currently playing track to create a seamless
-  /// beat-matched mix.
-  vibeMatch(
-    label: 'Vibe Match',
-    description: 'Picks tracks with similar tempo and intensity',
+
+  /// Play tracks from the same era (year ±5) as the seed, across
+  /// any genre. Uses [Track.year] which is populated by the
+  /// enrichment pipeline.
+  timeTravel(
+    label: 'Time Travel',
+    description: 'Play songs from the same era across all genres',
+  ),
+
+  /// Play tracks from the seed's country, across any genre.
+  /// Uses [Track.country] populated by enrichment.
+  countryTour(
+    label: 'Country Tour',
+    description: 'Play songs from the same country across all genres',
+  ),
+
+  /// Surface long-tail artists the user hasn't heard much,
+  /// sharing ≥2 genres with the seed. Inverts the liked-affinity
+  /// bias to surface discovery within taste.
+  deepCuts(
+    label: 'Deep Cuts',
+    description: 'Discover unfamiliar artists within your taste',
   );
 
   const AutoDJMode({
@@ -117,6 +132,11 @@ Map<AutoDJMode, _IconBuilder> _builders = {
       Icon(PhosphorIcons.user, size: size, color: color),
   AutoDJMode.smartDj: ({double size = 24, Color? color}) =>
       Icon(PhosphorIcons.sparkle, size: size, color: color),
-  AutoDJMode.vibeMatch: ({double size = 24, Color? color}) =>
-      Icon(PhosphorIcons.activity, size: size, color: color),
+  AutoDJMode.timeTravel: ({double size = 24, Color? color}) =>
+      Icon(PhosphorIcons.clock, size: size, color: color),
+  AutoDJMode.countryTour: ({double size = 24, Color? color}) =>
+      Icon(PhosphorIcons.globe, size: size, color: color),
+  AutoDJMode.deepCuts: ({double size = 24, Color? color}) =>
+      Icon(PhosphorIcons.shovel, size: size, color: color),
+
 };

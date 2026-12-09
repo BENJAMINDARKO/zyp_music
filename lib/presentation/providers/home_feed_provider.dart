@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/utils/app_logger.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -247,7 +248,9 @@ class HomeFeedProvider extends ChangeNotifier {
                   author = tag.trackArtist ?? author;
                 }
               }
-            } catch (_) {}
+            } catch (e) {
+              AppLogger.log('Ignored error at home_feed_provider:250: $e', name: 'Ignored');
+            }
           }
           if (title.isEmpty) title = 'Unknown';
         }
@@ -344,7 +347,9 @@ class HomeFeedProvider extends ChangeNotifier {
             updated = true;
           }
         }
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at home_feed_provider:347: $e', name: 'Ignored');
+      }
     }
 
     if (updated) {
@@ -415,7 +420,9 @@ class HomeFeedProvider extends ChangeNotifier {
       final path = await _ytHomeCachePath();
       final json = sections.map(_sectionToJson).toList();
       await File(path).writeAsString(jsonEncode(json));
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at home_feed_provider:418: $e', name: 'Ignored');
+    }
   }
 
   Future<List<YTFeedSection>?> _readCachedYTFeedSections() async {

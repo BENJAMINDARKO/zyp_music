@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'dart:math';
 import 'dart:ui';
 import 'package:zyp_music/core/theme/app_theme.dart';
@@ -28,7 +27,7 @@ class CustomAudioSeekbar extends StatefulWidget {
     this.onChangeStart,
     this.onChangeEnd,
     this.activeColor = Colors.white,
-    this.inactiveColor = Colors.white24,
+    this.inactiveColor = ZypColors.line,
     this.style = SeekbarStyle.prism,
     this.invertColor = false,
     this.isPlaying = false,
@@ -236,7 +235,7 @@ class _SeekbarPainter extends CustomPainter {
       ..color = activeColor
       ..strokeWidth = 2;
     final secondaryPaint = Paint()
-      ..color = Colors.white54
+      ..color = ZypColors.text2
       ..strokeWidth = 2;
     final thumbPaint = Paint()..color = activeColor;
 
@@ -390,78 +389,33 @@ class _SeekbarPainter extends CustomPainter {
     }
   }
 
+  /// The default bar: a flat track, the played part in the accent, and a
+  /// solid thumb.
   void _paintPrism(Canvas canvas, Size size) {
     final cy = size.height / 2;
-    final activeWidth = size.width * value;
+    const inset = 7.0;
+    final end = size.width - inset;
+    final thumbX = (inset + (end - inset) * value).clamp(inset, end);
 
-    // 1. Inactive track: slightly thicker, round caps
     final trackPaint = Paint()
       ..color = inactiveColor
-      ..strokeWidth = 8
+      ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(Offset(4, cy), Offset(size.width - 4, cy), trackPaint);
+    canvas.drawLine(Offset(inset, cy), Offset(end, cy), trackPaint);
 
-    // 2. Faint internal tick texture inside the track
-    final tickPaint = Paint()
-      ..color = Colors.white.withOpacity(0.10)
-      ..strokeWidth = 2;
-    for (double x = 4; x < size.width - 4; x += 11) {
-      canvas.drawLine(Offset(x, cy - 4), Offset(x, cy + 4), tickPaint);
-    }
-
-    // 3. Active progress track: gradient cyan -> pink -> peach
-    if (activeWidth > 0) {
-      final rect = Rect.fromLTWH(0, cy - 4, activeWidth, 8);
-
-      // Draw shadow/blur effect by drawing with high opacity + blur
-      canvas.saveLayer(null, Paint());
-      final glowPaintWithBlur = Paint()
-        ..shader = const LinearGradient(
-          colors: [
-            ZypAuroraColors.cyan,
-            ZypAuroraColors.pink,
-            ZypAuroraColors.peach,
-          ],
-        ).createShader(rect)
-        ..strokeWidth = 12
-        ..strokeCap = StrokeCap.round;
-      glowPaintWithBlur.imageFilter = ImageFilter.blur(
-        sigmaX: 6.0,
-        sigmaY: 6.0,
-      );
-      canvas.drawLine(Offset(4, cy), Offset(activeWidth.clamp(4.0, size.width - 4), cy), glowPaintWithBlur);
-      canvas.restore();
-
-      // Draw the main active gradient line
+    if (value > 0) {
       final activePaint = Paint()
-        ..shader = const LinearGradient(
-          colors: [
-            ZypAuroraColors.cyan,
-            ZypAuroraColors.pink,
-            ZypAuroraColors.peach,
-          ],
-        ).createShader(rect)
-        ..strokeWidth = 8
+        ..color = ZypColors.accent
+        ..strokeWidth = 4
         ..strokeCap = StrokeCap.round;
-      canvas.drawLine(Offset(4, cy), Offset(activeWidth.clamp(4.0, size.width - 4), cy), activePaint);
+      canvas.drawLine(Offset(inset, cy), Offset(thumbX, cy), activePaint);
     }
 
-    // 4. White/cyan thumb
-    // Outer shadow circle
-    final thumbShadow = Paint()
-      ..color = ZypAuroraColors.cyan.withOpacity(0.16)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset(activeWidth, cy), 13, thumbShadow);
-
-    // Main thumb circle
-    final thumbPaint = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Colors.white, ZypAuroraColors.cyan],
-      ).createShader(Rect.fromCircle(center: Offset(activeWidth, cy), radius: 9))
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(Offset(activeWidth, cy), 9, thumbPaint);
+    canvas.drawCircle(
+      Offset(thumbX, cy),
+      inset,
+      Paint()..color = ZypColors.accent,
+    );
   }
 
   @override

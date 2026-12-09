@@ -81,14 +81,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
-      backgroundColor: ZypAuroraColors.glass,
+      backgroundColor: ZypColors.panel,
       barrierColor: Colors.black26,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
       builder: (context) {
         return AuroraGlass(
-          borderRadius: 28,
+          borderRadius: ZypRadius.surface,
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -96,20 +96,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
             children: [
               const Text(
                 'Sort Library By',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ZypColors.text),
               ),
               const SizedBox(height: 16),
               ListTile(
-                title: const Text('Title', style: TextStyle(color: Colors.white)),
-                trailing: _sortBy == 'title' ? const Icon(PhosphorIconsFill.check, color: ZypAuroraColors.cyan) : null,
+                title: const Text('Title', style: TextStyle(color: ZypColors.text)),
+                trailing: _sortBy == 'title' ? const Icon(PhosphorIconsFill.check, color: ZypColors.accent) : null,
                 onTap: () {
                   setState(() => _sortBy = 'title');
                   Navigator.pop(context);
                 },
               ),
               ListTile(
-                title: const Text('Artist / Creator', style: TextStyle(color: Colors.white)),
-                trailing: _sortBy == 'artist' ? const Icon(PhosphorIconsFill.check, color: ZypAuroraColors.cyan) : null,
+                title: const Text('Artist or creator', style: TextStyle(color: ZypColors.text)),
+                trailing: _sortBy == 'artist' ? const Icon(PhosphorIconsFill.check, color: ZypColors.accent) : null,
                 onTap: () {
                   setState(() => _sortBy = 'artist');
                   Navigator.pop(context);
@@ -126,16 +126,16 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
-      backgroundColor: ZypAuroraColors.glass,
+      backgroundColor: ZypColors.panel,
       barrierColor: Colors.black26,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
       builder: (context) {
         return StatefulBuilder(
           builder: (context, setModalState) {
             return AuroraGlass(
-              borderRadius: 28,
+              borderRadius: ZypRadius.surface,
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -143,12 +143,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 children: [
                   const Text(
                     'Filter Library',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white),
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: ZypColors.text),
                   ),
                   const SizedBox(height: 16),
                   SwitchListTile(
-                    title: const Text('Favorites Only', style: TextStyle(color: Colors.white)),
-                    activeColor: ZypAuroraColors.cyan,
+                    title: const Text('Liked only', style: TextStyle(color: ZypColors.text)),
+                    activeColor: ZypColors.accent,
                     value: _filterFavoritesOnly,
                     onChanged: (val) {
                       setModalState(() => _filterFavoritesOnly = val);
@@ -179,8 +179,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // 1. Hero Card
-                    _buildHeroCard(),
-                    const SizedBox(height: 20),
+
 
                     // 2. Horizontal Sticky Tab Chips
                     _buildTabChips(),
@@ -209,74 +208,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ? Container(
               margin: const EdgeInsets.only(bottom: 165), // Offset above bottom mini player
               child: FloatingActionButton(
-                backgroundColor: ZypAuroraColors.cyan,
+                backgroundColor: ZypColors.accent,
                 onPressed: () => _showPlaylistActionMenu(context),
-                child: const Icon(PhosphorIconsRegular.plus, color: Colors.black),
+                tooltip: 'New playlist',
+                child: const Icon(PhosphorIconsRegular.plus, color: ZypColors.onAccent),
               ),
             )
           : null,
-    );
-  }
-
-  Widget _buildHeroCard() {
-    return AuroraGlass(
-      borderRadius: 32,
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.08),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white.withOpacity(0.12)),
-                  ),
-                  child: const Text(
-                    'YOUR VAULT',
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.5,
-                      color: ZypAuroraColors.cyan,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ShaderMask(
-                  shaderCallback: (bounds) => const LinearGradient(
-                    colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                  ).createShader(bounds),
-                  child: const Text(
-                    'Wave Library',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.5,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  'Saved tracks, downloads, playlists, albums, and listening stats in the Aurora language.',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withOpacity(0.58),
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          _LibraryPrismSpark(),
-        ],
-      ),
     );
   }
 
@@ -303,50 +241,53 @@ class _LibraryScreenState extends State<LibraryScreen> {
       child: Row(
         children: LibraryTab.values.map((tab) {
           final selected = tab == _selectedTab;
-          final color = selected ? const Color(0xFF080711) : Colors.white.withOpacity(0.58);
+          final color = selected ? ZypColors.onAccent : ZypColors.text2;
           return Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _selectedTab = tab;
-                  _searchQuery = '';
-                  _searchController.clear();
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: selected ? Colors.transparent : Colors.white.withOpacity(0.10),
-                  ),
-                  gradient: selected
-                      ? const LinearGradient(
-                          colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                        )
-                      : null,
-                  color: selected ? null : Colors.white.withOpacity(0.055),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      _getTabIcon(tab),
-                      size: 15,
-                      color: color,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      tab.label,
-                      style: TextStyle(
-                        color: color,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
+            child: Semantics(
+              button: true,
+              selected: selected,
+              label: tab.label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  setState(() {
+                    _selectedTab = tab;
+                    _searchQuery = '';
+                    _searchController.clear();
+                  });
+                },
+                child: SizedBox(
+                  height: 44,
+                  child: Center(
+                    child: Container(
+                      height: 36,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(ZypRadius.control),
+                        border: Border.all(
+                          color: selected ? ZypColors.accent : ZypColors.line,
+                        ),
+                        color: selected ? ZypColors.accent : ZypColors.raised,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(_getTabIcon(tab), size: 16, color: color),
+                          const SizedBox(width: 6),
+                          Text(
+                            tab.label,
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -472,7 +413,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   );
                 },
                 child: AuroraGlass(
-                  borderRadius: 20,
+                  borderRadius: ZypRadius.surface,
                   padding: const EdgeInsets.all(9),
                   child: Row(
                     children: [
@@ -492,13 +433,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       Expanded(
                         child: Text(
                           artist.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: ZypColors.text, fontSize: 14),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(PhosphorIconsFill.heart, color: ZypAuroraColors.pink, size: 20),
+                        icon: const Icon(PhosphorIconsFill.heart, color: ZypColors.accent, size: 20),
                         onPressed: () {
                           provider.toggleFavoriteArtist(artist);
                         },
@@ -527,7 +468,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         if (playlists.isEmpty) {
           return _buildEmptyState(
             "You don't have any playlists yet.",
-            'Tap + to create, upload, or import playlist archives.',
+            'Tap the + button to create one, import one, or add a folder of music files.',
           );
         }
 
@@ -537,58 +478,60 @@ class _LibraryScreenState extends State<LibraryScreen> {
           itemCount: playlists.length,
           itemBuilder: (context, index) {
             final playlist = playlists[index];
-            return Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
-              child: GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => PlaylistScreen(playlistId: playlist.id),
-                    ),
-                  );
-                },
-                child: AuroraGlass(
-                  borderRadius: 20,
-                  padding: const EdgeInsets.all(9),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
-                        child: (playlist.thumbnailUrl?.isNotEmpty ?? false)
-                            ? CachedNetworkImage(
-                                imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl, 150),
-                                width: 50,
-                                height: 50,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, __, ___) => _fallbackPlaylistCover(),
-                              )
-                            : _fallbackPlaylistCover(),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              playlist.title,
-                              style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              playlist.author ?? 'Local Playlist',
-                              style: TextStyle(color: Colors.white.withOpacity(0.58), fontSize: 11),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
-                      _buildPlaylistMenuButton(playlist),
-                    ],
+            return InkWell(
+              borderRadius: BorderRadius.circular(ZypRadius.row),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => PlaylistScreen(playlistId: playlist.id),
                   ),
+                );
+              },
+              child: SizedBox(
+                height: 64,
+                child: Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(ZypRadius.control),
+                      child: (playlist.thumbnailUrl?.isNotEmpty ?? false)
+                          ? CachedNetworkImage(
+                              imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl, 150),
+                              width: 48,
+                              height: 48,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => _fallbackPlaylistCover(),
+                            )
+                          : _fallbackPlaylistCover(),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            playlist.title,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: ZypColors.text,
+                              fontSize: 15,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            playlist.author ?? 'Your playlist',
+                            style: const TextStyle(color: ZypColors.text2, fontSize: 13),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    _buildPlaylistMenuButton(playlist),
+                  ],
                 ),
               ),
             );
@@ -618,7 +561,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         }
 
         if (feed.isLoadingAllDownloadedTracks && feed.allDownloadedTracks == null) {
-          return const Center(child: CircularProgressIndicator(color: ZypAuroraColors.cyan));
+          return const Center(child: CircularProgressIndicator(color: ZypColors.accent));
         }
 
         if (downloaded.isEmpty) {
@@ -643,17 +586,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget _buildPlaylistMenuButton(Playlist playlist) {
     final provider = context.read<PlaylistProvider>();
     return PopupMenuButton<String>(
-      icon: Icon(PhosphorIconsRegular.dotsThreeVertical, color: Colors.white.withOpacity(0.54)),
-      color: const Color(0xFF111129),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      icon: Icon(PhosphorIconsRegular.dotsThreeVertical, color: ZypColors.text2),
+      color: ZypColors.panel,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZypRadius.row)),
       itemBuilder: (context) => [
         if (playlist.title != 'Downloads' && playlist.title != 'Uploads' && playlist.title != 'Favorites')
-          const PopupMenuItem(value: 'edit', child: Text('Rename', style: TextStyle(color: Colors.white))),
+          const PopupMenuItem(value: 'edit', child: Text('Rename', style: TextStyle(color: ZypColors.text))),
         if (playlist.title != 'Downloads' && playlist.title != 'Uploads' && playlist.title != 'Favorites')
-          const PopupMenuItem(value: 'duplicate', child: Text('Duplicate', style: TextStyle(color: Colors.white))),
-        const PopupMenuItem(value: 'queue', child: Text('Add to Queue', style: TextStyle(color: Colors.white))),
+          const PopupMenuItem(value: 'duplicate', child: Text('Duplicate', style: TextStyle(color: ZypColors.text))),
+        const PopupMenuItem(value: 'queue', child: Text('Add to queue', style: TextStyle(color: ZypColors.text))),
         if (playlist.title != 'Downloads' && playlist.title != 'Uploads' && playlist.title != 'Favorites')
-          const PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: Colors.white))),
+          const PopupMenuItem(value: 'delete', child: Text('Delete', style: TextStyle(color: ZypColors.text))),
       ],
       onSelected: (value) async {
         if (value == 'edit') {
@@ -661,18 +604,18 @@ class _LibraryScreenState extends State<LibraryScreen> {
           showDialog(
             context: context,
             builder: (c) => AlertDialog(
-              backgroundColor: const Color(0xFF111129),
-              title: const Text('Rename Playlist', style: TextStyle(color: Colors.white)),
+              backgroundColor: ZypColors.panel,
+              title: const Text('Rename playlist', style: TextStyle(color: ZypColors.text)),
               content: TextField(
                 controller: controller,
-                style: const TextStyle(color: Colors.white),
+                style: const TextStyle(color: ZypColors.text),
                 decoration: const InputDecoration(
                   hintText: 'New Playlist Name',
-                  hintStyle: TextStyle(color: Colors.white54),
+                  hintStyle: TextStyle(color: ZypColors.text2),
                 ),
               ),
               actions: [
-                TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+                TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel', style: TextStyle(color: ZypColors.text2))),
                 TextButton(
                   onPressed: () {
                     if (controller.text.isNotEmpty) {
@@ -680,7 +623,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     }
                     Navigator.pop(c);
                   },
-                  child: const Text('Rename', style: TextStyle(color: ZypAuroraColors.cyan)),
+                  child: const Text('Rename', style: TextStyle(color: ZypColors.accent)),
                 ),
               ],
             ),
@@ -704,41 +647,28 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   Widget _buildEmptyState(String title, String subtitle) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 32),
-      child: AuroraGlass(
-        borderRadius: 24,
-        padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 24),
-        child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                PhosphorIconsRegular.ghost,
-                color: Colors.white.withOpacity(0.35),
-                size: 40,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                  color: Colors.white,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.white.withOpacity(0.58),
-                ),
-              ),
-            ],
+      padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              fontWeight: FontWeight.w600,
+              fontSize: 15,
+              color: ZypColors.text,
+            ),
           ),
-        ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.4,
+              color: ZypColors.text2,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -747,8 +677,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.queue, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.queue, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -756,8 +686,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -765,8 +695,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -774,8 +704,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -783,8 +713,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -792,8 +722,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 22),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 22),
     );
   }
 
@@ -817,7 +747,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
         rootDirectory: Directory(Platform.isAndroid ? '/storage/emulated/0' : '/'),
         fsType: FilesystemType.folder,
         pickText: 'Select this folder',
-        folderIconColor: ZypAuroraColors.cyan,
+        folderIconColor: ZypColors.accent,
       );
 
       if (selectedDirectory != null) {
@@ -827,12 +757,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
           context: context,
           barrierDismissible: false,
           builder: (context) => const AlertDialog(
-            backgroundColor: Color(0xFF111129),
+            backgroundColor: ZypColors.panel,
             content: Row(
               children: [
-                CircularProgressIndicator(color: ZypAuroraColors.cyan),
+                CircularProgressIndicator(color: ZypColors.accent),
                 SizedBox(width: 20),
-                Text('Scanning files and extracting metadata...', style: TextStyle(color: Colors.white)),
+                Text('Scanning files and extracting metadata...', style: TextStyle(color: ZypColors.text)),
               ],
             ),
           ),
@@ -916,22 +846,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showDialog(
       context: parentContext,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF111129),
-        title: const Text('Import Playlist', style: TextStyle(color: Colors.white)),
+        backgroundColor: ZypColors.panel,
+        title: const Text('Import playlist', style: TextStyle(color: ZypColors.text)),
         content: TextField(
           controller: urlController,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: ZypColors.text),
           decoration: const InputDecoration(
             hintText: 'Paste YouTube Music/Apple Music URL',
-            hintStyle: TextStyle(color: Colors.white54),
-            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypAuroraColors.cyan)),
+            hintStyle: TextStyle(color: ZypColors.text2),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypColors.line)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypColors.accent)),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+            child: const Text('Cancel', style: TextStyle(color: ZypColors.text2)),
           ),
           TextButton(
             onPressed: () async {
@@ -943,12 +873,12 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   context: parentContext,
                   barrierDismissible: false,
                   builder: (_) => const AlertDialog(
-                    backgroundColor: Color(0xFF111129),
+                    backgroundColor: ZypColors.panel,
                     content: Row(
                       children: [
-                        CircularProgressIndicator(color: ZypAuroraColors.cyan),
+                        CircularProgressIndicator(color: ZypColors.accent),
                         SizedBox(width: 20),
-                        Text('Fetching playlist data...', style: TextStyle(color: Colors.white)),
+                        Text('Fetching playlist data...', style: TextStyle(color: ZypColors.text)),
                       ],
                     ),
                   ),
@@ -985,7 +915,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 }
               }
             },
-            child: const Text('Import', style: TextStyle(color: ZypAuroraColors.cyan)),
+            child: const Text('Import', style: TextStyle(color: ZypColors.accent)),
           ),
         ],
       ),
@@ -997,23 +927,23 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF111129),
-        title: const Text('Create Playlist', style: TextStyle(color: Colors.white)),
+        backgroundColor: ZypColors.panel,
+        title: const Text('Create playlist', style: TextStyle(color: ZypColors.text)),
         content: TextField(
           controller: titleController,
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(color: ZypColors.text),
           decoration: const InputDecoration(
             hintText: 'Playlist Name',
-            hintStyle: TextStyle(color: Colors.white54),
-            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
-            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypAuroraColors.cyan)),
+            hintStyle: TextStyle(color: ZypColors.text2),
+            enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypColors.line)),
+            focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: ZypColors.accent)),
           ),
           autofocus: true,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+            child: const Text('Cancel', style: TextStyle(color: ZypColors.text2)),
           ),
           TextButton(
             onPressed: () {
@@ -1026,7 +956,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 );
               }
             },
-            child: const Text('Create', style: TextStyle(color: ZypAuroraColors.cyan)),
+            child: const Text('Create', style: TextStyle(color: ZypColors.accent)),
           ),
         ],
       ),
@@ -1037,37 +967,37 @@ class _LibraryScreenState extends State<LibraryScreen> {
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
-      backgroundColor: ZypAuroraColors.glass,
+      backgroundColor: ZypColors.panel,
       barrierColor: Colors.black26,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
       builder: (sheetContext) => AuroraGlass(
-        borderRadius: 28,
+        borderRadius: ZypRadius.surface,
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.listPlus, color: Colors.white),
-                title: const Text('Create Playlist', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.listPlus, color: ZypColors.text),
+                title: const Text('Create playlist', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _showCreatePlaylistDialog(context);
                 },
               ),
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.uploadSimple, color: Colors.white),
-                title: const Text('Upload Local Folder', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.uploadSimple, color: ZypColors.text),
+                title: const Text('Add a folder of music files', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _uploadOfflineLibrary(context);
                 },
               ),
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.link, color: Colors.white),
-                title: const Text('Import Playlist', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.link, color: ZypColors.text),
+                title: const Text('Import playlist', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   _showImportPlaylistDialog(context);
@@ -1075,43 +1005,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LibraryPrismSpark extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 56,
-      height: 56,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: const SweepGradient(
-          colors: [
-            ZypAuroraColors.cyan,
-            ZypAuroraColors.violet,
-            ZypAuroraColors.pink,
-            ZypAuroraColors.peach,
-            ZypAuroraColors.lime,
-            ZypAuroraColors.cyan,
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: ZypAuroraColors.pink.withOpacity(0.35),
-            blurRadius: 16,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: Center(
-        child: Icon(
-          PhosphorIconsFill.sparkle,
-          color: Colors.black.withOpacity(0.85),
-          size: 26,
         ),
       ),
     );

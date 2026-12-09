@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -115,9 +116,9 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF1A1A2E),
+      backgroundColor: ZypColors.panel,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
       builder: (_) => _CookieImportSheet(
         onImported: (success) {
@@ -145,7 +146,7 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
             },
             child: const Text('Use session',
                 style: TextStyle(
-                    color: Color(0xFF00E5FF), fontWeight: FontWeight.w700)),
+                    color: ZypColors.accent, fontWeight: FontWeight.w700)),
           ),
         ],
       ),
@@ -196,12 +197,12 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Icon(Icons.warning_amber_rounded,
-                      color: Colors.orangeAccent, size: 48),
+                      color: ZypColors.warn, size: 48),
                   const SizedBox(height: 16),
                   const Text(
                     'Login blocked',
                     style: TextStyle(
-                        color: Colors.white,
+                        color: ZypColors.text,
                         fontSize: 18,
                         fontWeight: FontWeight.w700),
                   ),
@@ -212,7 +213,7 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
                       'Google may block sign-in inside embedded browsers.\n'
                       'Use "Import cookies" instead:',
                       textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 13),
+                      style: TextStyle(color: ZypColors.text2, fontSize: 13),
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -250,7 +251,7 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
                       child: Text(
                         'Error: $_lastError',
                         textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.redAccent, fontSize: 11),
+                        style: const TextStyle(color: ZypColors.liveText, fontSize: 12),
                       ),
                     ),
                   ],
@@ -272,7 +273,7 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
                   child: Text(
                     _statusText!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    style: const TextStyle(color: ZypColors.text, fontSize: 13),
                   ),
                 ),
               ),
@@ -295,20 +296,20 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           gradient: const LinearGradient(
-            colors: [Color(0xFF00E5FF), Color(0xFF76FF03)],
+            colors: [ZypColors.accent, ZypColors.ok],
           ),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: const Color(0xFF080711), size: 18),
+            Icon(icon, color: ZypColors.ground, size: 18),
             const SizedBox(width: 8),
             Text(
               label,
               style: const TextStyle(
-                color: Color(0xFF080711),
-                fontWeight: FontWeight.w800,
+                color: ZypColors.ground,
+                fontWeight: FontWeight.w700,
                 fontSize: 14,
               ),
             ),
@@ -393,11 +394,11 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
           Row(
             children: [
               const Icon(PhosphorIconsRegular.cookie,
-                  color: Color(0xFF00E5FF), size: 24),
+                  color: ZypColors.accent, size: 24),
               const SizedBox(width: 8),
               const Text('Import YouTube Cookies',
                   style: TextStyle(
-                      color: Colors.white,
+                      color: ZypColors.text,
                       fontSize: 17,
                       fontWeight: FontWeight.w700)),
             ],
@@ -409,20 +410,20 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
             'From Chrome DevTools → Application → Cookies → '
             'youtube.com → right-click any cookie → '
             '"Copy as cURL" or use a cookie-export extension.',
-            style: TextStyle(color: Colors.white60, fontSize: 12),
+            style: TextStyle(color: ZypColors.text2, fontSize: 12),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _controller,
             maxLines: 6,
-            style: const TextStyle(color: Colors.white, fontSize: 12),
+            style: const TextStyle(color: ZypColors.text, fontSize: 12),
             decoration: InputDecoration(
               hintText: 'Paste cookies here…\n'
                   'Format: name=value; name=value; …\n'
                   'Or paste JSON from a cookie exporter.',
-              hintStyle: const TextStyle(color: Colors.white30, fontSize: 11),
+              hintStyle: const TextStyle(color: ZypColors.text3, fontSize: 12),
               filled: true,
-              fillColor: const Color(0xFF2A2A3E),
+              fillColor: ZypColors.raised2,
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide.none,
@@ -436,8 +437,8 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
               style: TextStyle(
                 color: _resultText!.contains('rejected') ||
                         _resultText!.contains('Failed')
-                    ? Colors.redAccent
-                    : Colors.greenAccent,
+                    ? ZypColors.liveText
+                    : ZypColors.ok,
                 fontSize: 12,
               ),
             ),
@@ -453,7 +454,7 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(12),
                   gradient: const LinearGradient(
-                    colors: [Color(0xFF00E5FF), Color(0xFF76FF03)],
+                    colors: [ZypColors.accent, ZypColors.ok],
                   ),
                 ),
                 child: _importing
@@ -461,13 +462,13 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Color(0xFF080711)),
+                            strokeWidth: 2, color: ZypColors.ground),
                       )
                     : const Text(
                         'Import & Validate',
                         style: TextStyle(
-                          color: Color(0xFF080711),
-                          fontWeight: FontWeight.w800,
+                          color: ZypColors.ground,
+                          fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
                       ),

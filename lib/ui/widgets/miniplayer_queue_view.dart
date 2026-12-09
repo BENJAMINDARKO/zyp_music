@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -57,7 +58,7 @@ class MiniplayerQueueView extends StatelessWidget {
                         title: Text(
                           t.title,
                           style: TextStyle(
-                            color: isPlaying ? const Color(0xFFEAB308) : Theme.of(context).colorScheme.onSurface,
+                            color: isPlaying ? ZypColors.accent : Theme.of(context).colorScheme.onSurface,
                             fontWeight: isPlaying ? FontWeight.bold : FontWeight.normal,
                             fontSize: 14,
                           ),
@@ -75,7 +76,7 @@ class MiniplayerQueueView extends StatelessWidget {
                                 width: 24,
                                 height: 24,
                                 child: MiniMusicVisualizer(
-                                  color: const Color(0xFFEAB308),
+                                  color: ZypColors.accent,
                                   width: 3,
                                   height: 16,
                                   animate: player.isActuallyPlaying,

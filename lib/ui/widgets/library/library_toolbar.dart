@@ -28,13 +28,13 @@ class LibraryToolbar extends StatelessWidget {
           // 1. Search Box Pill
           Expanded(
             child: AuroraGlass(
-              borderRadius: 999,
+              borderRadius: ZypRadius.surface,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               child: Row(
                 children: [
                   Icon(
                     PhosphorIconsRegular.magnifyingGlass,
-                    color: Colors.white.withOpacity(0.54),
+                    color: ZypColors.text2,
                     size: 18,
                   ),
                   const SizedBox(width: 10),
@@ -42,10 +42,10 @@ class LibraryToolbar extends StatelessWidget {
                     child: TextField(
                       controller: searchController,
                       onChanged: onSearchChanged,
-                      style: const TextStyle(color: Colors.white, fontSize: 13),
+                      style: const TextStyle(color: ZypColors.text, fontSize: 13),
                       decoration: InputDecoration(
                         hintText: hintText,
-                        hintStyle: TextStyle(color: Colors.white.withOpacity(0.38)),
+                        hintStyle: TextStyle(color: ZypColors.text3),
                         border: InputBorder.none,
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -60,7 +60,7 @@ class LibraryToolbar extends StatelessWidget {
                       },
                       child: Icon(
                         PhosphorIconsRegular.x,
-                        color: Colors.white.withOpacity(0.54),
+                        color: ZypColors.text2,
                         size: 16,
                       ),
                     ),
@@ -77,12 +77,12 @@ class LibraryToolbar extends StatelessWidget {
               width: 44,
               height: 44,
               child: AuroraGlass(
-                borderRadius: 14,
+                borderRadius: ZypRadius.surface,
                 padding: EdgeInsets.zero,
                 child: Center(
                   child: Icon(
                     PhosphorIconsRegular.sortAscending,
-                    color: Colors.white.withOpacity(0.8),
+                    color: ZypColors.text2,
                     size: 18,
                   ),
                 ),
@@ -98,12 +98,12 @@ class LibraryToolbar extends StatelessWidget {
               width: 44,
               height: 44,
               child: AuroraGlass(
-                borderRadius: 14,
+                borderRadius: ZypRadius.surface,
                 padding: EdgeInsets.zero,
                 child: Center(
                   child: Icon(
                     PhosphorIconsRegular.funnel,
-                    color: Colors.white.withOpacity(0.8),
+                    color: ZypColors.text2,
                     size: 18,
                   ),
                 ),

@@ -15,14 +15,14 @@ import 'package:zyp_music/domain/repositories/playlist_repository.dart';
 import 'package:zyp_music/ui/screens/home_screen.dart';
 
 class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
-  @override List<Track> ghanaTopSongs = [];
+  @override List<Track> regionTopSongs = [];
   @override List<Track> globalTopSongs = [];
   @override List<Album> featuredAlbums = [];
-  @override List<String> ghanaTopArtists = [];
-  @override bool isLoadingGhana = false;
+  @override List<String> regionTopArtists = [];
+  @override bool isLoadingRegion = false;
   @override bool isLoadingGlobal = false;
   @override bool isLoadingAlbums = false;
-  @override Future<void> fetchGhanaTopSongs({bool forceRefresh = false}) async {}
+  @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
   @override Future<String?> searchArtistId(String artistName) async => null;
@@ -157,7 +157,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
 
     final chartsProvider = _MockChartsProvider();
-    chartsProvider.ghanaTopSongs = _testTracks;
+    chartsProvider.regionTopSongs = _testTracks;
     chartsProvider.globalTopSongs = _testTracks;
     chartsProvider.featuredAlbums = _testAlbums;
 

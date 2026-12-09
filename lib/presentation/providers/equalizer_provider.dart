@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/utils/app_logger.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -128,7 +129,9 @@ class EqualizerProvider extends ChangeNotifier {
         _onDeviceChanged();
       });
       _currentDeviceKey = await _getActiveDeviceKey();
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at equalizer_provider:131: $e', name: 'Ignored');
+    }
   }
 
   Future<void> _onDeviceChanged() async {
@@ -303,7 +306,9 @@ class EqualizerProvider extends ChangeNotifier {
       try {
         final List<dynamic> decoded = jsonDecode(customGainsStr);
         _customGains = decoded.map((e) => (e as num).toDouble()).toList();
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at equalizer_provider:306: $e', name: 'Ignored');
+      }
     } else {
       _customGains = const [2, 2, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 2];
     }

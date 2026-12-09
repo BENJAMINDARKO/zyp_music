@@ -51,6 +51,35 @@ class ChartsRepositoryImpl {
     );
   }
 
+  /// Top songs for the chosen region, cached per country for a day.
+  Future<List<Track>> getRegionTopSongs(String countryCode,
+      {bool forceRefresh = false}) async {
+    final cc = countryCode.toLowerCase();
+    if (cc == 'gh') return getGhanaTopSongs(forceRefresh: forceRefresh);
+    return _getWithCache(
+      dataKey: 'charts_region_${cc}_songs_v1',
+      timeKey: 'charts_region_${cc}_time_v1',
+      duration: const Duration(hours: 24),
+      forceRefresh: forceRefresh,
+      fetcher: () async => (await remoteDataSource.getRegionTopSongs(cc))
+          .map((e) => e.toEntity())
+          .toList(),
+      fromJson: (json) => TrackModel.fromMap(json).toEntity(),
+      toJson: (track) => {
+        'id': track.id,
+        'title': track.title,
+        'thumbnailUrl': track.thumbnailUrl,
+        'durationSeconds': track.duration?.inSeconds,
+        'author': track.author,
+        'album': track.album,
+        'albumArtist': track.albumArtist,
+        'year': track.year,
+        'index': track.index,
+        'source': 'youtube',
+      },
+    );
+  }
+
   Future<List<Track>> getGlobalTopSongs({bool forceRefresh = false}) async {
     return _getWithCache(
       dataKey: _globalKey,

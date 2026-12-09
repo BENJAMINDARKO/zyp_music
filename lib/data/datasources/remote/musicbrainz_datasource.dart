@@ -79,7 +79,7 @@ class MusicBrainzDataSource {
       final uri = Uri.parse(
         '$_baseUrl/artist/?query=artist:${Uri.encodeComponent(_escapeQuery(trimmed))}&fmt=json&limit=5',
       );
-      final res = await _client.get(uri, headers: {'User-Agent': _userAgent});
+      final res = await _client.get(uri, headers: {'User-Agent': _userAgent}).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         AppLogger.log(
           'MusicBrainz searchArtist HTTP ${res.statusCode} for "$trimmed"',
@@ -122,7 +122,7 @@ class MusicBrainzDataSource {
     if (mbid.trim().isEmpty) return const [];
     return _enqueue(() async {
       final uri = Uri.parse('$_baseUrl/artist/$mbid?inc=genres&fmt=json');
-      final res = await _client.get(uri, headers: {'User-Agent': _userAgent});
+      final res = await _client.get(uri, headers: {'User-Agent': _userAgent}).timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) {
         AppLogger.log(
           'MusicBrainz getArtistGenres HTTP ${res.statusCode} for $mbid',

@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'explicit_icon.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -44,7 +45,7 @@ class TrackCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF141414),
+            color: ZypColors.panel,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
@@ -54,8 +55,8 @@ class TrackCard extends StatelessWidget {
                 child: Container(
                   width: double.infinity,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF1F1F1F),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                    color: ZypColors.raised,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
                   ),
                   child: Stack(
                     fit: StackFit.expand,
@@ -63,7 +64,7 @@ class TrackCard extends StatelessWidget {
                       Positioned.fill(
                         child: track.thumbnailUrl != null
                           ? ClipRRect(
-                              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
                               child: CachedNetworkImage(
                                 imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                                 fit: BoxFit.cover,
@@ -90,11 +91,11 @@ class TrackCard extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: Colors.black54,
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white12, width: 0.5),
+                                  border: Border.all(color: ZypColors.line, width: 0.5),
                                 ),
                                 child: Icon(
                                   isFav ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                                  color: isFav ? Colors.red : Colors.white,
+                                  color: isFav ? ZypColors.accent : Colors.white,
                                   size: 14,
                                 ),
                               ),
@@ -110,7 +111,7 @@ class TrackCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: Colors.black54,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white12, width: 0.5),
+                            border: Border.all(color: ZypColors.line, width: 0.5),
                           ),
                           child: Row(
                             children: [
@@ -135,7 +136,7 @@ class TrackCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             track.title,
-                            style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                            style: const TextStyle(color: ZypColors.text, fontSize: 14, fontWeight: FontWeight.bold),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -146,7 +147,7 @@ class TrackCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       track.author ?? 'Unknown Artist',
-                      style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      style: const TextStyle(color: ZypColors.text2, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -161,7 +162,7 @@ class TrackCard extends StatelessWidget {
     );
   }
 
-  Widget _fallbackIcon() => const Center(child: Icon(PhosphorIconsRegular.musicNote, color: Colors.white24, size: 48));
+  Widget _fallbackIcon() => const Center(child: Icon(PhosphorIconsRegular.musicNote, color: ZypColors.line, size: 48));
 }
 
 class AlbumCard extends StatelessWidget {
@@ -186,7 +187,7 @@ class AlbumCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: Container(
           decoration: BoxDecoration(
-            color: const Color(0xFF141414),
+            color: ZypColors.panel,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Column(
@@ -196,8 +197,8 @@ class AlbumCard extends StatelessWidget {
                 child: Container(
                   width: double.infinity,
                   decoration: const BoxDecoration(
-                    color: Color(0xFF1F1F1F),
-                    borderRadius: BorderRadius.vertical(top: Radius.circular(8)),
+                    color: ZypColors.raised,
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
                   ),
                   child: Stack(
                     fit: StackFit.expand,
@@ -205,7 +206,7 @@ class AlbumCard extends StatelessWidget {
                       Positioned.fill(
                         child: album.thumbnailUrl != null
                           ? ClipRRect(
-                              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
                               child: CachedNetworkImage(
                                 imageUrl: rewriteThumbnailSize(album.thumbnailUrl),
                                 fit: BoxFit.cover,
@@ -232,11 +233,11 @@ class AlbumCard extends StatelessWidget {
                                 decoration: BoxDecoration(
                                   color: Colors.black54,
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white12, width: 0.5),
+                                  border: Border.all(color: ZypColors.line, width: 0.5),
                                 ),
                                 child: Icon(
                                   isFav ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                                  color: isFav ? Colors.red : Colors.white,
+                                  color: isFav ? ZypColors.accent : Colors.white,
                                   size: 14,
                                 ),
                               ),
@@ -252,7 +253,7 @@ class AlbumCard extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: Colors.black54,
                             shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white12, width: 0.5),
+                            border: Border.all(color: ZypColors.line, width: 0.5),
                           ),
                           child: Row(
                             children: [
@@ -274,14 +275,14 @@ class AlbumCard extends StatelessWidget {
                   children: [
                     Text(
                       album.title,
-                      style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.bold),
+                      style: const TextStyle(color: ZypColors.text, fontSize: 14, fontWeight: FontWeight.bold),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 4),
                     Text(
                       album.artistName ?? 'Unknown Artist',
-                      style: const TextStyle(color: Colors.white54, fontSize: 12),
+                      style: const TextStyle(color: ZypColors.text2, fontSize: 12),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -295,5 +296,5 @@ class AlbumCard extends StatelessWidget {
     );
   }
 
-  Widget _fallbackIcon() => const Center(child: Icon(PhosphorIconsRegular.discoBall, color: Colors.white24, size: 48));
+  Widget _fallbackIcon() => const Center(child: Icon(PhosphorIconsRegular.discoBall, color: ZypColors.line, size: 48));
 }

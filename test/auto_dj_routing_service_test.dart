@@ -23,6 +23,7 @@ import 'package:zyp_music/core/services/genre_normalization_service.dart';
 import 'package:zyp_music/core/services/genre_proximity_graph.dart';
 import 'package:zyp_music/core/services/hybrid_cache_service.dart';
 import 'package:zyp_music/core/services/local_crate_miner.dart';
+import 'package:zyp_music/core/services/track_harvest_service.dart';
 import 'package:zyp_music/domain/entities/auto_dj_mode.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 
@@ -41,6 +42,7 @@ void main() {
     required List<DJHistoryEntry> history,
     required NetworkAvailability connectivity,
     Future<List<Track>?> Function(Track)? onlineFetcher,
+    TrackHarvestService? harvestService,
     int? randomSeed,
     GenreNormalizationService? genreNormalization,
     CountryBonusService? countryBonus,
@@ -113,6 +115,7 @@ void main() {
       graph: graph,
       historyLedger: ledger,
       onlineFetcher: onlineFetcher,
+      harvestService: harvestService,
       connectivityProbe: () => connectivity,
       random: Random(seed),
       genreNormalization: genreNormalization,
@@ -218,71 +221,96 @@ void main() {
 
   group('AutoDjRoutingService.similarSongs', () {
     test('returns first online candidate when online', () async {
+      final harvestService = TrackHarvestService(
+        searchTracksByGenre: (_) async => const [],
+        minJitterMs: 500000,
+        maxJitterMs: 500000,
+      );
+      harvestService.fillNow('Rock', const [
+        Track(id: 'on1', title: 'On1', author: 'O', genre: 'Rock', country: 'US'),
+        Track(id: 'on2', title: 'On2', author: 'O', genre: 'Rock', country: 'US'),
+      ]);
       final stack = await _buildStack(
-        crate: const [Track(id: 'local', title: 'L', author: 'X')],
+        crate: const [
+          Track(id: 'local', title: 'L', author: 'X', genre: 'Jazz', country: 'US'),
+        ],
         history: const [],
         connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async => const [
-          Track(id: 'on1', title: 'On1', author: 'O'),
-          Track(id: 'on2', title: 'On2', author: 'O'),
-        ],
+        harvestService: harvestService,
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        current: const Track(id: 'cur', title: 'Cur', author: 'Y', genre: 'Rock'),
+        current: const Track(id: 'cur', title: 'Cur', author: 'Y', genre: 'Rock', country: 'US'),
         recentIds: const {},
       );
-      expect(result!.id, 'on1');
+      // on1/on2 share genre+country with seed → higher score than local (Jazz)
+      // Top-N random selection may pick either on1 or on2 among the top 6.
+      expect(result, isNotNull);
+      expect({'on1', 'on2'}.contains(result!.id), isTrue);
     });
 
     test('falls back to local crate when offline', () async {
       final stack = await _buildStack(
         crate: const [
-          Track(id: 'a', title: 'A', author: 'X'),
-          Track(id: 'b', title: 'B', author: 'Cur', genre: 'Rock'),
+          Track(id: 'a', title: 'A', author: 'X', genre: 'Rock', country: 'US'),
+          Track(id: 'b', title: 'B', author: 'Cur', genre: 'Rock', country: 'US'),
         ],
         history: const [],
         connectivity: NetworkAvailability.offline,
-        onlineFetcher: (t) async => const [
-          Track(id: 'on', title: 'On', author: 'O'),
-        ],
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock'),
+        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock', country: 'US'),
         recentIds: const {},
       );
-      // Offline — must NOT consult the online fetcher. Falls
-      // through to attribute intersection; both 'a' (no overlap)
-      // and 'b' (genre match) are candidates; 'b' should win.
-      expect(result!.id, 'b');
+      // Offline — no harvest pool, uses crate only.
+      // Both 'a' and 'b' have same genre+country; get same score.
+      // Picks randomly among top 6 (both tied). Either is valid.
+      expect(result, isNotNull);
+      expect({'a', 'b'}.contains(result!.id), isTrue);
     });
 
     test('falls back to Shuffle Library when online fetcher returns empty',
         () async {
+      final harvestService = TrackHarvestService(
+        searchTracksByGenre: (_) async => const [],
+        minJitterMs: 500000,
+        maxJitterMs: 500000,
+      );
+      harvestService.fillNow('Rock', const []);
       final stack = await _buildStack(
         crate: const [
-          Track(id: 'a', title: 'A', author: 'X'),
-          Track(id: 'b', title: 'B', author: 'Cur'),
+          Track(id: 'a', title: 'A', author: 'X', genre: 'Rock', country: 'US'),
+          Track(id: 'b', title: 'B', author: 'Cur', genre: 'Rock', country: 'US'),
         ],
         history: const [],
         connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async => const [],
+        harvestService: harvestService,
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock'),
+        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock', country: 'US'),
         recentIds: const {},
       );
-      // Bugfix: empty online result must NOT return null; the
-      // engine routes to the Shuffle Library safety fallback.
-      // The rolling-window pick is randomized, so we just
-      // assert the result is a real, in-library track.
+      // Empty harvest pool → drain returns []; engine scores
+      // from crate only. The two candidates tie on genre+country,
+      // so either is valid.
       expect(result, isNotNull);
       expect({'a', 'b'}.contains(result!.id), isTrue);
     });
 
     test('engages Shuffle Library safety fallback when seed has no genre', () async {
+      var harvestCalls = 0;
+      final harvestService = TrackHarvestService(
+        searchTracksByGenre: (genre) async {
+          harvestCalls++;
+          return [
+            Track(id: 'on', title: 'On', author: 'O', genre: genre, country: 'US'),
+          ];
+        },
+        minJitterMs: 500000,
+        maxJitterMs: 500000,
+      );
       final stack = await _buildStack(
         crate: const [
           Track(id: 'a', title: 'A', author: 'X'),
@@ -290,59 +318,44 @@ void main() {
         ],
         history: const [],
         connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async => const [
-          Track(id: 'on', title: 'On', author: 'O', genre: 'Rock'),
-        ],
+        harvestService: harvestService,
       );
-      // current.genre is null → Similar Songs must NOT call the
-      // online fetcher (no genre to send up) and must NOT try
-      // the local attribute-intersection (genre weight is 40% of
-      // the score). It routes directly to Shuffle Library.
-      var onlineCalls = 0;
-      final stack2 = await _buildStack(
-        crate: const [
-          Track(id: 'a', title: 'A', author: 'X'),
-          Track(id: 'b', title: 'B', author: 'Y'),
-        ],
-        history: const [],
-        connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async {
-          onlineCalls++;
-          return const [];
-        },
-      );
-      final result = await stack2.router.resolveNext(
+      final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
         current: const Track(id: 'cur', title: 'Cur', author: 'Cur'),
         recentIds: const {},
       );
-      expect(onlineCalls, 0,
-          reason: 'no-genre seed must bypass the online SimilarAutoNext fetch');
+      // No-genre seed → _enrichCandidate returns null → skips
+      // harvest drain entirely, routes to Shuffle Library.
+      expect(harvestCalls, 0,
+          reason: 'no-genre seed must bypass harvest drain');
       expect(result, isNotNull);
       expect({'a', 'b'}.contains(result!.id), isTrue);
-      // Suppress unused-warning for `stack`.
-      expect(stack.router, isNotNull);
     });
 
     test('engages Shuffle Library safety fallback when online fetcher throws',
         () async {
+      final harvestService = TrackHarvestService(
+        searchTracksByGenre: (_) async => throw Exception('network timeout'),
+        minJitterMs: 500000,
+        maxJitterMs: 500000,
+      );
       final stack = await _buildStack(
         crate: const [
-          Track(id: 'a', title: 'A', author: 'X'),
-          Track(id: 'b', title: 'B', author: 'Y'),
+          Track(id: 'a', title: 'A', author: 'X', genre: 'Rock', country: 'US'),
+          Track(id: 'b', title: 'B', author: 'Y', genre: 'Rock', country: 'US'),
         ],
         history: const [],
         connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async => throw Exception('network timeout'),
+        harvestService: harvestService,
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock'),
+        current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock', country: 'US'),
         recentIds: const {},
       );
-      // Bugfix: a thrown/timeout error from SimilarAutoNext must
-      // NOT return null; the engine routes to the Shuffle
-      // Library safety fallback instead.
+      // Harvest search throws → caught silently in _tick, drain returns [].
+      // Engine scores from crate only.
       expect(result, isNotNull);
       expect({'a', 'b'}.contains(result!.id), isTrue);
     });
@@ -359,9 +372,9 @@ void main() {
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
         // artist/genre that do not overlap with the crate at
-        // all → attribute-intersection returns null →
+        // all → scored pool empty (genreSim = 0) →
         // safety fallback to Shuffle Library picks 'a'.
-        current: const Track(id: 'cur', title: 'Cur', author: 'NoMatch', genre: 'Polka'),
+        current: const Track(id: 'cur', title: 'Cur', author: 'NoMatch', genre: 'Polka', country: 'US'),
         recentIds: const {},
       );
       expect(result, isNotNull);
@@ -369,20 +382,29 @@ void main() {
     });
 
     test('excludes recentIds from the online result', () async {
+      final harvestService = TrackHarvestService(
+        searchTracksByGenre: (_) async => const [],
+        minJitterMs: 500000,
+        maxJitterMs: 500000,
+      );
+      harvestService.fillNow('Rock', const [
+        Track(id: 'skip', title: 'Skip', author: 'O', genre: 'Rock', country: 'US'),
+        Track(id: 'keep', title: 'Keep', author: 'O', genre: 'Rock', country: 'US'),
+      ]);
       final stack = await _buildStack(
         crate: const [],
         history: const [],
         connectivity: NetworkAvailability.online,
-        onlineFetcher: (t) async => const [
-          Track(id: 'skip', title: 'Skip'),
-          Track(id: 'keep', title: 'Keep'),
-        ],
+        harvestService: harvestService,
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        current: const Track(id: 'cur', title: 'Cur', genre: 'Rock'),
+        current: const Track(id: 'cur', title: 'Cur', genre: 'Rock', country: 'US'),
         recentIds: const {'skip'},
       );
+      // 'skip' is in exclude set → excluded from scoring;
+      // only 'keep' survives.
+      expect(result, isNotNull);
       expect(result!.id, 'keep');
     });
   });

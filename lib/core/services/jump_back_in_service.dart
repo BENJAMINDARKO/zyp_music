@@ -50,6 +50,7 @@ class JumpBackInRecommendation {
   final ImageProvider? artwork;
   final double matchScore;
   final List<RecommendationReason> reasons;
+  final String? thumbnailUrl;
   final VoidCallback? onPlay;
 
   const JumpBackInRecommendation({
@@ -60,6 +61,7 @@ class JumpBackInRecommendation {
     this.artwork,
     required this.matchScore,
     required this.reasons,
+    this.thumbnailUrl,
     this.onPlay,
   });
 }
@@ -266,6 +268,7 @@ class JumpBackInEngine {
     return scored.take(maxResults).map((s) => JumpBackInRecommendation(
       id: s.candidate.id,
       type: s.candidate.type,
+      thumbnailUrl: s.candidate.thumbnailUrl,
       title: s.candidate.title,
       subtitle: s.candidate.subtitle,
       artwork: s.candidate.thumbnailUrl != null

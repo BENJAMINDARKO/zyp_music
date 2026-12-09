@@ -59,6 +59,7 @@ class GaplessQueueMixer {
   /// Resolves a Track → [AudioSource] for the concatenation.
   /// Production code wires this to the AudioRepository
   /// (`getAudioUrl`); tests inject a fake.
+  int _playRequest = 0;
   final Future<AudioSource> Function(Track track) _sourceBuilder;
 
   /// Resolves the next track to queue. Production code wires
@@ -262,29 +263,45 @@ class GaplessQueueMixer {
   }) async {
     if (duration == null) return;
     if (_crossfadeFiredFor.contains(currentTrackId)) return;
+
     final silenceMs = await _silenceResolver(currentTrackId);
-    
-    final dynamicCrossfadeMs = _getDynamicCrossfadeMs(currentTrackId);
+
+    // Calculate a safe dynamic crossfade duration, but cap it at 10 seconds
+    // to ensure it never overruns the 15-second lookahead window. If the
+    // dynamic duration were allowed up to 30s, the manual DSP crossfade loop
+    // would overrun the native player's natural end and the pipeline would
+    // deadlock.
+    final dynamicCrossfadeMs =
+        _getDynamicCrossfadeMs(currentTrackId).clamp(5000, 10000);
     final fallbackThresholdMs = duration.inMilliseconds - dynamicCrossfadeMs;
-    
+
     final thresholdMs = silenceMs ?? fallbackThresholdMs;
+
+    // If silenceMs is null, we use the dynamic duration. If it's not null,
+    // the crossfade duration is the time between the silence start and the
+    // end of the track.
+    final actualCrossfadeDurationMs = silenceMs == null
+        ? dynamicCrossfadeMs
+        : (duration.inMilliseconds - silenceMs);
+
     if (position.inMilliseconds < thresholdMs) return;
 
-    // Race-shield: if the 15-second lookahead resolver (e.g. Vibe Match /
-    // Smart DJ) is taking a long time to fetch metadata, the position stream
-    // might cross the crossfade threshold before the next track is actually
-    // appended. Wait until the next track arrives before consuming the flag.
+    // Race-shield: wait for the lookahead to actually queue the track
+    // before firing the crossfade. If the 15-second lookahead resolver
+    // (e.g. Vibe Match / Smart DJ) is taking a long time to fetch metadata,
+    // the position stream might cross the crossfade threshold before the
+    // next track is actually appended. Wait until the next track arrives
+    // before consuming the flag.
     if (_attached && queuedTracks.length < 2) return;
 
     _crossfadeFiredFor.add(currentTrackId);
     AppLogger.log(
       'crossfadeReady: $currentTrackId at ${position.inMilliseconds}ms '
-      '(threshold=${thresholdMs}ms, silenceMs=$silenceMs, dynamicDurationMs=$dynamicCrossfadeMs)',
+      '(threshold=${thresholdMs}ms, silenceMs=$silenceMs, '
+      'dynamicDurationMs=$actualCrossfadeDurationMs)',
       name: _logTag,
     );
-    
-    final actualCrossfadeDurationMs = silenceMs == null ? dynamicCrossfadeMs : (duration.inMilliseconds - silenceMs);
-    
+
     _crossfadeController.add(CrossfadeReadyEvent(
       trackId: currentTrackId,
       positionMs: position.inMilliseconds,
@@ -313,8 +330,11 @@ class GaplessQueueMixer {
   /// crossfade engine uses this when it has built a fresh
   /// `playerB` for the crossfade window and the mixer needs
   /// to be rewound to where it is in the timeline.
-  Future<void> playTrack(Track track, {Duration? startAt}) async {
+Future<void> playTrack(Track track, {Duration? startAt}) async {
+    final request = ++_playRequest;
     final source = await _sourceBuilder(track);
+    // A newer playTrack call started while this source was being built.
+    if (request != _playRequest) return;
     final entry = _SourceEntry(track, source);
     _entries
       ..clear()
@@ -324,13 +344,12 @@ class GaplessQueueMixer {
     final fresh = ConcatenatingAudioSource(children: [source]);
     if (_attached) {
       _isPipelineRebuilding = true;
-      unawaited(_player.setAudioSource(fresh, initialPosition: startAt).then((_) {
-        _isPipelineRebuilding = false;
+      try {
+        await _player.setAudioSource(fresh, initialPosition: startAt);
         unawaited(_player.play());
-      }, onError: (e) {
+      } finally {
         _isPipelineRebuilding = false;
-        AppLogger.log('setAudioSource error: $e', name: _logTag);
-      }));
+      }
     }
     _concatenation = fresh;
   }
@@ -578,7 +597,10 @@ class GaplessQueueMixer {
       if (_attached) {
         _isPipelineRebuilding = true;
         try {
-          await newPlayer.setAudioSource(_concatenation);
+          await newPlayer.setAudioSource(
+            _concatenation,
+            initialPosition: newPlayer.position,
+          );
         } finally {
           _isPipelineRebuilding = false;
         }
@@ -590,7 +612,20 @@ class GaplessQueueMixer {
       'new=${newPlayer.hashCode} track=${newTrack.id} (timeline synchronized to new concatenating source)',
       name: _logTag,
     );
-    await oldPlayer.dispose();
+    // Guard against double-dispose: the DSP engine's
+    // replacePlayer already disposes the old player. Only
+    // dispose here if the old player is not the same as the
+    // new player AND hasn't been disposed yet.
+    if (!identical(oldPlayer, newPlayer)) {
+      try {
+        await oldPlayer.dispose();
+      } catch (e) {
+        AppLogger.log(
+          'adoptPlayer: old player already disposed or error: $e',
+          name: _logTag,
+        );
+      }
+    }
   }
 
   Future<void> dispose() async {

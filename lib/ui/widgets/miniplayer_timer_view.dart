@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -36,7 +37,7 @@ class _MiniplayerTimerViewState extends State<MiniplayerTimerView> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerProvider>();
-    final activeColor = player.dominantColor ?? const Color(0xFFEAB308);
+    final activeColor = player.dominantColor ?? ZypColors.accent;
 
     return AppleMusicSheet(
       title: 'Sleep Timer',
@@ -132,7 +133,7 @@ class _MiniplayerTimerViewState extends State<MiniplayerTimerView> {
                   backgroundColor: activeColor,
                   foregroundColor: activeColor.computeLuminance() > 0.5 ? Colors.black : Theme.of(context).colorScheme.onSurface,
                   padding: const EdgeInsets.symmetric(horizontal: 60, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(ZypRadius.surface)),
                   elevation: 0,
                 ),
                 child: const Text('Start Timer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),

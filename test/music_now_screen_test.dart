@@ -1,3 +1,4 @@
+import 'package:zyp_music/presentation/providers/settings_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -16,7 +17,13 @@ import 'package:zyp_music/ui/screens/music_now_screen.dart';
 
 class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override
-  List<Track> get ghanaTopSongs => [
+  String get region => 'GH';
+  @override
+  void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
+  @override
+  void setTopArtistsSource(Future<List<String>> Function() source) {}
+  @override
+  List<Track> get regionTopSongs => [
         Track(
           id: 'tr1',
           title: 'Trending Track 1',
@@ -26,12 +33,12 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
       ];
   @override List<Track> get globalTopSongs => [];
   @override List<Album> get featuredAlbums => [];
-  @override List<String> get ghanaTopArtists => [];
-  @override bool get isLoadingGhana => false;
+  @override List<String> get regionTopArtists => [];
+  @override bool get isLoadingRegion => false;
   @override bool get isLoadingGlobal => false;
   @override bool get isLoadingAlbums => false;
   @override Future<String?> searchArtistId(String artistName) async => null;
-  @override Future<void> fetchGhanaTopSongs({bool forceRefresh = false}) async {}
+  @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }
@@ -144,6 +151,7 @@ Widget _buildTestApp({
   return MaterialApp(
     home: MultiProvider(
       providers: [
+        ChangeNotifierProvider<SettingsProvider>.value(value: SettingsProvider()),
         ChangeNotifierProvider<ChartsProvider>.value(value: chartsProvider),
         ChangeNotifierProvider<HomeFeedProvider>.value(value: homeFeedProvider),
         ChangeNotifierProvider<PlaylistProvider>.value(value: playlistProvider),
@@ -187,17 +195,17 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('Trending Now'), findsOneWidget);
-    expect(find.text('Suggested Artists'), findsOneWidget);
-    expect(find.text('Start Listening'), findsOneWidget);
-    expect(find.text('Top Artists'), findsOneWidget);
-    expect(find.text('Popular Albums & Singles'), findsOneWidget);
+    expect(find.text('Trending now'), findsOneWidget);
+    expect(find.text('Suggested artists'), findsOneWidget);
+    expect(find.text('Start listening'), findsOneWidget);
+    expect(find.text('Top artists'), findsOneWidget);
+    expect(find.text('Popular albums and singles'), findsOneWidget);
 
-    final trendingRect = tester.getRect(find.text('Trending Now'));
-    final suggestedRect = tester.getRect(find.text('Suggested Artists'));
-    final startRect = tester.getRect(find.text('Start Listening'));
-    final topRect = tester.getRect(find.text('Top Artists'));
-    final popularRect = tester.getRect(find.text('Popular Albums & Singles'));
+    final trendingRect = tester.getRect(find.text('Trending now'));
+    final suggestedRect = tester.getRect(find.text('Suggested artists'));
+    final startRect = tester.getRect(find.text('Start listening'));
+    final topRect = tester.getRect(find.text('Top artists'));
+    final popularRect = tester.getRect(find.text('Popular albums and singles'));
 
     expect(trendingRect.top, lessThan(suggestedRect.top));
     expect(suggestedRect.top, lessThan(startRect.top));
@@ -232,24 +240,30 @@ void main() {
     ));
     await tester.pump();
 
-    expect(find.text('Trending Now'), findsNothing);
-    expect(find.text('Suggested Artists'), findsNothing);
-    expect(find.text('Start Listening'), findsNothing);
-    expect(find.text('Top Artists'), findsNothing);
-    expect(find.text('Popular Albums & Singles'), findsNothing);
+    expect(find.text('Trending now'), findsNothing);
+    expect(find.text('Suggested artists'), findsNothing);
+    expect(find.text('Start listening'), findsNothing);
+    expect(find.text('Top artists'), findsNothing);
+    expect(find.text('Popular albums and singles'), findsNothing);
   });
 }
 
 class _EmptyChartsProvider extends ChangeNotifier implements ChartsProvider {
-  @override List<Track> get ghanaTopSongs => [];
+  @override
+  String get region => 'GH';
+  @override
+  void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
+  @override
+  void setTopArtistsSource(Future<List<String>> Function() source) {}
+  @override List<Track> get regionTopSongs => [];
   @override List<Track> get globalTopSongs => [];
   @override List<Album> get featuredAlbums => [];
-  @override List<String> get ghanaTopArtists => [];
-  @override bool get isLoadingGhana => false;
+  @override List<String> get regionTopArtists => [];
+  @override bool get isLoadingRegion => false;
   @override bool get isLoadingGlobal => false;
   @override bool get isLoadingAlbums => false;
   @override Future<String?> searchArtistId(String artistName) async => null;
-  @override Future<void> fetchGhanaTopSongs({bool forceRefresh = false}) async {}
+  @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }

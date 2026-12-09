@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -18,14 +19,14 @@ class AppleMusicSheet extends StatelessWidget {
   final String? title;
   final double maxHeightFraction;
 
-  static const Color _ink = Color(0xFF05040B);
-  static const Color _ink2 = Color(0xFF111129);
-  static const Color _cyan = Color(0xFF5EEAD4);
-  static const Color _violet = Color(0xFF9F7AEA);
-  static const Color _pink = Color(0xFFFF5CC8);
-  static const Color _peach = Color(0xFFF6B17A);
-  static const Color _lime = Color(0xFFE0FD7D);
-  static const Color _danger = Color(0xFFFF5B6E);
+  static const Color _ink = ZypColors.ground;
+  static const Color _ink2 = ZypColors.panel;
+  static const Color _cyan = ZypColors.accent;
+  static const Color _violet = ZypColors.accent;
+  static const Color _pink = ZypColors.accent;
+  static const Color _peach = ZypColors.accent;
+  static const Color _lime = ZypColors.accent;
+  static const Color _danger = ZypColors.live;
 
   @override
   Widget build(BuildContext context) {
@@ -41,46 +42,19 @@ class AppleMusicSheet extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(32),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 34, sigmaY: 34),
-                child: Container(
+              borderRadius: BorderRadius.circular(ZypRadius.surface),
+              child: SizedBox(
+ child: Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(32),
+                    borderRadius: BorderRadius.circular(ZypRadius.surface),
                     border: Border.all(
-                      color: Colors.white.withOpacity(.15),
+                      color: ZypColors.line,
                       width: 1,
                     ),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        Colors.white.withOpacity(.14),
-                        Colors.white.withOpacity(.055),
-                        _ink2.withOpacity(.62),
-                      ],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(.42),
-                        blurRadius: 70,
-                        offset: const Offset(0, 28),
-                      ),
-                      BoxShadow(
-                        color: _cyan.withOpacity(.10),
-                        blurRadius: 42,
-                        offset: const Offset(-18, -16),
-                      ),
-                      BoxShadow(
-                        color: _pink.withOpacity(.08),
-                        blurRadius: 46,
-                        offset: const Offset(20, 20),
-                      ),
-                    ],
+                    color: ZypColors.panel,
                   ),
                   child: Stack(
                     children: [
-                      const Positioned.fill(child: _PrismSheetAtmosphere()),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -97,10 +71,10 @@ class AppleMusicSheet extends StatelessWidget {
                           Flexible(
                             child: DefaultTextStyle(
                               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                        color: Colors.white.withOpacity(.88),
+                                        color: ZypColors.text,
                                       ) ??
                                   TextStyle(
-                                    color: Colors.white.withOpacity(.88),
+                                    color: ZypColors.text,
                                     fontSize: 14,
                                   ),
                               child: child,
@@ -127,33 +101,25 @@ class AppleMusicSheet extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withOpacity(.28),
+            ZypColors.lineStrong,
             _cyan.withOpacity(.70),
             _pink.withOpacity(.55),
           ],
         ),
-        boxShadow: [
-          BoxShadow(
-            color: _cyan.withOpacity(.22),
-            blurRadius: 16,
-          ),
-        ],
       ),
     );
   }
 
   static Widget _buildTitle(BuildContext context, String title) {
     final baseStyle = Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w900,
+              fontWeight: FontWeight.w700,
               fontSize: 18,
-              letterSpacing: -.35,
-              color: Colors.white,
+              color: ZypColors.text,
             ) ??
         const TextStyle(
-          fontWeight: FontWeight.w900,
+          fontWeight: FontWeight.w700,
           fontSize: 18,
-          letterSpacing: -.35,
-          color: Colors.white,
+          color: ZypColors.text,
         );
 
     return Padding(
@@ -192,7 +158,7 @@ class AppleMusicSheet extends StatelessWidget {
         gradient: LinearGradient(
           colors: [
             Colors.transparent,
-            Colors.white.withOpacity(.08),
+            ZypColors.raised,
             _cyan.withOpacity(.22),
             _pink.withOpacity(.18),
             Colors.transparent,
@@ -223,16 +189,16 @@ class AppleMusicSheet extends StatelessWidget {
     ),
   }) {
     final effectiveIconColor = !enabled
-        ? Colors.white.withOpacity(.24)
+        ? ZypColors.lineStrong
         : destructive
             ? _danger
             : iconColor ?? _cyan;
 
     final effectiveTitleColor = !enabled
-        ? Colors.white.withOpacity(.30)
+        ? ZypColors.text3
         : destructive
             ? _danger
-            : titleColor ?? Colors.white.withOpacity(.94);
+            : titleColor ?? ZypColors.text;
 
     return Material(
       color: Colors.transparent,
@@ -240,7 +206,7 @@ class AppleMusicSheet extends StatelessWidget {
         onTap: enabled ? onTap : null,
         borderRadius: BorderRadius.circular(20),
         splashColor: _cyan.withOpacity(.08),
-        highlightColor: Colors.white.withOpacity(.04),
+        highlightColor: ZypColors.raised,
         child: Padding(
           padding: contentPadding,
           child: Row(
@@ -250,7 +216,7 @@ class AppleMusicSheet extends StatelessWidget {
                 height: 42,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: Colors.white.withOpacity(.08)),
+                  border: Border.all(color: ZypColors.line),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -261,7 +227,7 @@ class AppleMusicSheet extends StatelessWidget {
                           ]
                         : [
                             effectiveIconColor.withOpacity(.18),
-                            Colors.white.withOpacity(.045),
+                            ZypColors.raised,
                           ],
                   ),
                 ),
@@ -283,14 +249,12 @@ class AppleMusicSheet extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                                 color: effectiveTitleColor,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -.15,
+                                fontWeight: FontWeight.w700,
                               ) ??
                           TextStyle(
                             color: effectiveTitleColor,
                             fontSize: 16,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -.15,
+                            fontWeight: FontWeight.w700,
                           ),
                     ),
                     if (subtitle != null && subtitle.trim().isNotEmpty) ...[
@@ -301,14 +265,14 @@ class AppleMusicSheet extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                   color: enabled
-                                      ? Colors.white.withOpacity(.52)
-                                      : Colors.white.withOpacity(.24),
+                                      ? ZypColors.text2
+                                      : ZypColors.lineStrong,
                                   height: 1.25,
                                 ) ??
                             TextStyle(
                               color: enabled
-                                  ? Colors.white.withOpacity(.52)
-                                  : Colors.white.withOpacity(.24),
+                                  ? ZypColors.text2
+                                  : ZypColors.lineStrong,
                               fontSize: 12,
                               height: 1.25,
                             ),
@@ -322,8 +286,8 @@ class AppleMusicSheet extends StatelessWidget {
                   Icon(
                     Icons.chevron_right_rounded,
                     color: enabled
-                        ? Colors.white.withOpacity(.34)
-                        : Colors.white.withOpacity(.18),
+                        ? ZypColors.text3
+                        : ZypColors.lineStrong,
                   ),
             ],
           ),
@@ -360,10 +324,10 @@ class AppleMusicSheet extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
                 gradient: LinearGradient(
                   colors: [
-                    Colors.white.withOpacity(.03),
-                    Colors.white.withOpacity(.08),
+                    ZypColors.raised,
+                    ZypColors.raised,
                     _cyan.withOpacity(.10),
-                    Colors.white.withOpacity(.03),
+                    ZypColors.raised,
                   ],
                 ),
               ),
@@ -376,46 +340,14 @@ class AppleMusicSheet extends StatelessWidget {
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: Colors.white.withOpacity(.10)),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withOpacity(.095),
-            Colors.white.withOpacity(.035),
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(.18),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(ZypRadius.surface),
+        border: Border.all(color: ZypColors.line),
+        color: ZypColors.panel,
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
+        borderRadius: BorderRadius.circular(ZypRadius.surface),
         child: Stack(
           children: [
-            Positioned(
-              right: -46,
-              bottom: -52,
-              child: Container(
-                width: 112,
-                height: 112,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: _cyan.withOpacity(.08),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _pink.withOpacity(.08),
-                      blurRadius: 30,
-                    ),
-                  ],
-                ),
-              ),
-            ),
             Column(
               mainAxisSize: MainAxisSize.min,
               children: separated,
@@ -474,13 +406,6 @@ class _GlowOrb extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: color,
-        boxShadow: [
-          BoxShadow(
-            color: color,
-            blurRadius: 60,
-            spreadRadius: 12,
-          ),
-        ],
       ),
     );
   }
@@ -490,7 +415,7 @@ class _PrismGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = Colors.white.withOpacity(.025)
+      ..color = ZypColors.raised
       ..strokeWidth = 1;
 
     const step = 42.0;

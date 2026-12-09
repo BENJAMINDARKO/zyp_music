@@ -834,7 +834,9 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at audio_repository_impl:837: $e', name: 'Ignored');
+    }
     return null;
   }
 }

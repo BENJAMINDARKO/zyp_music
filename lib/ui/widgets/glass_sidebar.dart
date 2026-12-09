@@ -1,5 +1,7 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../screens/settings_screen.dart';
 
@@ -20,29 +22,28 @@ class GlassSidebar extends StatelessWidget {
     return Container(
       width: 240,
       decoration: BoxDecoration(
-        color: const Color(0xFF141414).withAlpha(200),
+        color: ZypColors.panel,
         border: const Border(
-          right: BorderSide(color: Color(0xFF2A2A2A), width: 1),
+          right: BorderSide(color: ZypColors.line, width: 1),
         ),
       ),
       child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Column(
+        child: SizedBox(
+ child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
                 padding: const EdgeInsets.all(24.0),
                 child: Row(
                   children: [
-                    Image.asset(
-                      'assets/logo.png',
-                      width: 28,
-                      height: 28,
+                    SvgPicture.asset(
+                      'assets/branding/zyp-music-mark.svg',
+                      height: 20,
+                      semanticsLabel: 'ZYP Music',
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      'ZYP MUSIC',
+                      'ZYP Music',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -89,10 +90,10 @@ class GlassSidebar extends StatelessWidget {
           border: Border(
             left: BorderSide(
               color: isSelected ? Theme.of(context).colorScheme.onSurface : Colors.transparent,
-              width: 3,
+              width: 0,
             ),
           ),
-          color: isSelected ? Theme.of(context).colorScheme.onSurface.withAlpha(25) : Colors.transparent,
+          color: isSelected ? ZypColors.accentSoft : Colors.transparent,
         ),
         child: Row(
           children: [

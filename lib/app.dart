@@ -1,3 +1,4 @@
+import 'presentation/providers/daily_prism_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:audio_service/audio_service.dart';
@@ -15,9 +16,11 @@ import 'presentation/providers/equalizer_provider.dart';
 import 'presentation/providers/jump_back_in_provider.dart';
 import 'presentation/providers/charts_provider.dart';
 import 'data/repositories/charts_repository_impl.dart';
+import 'package:zyp_music/domain/entities/video.dart';
 import 'ui/layout/main_layout.dart';
 import 'ui/widgets/bottom_player.dart';
 import 'ui/widgets/global_background.dart';
+import 'presentation/widgets/enrichment_dialog.dart';
 import 'core/navigation/navigator_key.dart';
 import 'core/services/auto_dj_routing_service.dart';
 import 'core/services/hybrid_cache_service.dart';
@@ -26,7 +29,8 @@ import 'core/services/dj_history_ledger.dart';
 import 'core/services/queue_manager.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/genre_proximity_graph.dart';
-import 'core/services/spotify_metadata_service.dart';
+import 'core/services/track_harvest_service.dart';
+import 'core/services/track_feedback_service.dart';
 import 'data/datasources/local/playlist_database.dart';
 import 'core/audio/gapless_queue_mixer.dart';
 
@@ -52,12 +56,20 @@ class ZYPMusic extends StatelessWidget {
   /// the AI DJ engine.
   final AutoDjRoutingService? routingService;
 
+  /// Background search harvester. Injected through to PlayerProvider
+  /// so it can signal genre changes during playback.
+  final TrackHarvestService? harvestService;
+
+  /// "Suggest Less" feedback service. Exposed to the widget tree
+  /// via [Provider] so the track context menu can record
+  /// dislikes / DJ-mix reports / AI-artist reports on tap.
+  final TrackFeedbackService? trackFeedbackService;
+
   /// Phase 6: MusicBrainz enrichment service. Built in
   /// `main.dart` and bound to [PlayerProvider] via the
   /// `setGenreEnrichmentService` setter so every successful
   /// track transition fires background enrichment.
   final GenreEnrichmentService genreEnrichmentService;
-  final SpotifyMetadataService spotifyMetadata;
   final GenreProximityGraph genreProximityGraph;
 
   /// Spec 2H: the [PlaylistDatabase] singleton is exposed
@@ -81,11 +93,12 @@ class ZYPMusic extends StatelessWidget {
     required this.mixer,
     required this.dspEngine,
     required this.genreEnrichmentService,
-    required this.spotifyMetadata,
     required this.genreProximityGraph,
     required this.playlistDatabase,
     required this.homeFeedProvider,
     this.routingService,
+    this.harvestService,
+    this.trackFeedbackService,
   });
 
   @override
@@ -111,7 +124,32 @@ class ZYPMusic extends StatelessWidget {
           },
         ),
         ChangeNotifierProvider(
-          create: (_) => ChartsProvider(chartsRepository),
+          create: (_) {
+            final charts = ChartsProvider(chartsRepository);
+            // Judge a song by its lead artist: "Black Sherif & Burna Boy"
+            // counts as Ghanaian.
+            final splitter = RegExp(r'\s*(?:,|&| x | feat\.?| ft\.?| featuring )\s*',
+                caseSensitive: false);
+            Future<String?> countryOf(Track t) async {
+              final lead = (t.author ?? '').split(splitter).first.trim();
+              if (lead.isEmpty) return null;
+              return genreEnrichmentService.resolveCountry(
+                  Track(id: t.id, title: t.title, author: lead));
+            }
+            void sync() => charts.configureRegion(
+                  region: settingsProvider.preferredGl ?? 'GH',
+                  localOnly: settingsProvider.chartsLocalOnly,
+                  countryOf: countryOf,
+                );
+            charts.setTopArtistsSource(() async => [
+                  for (final a in await playlistDatabase
+                      .getTopArtistsFromHistory(limit: 6))
+                    a.artistName,
+                ]);
+            settingsProvider.addListener(sync);
+            sync();
+            return charts;
+          },
         ),
         ChangeNotifierProvider(
           create: (_) {
@@ -127,8 +165,7 @@ class ZYPMusic extends StatelessWidget {
               ..setDspEngine(dspEngine)
               ..setChartsRepository(chartsRepository)
               ..setConnectivityService(connectivityService)
-              ..setGenreEnrichmentService(genreEnrichmentService)
-              ..setSpotifyMetadataService(spotifyMetadata);
+              ..setGenreEnrichmentService(genreEnrichmentService);
             // Smart-DJ bootstrap-fusion: bind the routing
             // service and the playlist repository AFTER the
             // base wiring so the bootstrap method's
@@ -139,6 +176,20 @@ class ZYPMusic extends StatelessWidget {
             // (it's optional in [ZYPMusic]).
             if (routingService != null) {
               provider.setRoutingService(routingService!);
+              // Bind the enrichment-needed callback. When the engine
+              // encounters a seed artist not in the 618 matrix or
+              // local cache, it asks the user to supply genre + country
+              // via a modal sheet. navigatorKey.currentContext is null
+              // during boot but guaranteed available by the time the
+              // callback fires (user-initiated, post-boot).
+              routingService!.onEnrichmentNeeded = (Track track) async {
+                final ctx = navigatorKey.currentContext;
+                if (ctx == null) return null;
+                return showEnrichmentDialog(ctx, track);
+              };
+            }
+            if (harvestService != null) {
+              provider.setHarvestService(harvestService!);
             }
             provider.setPlaylistRepository(playlistRepository);
             return provider;
@@ -153,11 +204,21 @@ class ZYPMusic extends StatelessWidget {
         Provider<GenreProximityGraph>.value(
           value: genreProximityGraph,
         ),
+        Provider<GenreEnrichmentService>.value(
+          value: genreEnrichmentService,
+        ),
+        if (trackFeedbackService != null)
+          Provider<TrackFeedbackService>.value(value: trackFeedbackService!),
         ChangeNotifierProvider(
           create: (_) => MiniplayerVisibilityProvider(),
         ),
         ChangeNotifierProvider(
           create: (_) => EqualizerProvider()..load(),
+        ),
+        ChangeNotifierProvider(
+          create: (context) => DailyPrismProvider(
+            database: context.read<PlaylistDatabase>(),
+          )..load(),
         ),
         ChangeNotifierProvider(
           create: (context) => JumpBackInProvider(
@@ -168,7 +229,7 @@ class ZYPMusic extends StatelessWidget {
         ),
       ],
       child: MaterialApp(
-        title: 'ZYPMusic',
+        title: 'ZYP Music',
         theme: AppTheme.darkTheme,
         debugShowCheckedModeBanner: false,
         navigatorKey: navigatorKey,

@@ -44,6 +44,28 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
+        // Tempo and energy measurement runs one file at a time off the UI thread.
+        val analysisExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/audio_features")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "analyze") { result.notImplemented(); return@setMethodCallHandler }
+                val path = call.argument<String>("path")
+                if (path == null) { result.success(null); return@setMethodCallHandler }
+                analysisExecutor.execute {
+                    val r = AudioFeatureAnalyzer.analyze(path)
+                    runOnUiThread {
+                        result.success(r?.let {
+                            mapOf(
+                                "bpm" to it.bpm,
+                                "candidates" to it.candidates.map { c -> listOf(c.first, c.second) },
+                                "energy" to it.energy,
+                                "seconds" to it.seconds,
+                            )
+                        })
+                    }
+                }
+            }
+
         val eqChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/equalizer_control")
         eqChannel.setMethodCallHandler { call, result ->
             if (call.method == "setEqualizerConfig") {

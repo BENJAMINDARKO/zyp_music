@@ -7,6 +7,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:palette_generator/palette_generator.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../core/services/audio_feature_service.dart';
 import '../../core/audio/gapless_queue_mixer.dart';
 import '../../core/audio/dsp_crossfade_engine.dart';
 import '../../core/constants/audio_quality.dart';
@@ -14,7 +15,7 @@ import '../../core/constants/repeat_mode.dart' as repeat;
   import '../../core/services/auto_dj_routing_service.dart';
   import '../../core/services/dj_history_ledger.dart';
   import '../../core/services/genre_enrichment_service.dart';
-  import '../../core/services/spotify_metadata_service.dart';
+  import '../../core/services/track_harvest_service.dart';
 import '../../core/services/hybrid_cache_service.dart';
 import '../../core/services/queue_manager.dart';
 import '../../core/services/connectivity_service.dart';
@@ -22,6 +23,7 @@ import '../../core/services/local_http_proxy_server.dart';
 import '../../core/constants/network_state.dart';
 import '../../data/repositories/charts_repository_impl.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/normalise.dart';
 import '../../domain/entities/auto_dj_mode.dart';
 import '../../domain/entities/video.dart';
 import '../../domain/repositories/audio_repository.dart';
@@ -64,6 +66,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   DJHistoryLedger? _historyLedger;
   GaplessQueueMixer? _mixer;
   DspCrossfadeEngine? _dspEngine;
+  /// Whether the DJ Engine (DSP crossfade) is enabled. Completely
+  /// independent of which AutoDJ mode is active — all modes benefit
+  /// from the crossfade pipeline when this is true.
+  bool _djEngineEnabled = false;
 
   /// Phase 5: charts repository used as the cold-start
   /// fallback ("recommend songs section") when the local
@@ -89,7 +95,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// the chain. Nullable so unit tests that build a
   /// `PlayerProvider` directly can run without one.
   GenreEnrichmentService? _genreEnrichment;
-  SpotifyMetadataService? _spotifyMetadata;
+
 
   /// Phase 6: playback speed (0.5x – 2.0x). Reset to 1.0 on
   /// every track change via [_resetPlaybackSpeed].
@@ -112,6 +118,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// for the chain. Nullable so unit tests that build a
   /// `PlayerProvider` directly can run without one.
   AutoDjRoutingService? _routingService;
+
+  /// Background search harvester that fills candidate pools during playback.
+  TrackHarvestService? _harvestService;
 
   /// Smart-DJ bootstrap fusion: the playlist repository used
   /// to read the local `favorite_tracks` table at boot. The
@@ -153,6 +162,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// [_duration] are still kept in sync for any code path that reads
   /// the getters (the audio handler bridge, the `_saveActiveTrackState`
   /// persistence, the gapless mixer's lookahead, etc.).
+  /// A one-off message for the user (for example "Auto DJ found nothing").
+  /// The layout shows it once and clears it.
+  final ValueNotifier<String?> noticeNotifier = ValueNotifier<String?>(null);
+
   final ValueNotifier<Duration> positionNotifier = ValueNotifier(Duration.zero);
   final ValueNotifier<Duration> bufferedPositionNotifier = ValueNotifier(
     Duration.zero,
@@ -258,6 +271,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Duration _duration = Duration.zero;
   String? _error;
   String? _currentPlaylistId;
+  bool _askArtistInfoOnNextPlay = false;
+  int _playRequest = 0;
   StreamSubscription? _completionSubscription;
   StreamSubscription? _skipNextSubscription;
   StreamSubscription? _skipPrevSubscription;
@@ -361,6 +376,16 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// without spinning up the full database stack.
   void setHistoryLedger(DJHistoryLedger ledger) {
     _historyLedger = ledger;
+  }
+
+  /// Late-binds the background search harvester. Called once during app boot
+  /// (after the [TrackHarvestService] has been constructed in `main.dart`).
+  /// The harvester fills candidate pools during playback so AutoDJ modes
+  /// never need to block on a live network search when a track ends.
+  /// Nullable so unit tests that construct [PlayerProvider] without a
+  /// harvester can still run.
+  void setHarvestService(TrackHarvestService service) {
+    _harvestService = service;
   }
 
   /// Late-binds the Smart-DJ routing service. Called once
@@ -547,11 +572,22 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// crossfadeReady DSP Links" rule).
   void setDspEngine(DspCrossfadeEngine engine) {
     _dspEngine = engine;
-    // Sync the gate to the current mode so a late binding
-    // (e.g. restoring the engine after a background isolate
-    // restart) honours whatever mode the user already has
-    // armed.
-    engine.setActive(_smartAutoDJMode == AutoDJMode.smartDj || _smartAutoDJMode == AutoDJMode.vibeMatch);
+    engine.onBeforeSwap = () {
+      // Suspend the completion listener so playerA.stop()
+      // during the crossfade swap is NOT interpreted as a
+      // real track-end by _listenForCompletion.
+      _completionSubscription?.cancel();
+      _completionSubscription = null;
+    };
+    engine.onAfterSwap = () {
+      // Re-establish the completion listener now that the
+      // swapped-in player (playerB) is fully wired through
+      // replacePlayer / adoptPlayer.
+      _listenForCompletion();
+    };
+    // Sync gate to the current user-facing toggle, not to
+    // any specific mode. The DJ Engine is mode-agnostic.
+    engine.setActive(_djEngineEnabled);
   }
 
   /// Phase 5: late-binding setter for the charts
@@ -576,10 +612,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// before the next Auto-DJ routing call.
   void setGenreEnrichmentService(GenreEnrichmentService svc) {
     _genreEnrichment = svc;
-  }
-
-  void setSpotifyMetadataService(SpotifyMetadataService svc) {
-    _spotifyMetadata = svc;
   }
 
   Box? _mediaStateBox;
@@ -722,7 +754,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _currentIndex = 0;
         _processingState = ProcessingState.idle;
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at player_provider:751: $e', name: 'Ignored');
+    }
   }
 
   Future<void> clearRecentlyPlayed() async {
@@ -757,6 +791,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentlyPlayedKey);
     setQueue([track]);
+    _askArtistInfoOnNextPlay = true;
     await playTrack(track);
   }
 
@@ -766,6 +801,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     await prefs.remove(_recentlyPlayedKey);
     setQueue(tracks, startIndex: startIndex, playlistId: playlistId);
     if (tracks.isNotEmpty && startIndex >= 0 && startIndex < tracks.length) {
+      _askArtistInfoOnNextPlay = true;
       await playTrack(tracks[startIndex]);
     }
   }
@@ -970,6 +1006,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_syncRestoredStateToAudioHandler());
   }
 
+  /// Puts a song back into the queue, used to undo a removal. Only for
+  /// positions after the current song.
+  void insertIntoQueue(int index, Track track) {
+    if (index <= _currentIndex || index > _queue.length) return;
+    _queue.insert(index, track);
+    notifyListeners();
+    unawaited(_syncRestoredStateToAudioHandler());
+  }
+
   void reorderQueue(int oldIndex, int newIndex) {
     if (oldIndex < 0 || oldIndex >= _queue.length) return;
     if (newIndex < 0 || newIndex >= _queue.length) return;
@@ -1039,6 +1084,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _resetPlaybackSpeed() async {
+    if (_settingsProvider.keepPlaybackSpeed) {
+      // Re-apply: a DJ mix hands over to a fresh player at normal speed.
+      if (_playbackSpeed != 1.0) {
+        await _audioRepository.setPlaybackSpeed(_playbackSpeed);
+      }
+      return;
+    }
     if (_playbackSpeed != 1.0) {
       _playbackSpeed = 1.0;
       await _audioRepository.setPlaybackSpeed(1.0);
@@ -1104,7 +1156,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             palette.dominantColor?.color ?? palette.vibrantColor?.color;
         notifyListeners();
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at player_provider:1133: $e', name: 'Ignored');
+    }
   }
 
   void setQueue(List<Track> tracks, {int startIndex = 0, String? playlistId}) {
@@ -1228,6 +1282,18 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   QueueManager? get queueManager => _queueManager;
   bool get isAutoDJStandby => _isArmedStandby;
 
+  /// True when the DSP crossfade engine (DJ Engine) is active.
+  /// Independent of which AutoDJ mode is selected.
+  bool get isDjEngineActive => _djEngineEnabled;
+
+  /// Toggles the DJ Engine (DSP crossfade) on/off independently
+  /// of whichever AutoDJ mode is currently active.
+  Future<void> toggleDjEngine() async {
+    _djEngineEnabled = !_djEngineEnabled;
+    _dspEngine?.setActive(_djEngineEnabled);
+    notifyListeners();
+  }
+
   /// Backwards compatibility getters for older UI components
   AutoDJMode get autoDJMode => activeAutoDJMode;
 
@@ -1236,7 +1302,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       await setSmartAutoDJMode(AutoDJMode.off);
       return setBaseAutoDJMode(AutoDJMode.off);
     }
-    if (mode == AutoDJMode.smartDj || mode == AutoDJMode.vibeMatch) {
+    if (mode == AutoDJMode.smartDj) {
       return setSmartAutoDJMode(mode);
     } else {
       return setBaseAutoDJMode(mode);
@@ -1296,8 +1362,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     
     _queueManager?.setCurrentModes(_baseAutoDJMode, _smartAutoDJMode);
-    
-    _dspEngine?.setActive(_smartAutoDJMode == AutoDJMode.smartDj || _smartAutoDJMode == AutoDJMode.vibeMatch);
+
+    // DJ Engine gate is NOT touched here — it is mode-agnostic
+    // and only toggled by the user via toggleDjEngine().
     notifyListeners();
 
     if (isActive && _isColdIdle) {
@@ -1418,63 +1485,130 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<ColdStartResult> _coldStartForMode(AutoDJMode mode) async {
     final manager = _queueManager;
     if (manager == null) return ColdStartResult.skipped;
-    // Use a minimal placeholder seed so the router has
-    // something to score against. The seed carries the mode's
-    // typical fingerprint; cold-starting a Smart DJ mode
-    // without history is handled by the router's
-    // attribute-intersection fallback.
-    final seed = const Track(
-      id: '__cold_start_seed__',
-      title: 'Cold-start seed',
-      genre: 'Unknown',
-    );
-    Track? next;
-    String? resolvedVia;
-    try {
-      next = await manager.generateNextAutoDJTrack(seed);
-      if (next != null) resolvedVia = 'router';
-    } catch (e) {
-      AppLogger.log(
-        'Cold-start router failed for mode=${mode.label}: $e',
-        name: 'PlayerProvider',
+
+    // ── 1. Matrix-driven taste anchor ──────────────────────────────
+    // When the user has zero library and zero history we still need a
+    // "taste anchor" for the harvester's `_tick` loop and the
+    // router's `_sessionAnchorGenre`. The curated artists matrix is
+    // the user's explicit taste fingerprint, so we read the first
+    // matrix entry's (genre, country, fullGenreList) and lock it as
+    // the session anchor BEFORE any resolution attempt — that way
+    // every downstream path (matrix drain, charts, offline crate)
+    // has a real operating genre to route against.
+    final matrixPick = _genreEnrichment?.pickColdStartGenreCountry();
+    final bool isOnline =
+        _connectivityService?.state == NetworkState.online;
+
+    if (matrixPick != null) {
+      final allGenres = matrixPick.allGenres;
+      final subGenres = allGenres.length > 1
+          ? allGenres.sublist(1)
+          : const <String>[];
+      final anchorSeed = Track(
+        id: '__cold_start_seed__',
+        title: matrixPick.displayName ?? 'Cold-start seed',
+        genre: matrixPick.genre,
+        country: matrixPick.country,
+      );
+      _routingService?.lockSessionAnchor(
+        anchorSeed,
+        genre: matrixPick.genre,
+        subGenres: subGenres,
+        country: matrixPick.country,
       );
     }
-    // Fallback: charts repository when the router found
-    // nothing AND the device is online. The "recommend
-    // songs section" is the global Billboard top songs
-    // list — the user gets a real track instead of
-    // dead air, and the session kicks off cleanly.
-    if (next == null) {
-      final isOnline = _connectivityService?.state == NetworkState.online;
-      if (isOnline) {
-        final charts = _chartsRepository;
-        if (charts != null) {
-          try {
-            final recommended = await charts.getGlobalTopSongs(
-              forceRefresh: false,
-            );
-            if (recommended.isNotEmpty) {
-              next = recommended.first;
-              resolvedVia = 'charts';
-            }
-          } catch (e) {
-            AppLogger.log(
-              'Cold-start charts fallback failed: $e',
-              name: 'PlayerProvider',
-            );
+
+    if (matrixPick != null && isOnline) {
+      // Eager YouTube search — blocks the cold start for up to ~8s but
+      // gives the user a real, taste-aligned track instead of charts.
+      try {
+        await _harvestService?.forceWarmUp(
+          matrixPick.genre,
+          country: matrixPick.country,
+        );
+      } catch (e) {
+        AppLogger.log('Ignored error at player_provider:1501: $e', name: 'Ignored');
+      }
+    }
+
+    Track? next;
+    String? resolvedVia;
+
+    // ── 2. Harvester: pull a track straight from the warmed pool ────
+    if (matrixPick != null && isOnline) {
+      final drained = _harvestService?.drain(matrixPick.genre, count: 8) ??
+          const <Track>[];
+      for (final candidate in drained) {
+        try {
+          final urlResult = await _audioRepository.getAudioUrl(candidate);
+          if (urlResult.url.isNotEmpty) {
+            next = candidate;
+            resolvedVia = 'matrix';
+            break;
           }
+        } catch (e) {
+          AppLogger.log('Ignored error at player_provider:1519: $e', name: 'Ignored');
         }
       }
     }
+
+    // ── 3. Fallback: charts repository ("recommend songs section") ─
+    if (next == null && isOnline) {
+      final charts = _chartsRepository;
+      if (charts != null) {
+        try {
+          final recommended = await charts.getGlobalTopSongs(
+            forceRefresh: false,
+          );
+          if (recommended.isNotEmpty) {
+            next = recommended.first;
+            resolvedVia = 'charts';
+          }
+        } catch (e) {
+          AppLogger.log(
+            'Cold-start charts fallback failed: $e',
+            name: 'PlayerProvider',
+          );
+        }
+      }
+    }
+
+    // ── 4. Last resort: ask the router (works offline if a library
+    //         exists; the matrix-locked anchor from step 1 makes it
+    //         possible for the per-mode strategies to actually score
+    //         the local crate candidates even with no history).
     if (next == null) {
-      // Both the router and the charts fallback returned
-      // nothing. If we're online this means the charts
-      // endpoint is also down (or returned an empty list);
-      // if we're offline it means the user has no library
-      // and no cached charts. The caller surfaces a "no
-      // library found" snackbar so the user knows why
-      // nothing played.
-      final isOnline = _connectivityService?.state == NetworkState.online;
+      try {
+        // Pass a synthetic seed carrying the matrix genre so the
+        // router's `_sessionAnchorGenre == null` guard at the top of
+        // `resolveNext` does not short-circuit it.
+        final seed = matrixPick != null
+            ? Track(
+                id: '__cold_start_seed__',
+                title: matrixPick.displayName ?? 'Cold-start seed',
+                genre: matrixPick.genre,
+                country: matrixPick.country,
+              )
+            : const Track(
+                id: '__cold_start_seed__',
+                title: 'Cold-start seed',
+                genre: 'Unknown',
+              );
+        final crate =
+            await manager.generateNextAutoDJTrack(seed);
+        if (crate != null) {
+          next = crate;
+          resolvedVia = isOnline ? 'router' : 'crate';
+        }
+      } catch (e) {
+        AppLogger.log(
+          'Cold-start router fallback failed for mode=${mode.label}: $e',
+          name: 'PlayerProvider',
+        );
+      }
+    }
+
+    if (next == null) {
       AppLogger.log(
         'Cold-start: no track resolved (online=$isOnline, '
         'mode=${mode.label}); no library found',
@@ -1484,6 +1618,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           ? ColdStartResult.noLibraryOnline
           : ColdStartResult.noLibraryOffline;
     }
+
     _queue.add(next);
     _currentIndex = 0;
     _currentTrack = next;
@@ -1493,6 +1628,32 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     } catch (e) {
       AppLogger.log('Cold-start play() failed: $e', name: 'PlayerProvider');
     }
+
+    // ── 5. Re-lock the anchor with the real playing track ───────────
+    // `playFromQueue` → `playTrack` auto-locks the anchor against the
+    // playing track's own author/genre (often "Unknown" on YouTube
+    // Music). Re-lock with the matrix-derived values so the router's
+    // `_sessionAnchorGenre` keeps the user's actual taste, and the
+    // harvester's `_activeGenre` resets to the matrix genre (the
+    // player's `onTrackStarted` call may have left it pointing at the
+    // track's own genre, which can be "Unknown").
+    if (matrixPick != null) {
+      final allGenres = matrixPick.allGenres;
+      final subGenres = allGenres.length > 1
+          ? allGenres.sublist(1)
+          : const <String>[];
+      _routingService?.lockSessionAnchor(
+        next,
+        genre: matrixPick.genre,
+        subGenres: subGenres,
+        country: matrixPick.country,
+      );
+      _harvestService?.forceWarmUp(
+        matrixPick.genre,
+        country: matrixPick.country,
+      );
+    }
+
     AppLogger.log(
       'Cold-start instant play for mode=${mode.label} via=$resolvedVia: '
       '${next.title}',
@@ -1552,7 +1713,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _smartAutoDJMode = AutoDJMode.off;
       _queueManager?.disableAutoDJ();
       _queueManager?.setCurrentModes(AutoDJMode.off, AutoDJMode.off);
-      _dspEngine?.setActive(false);
+      // DJ Engine is NOT disabled here — it is an independent
+      // toggle that survives AutoDJ mode changes.
     }
     _updateAudioHandlerRepeatMode();
     notifyListeners();
@@ -1593,6 +1755,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     AudioQuality quality = AudioQuality.adaptive,
     Duration? startAt,
   }) async {
+    // A later tap replaces this request; every await below checks it so a
+    // slow, older load can never take over from the song tapped last.
+    final request = ++_playRequest;
+    bool superseded() => request != _playRequest;
     // MUST BE FIRST — reset position before anything else so the seekbar
     // never shows a stale value from the previous track or playback cycle.
     final resetPosition = startAt ?? Duration.zero;
@@ -1653,13 +1819,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
 
+      if (superseded()) return;
       _currentTrack = actualTrack;
       _position = effectiveStartAt ?? Duration.zero;
       _bufferedPosition = Duration.zero;
       _addToRecentlyPlayed(actualTrack);
-
-      // Phase 4: Fetch BPM/Energy from Spotify if missing (runs in background)
-      _spotifyMetadata?.fetchAudioFeaturesAndGenres(actualTrack);
 
       // Push the new track's MediaItem immediately, before any await
       // suspension points. This sets _pendingMediaItemId in the handler
@@ -1689,9 +1853,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
       final sourceRef = await PlaybackSession().resolve(actualTrack, _fallbackEngine);
       final qualityStr = sourceRef?.quality ?? 'adaptive';
+      if (superseded()) return;
 
       if (sourceRef != null) {
-        _currentTrack = track.copyWith(activeSource: sourceRef);
+        _currentTrack = actualTrack.copyWith(activeSource: sourceRef);
       }
 
       if (_mixer != null) {
@@ -1702,6 +1867,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           quality: qualityStr,
         );
         final audioUrl = urlResult.url;
+        if (superseded()) return;
         await _audioRepository.playTrack(_currentTrack!, audioUrl, fromCache: urlResult.fromCache);
         if (effectiveStartAt != null && effectiveStartAt > Duration.zero) {
           try {
@@ -1714,6 +1880,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           }
         }
       }
+      if (superseded()) return;
       _isPlaying = true;
       _startPolling();
       _listenForCompletion();
@@ -1768,12 +1935,108 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // round-trip.
       _genreEnrichment?.enqueueForEnrichment([track]);
 
+// Kick off the harvester so the background `_tick` loop runs.
+      // YouTube tracks don't carry a genre tag, so we first lock
+      // the session anchor (which the matrix-aware update below
+      // will populate from the artist's matrix entry if the
+      // track itself has no genre) and then read the locked
+      // anchor genre back, so the harvester warms the right pool.
+      _routingService?.lockSessionAnchor(actualTrack);
+
+      // Warm the harvester's background `_tick` for whichever
+      // genre the anchor just locked. The harvest service is the
+      // ONLY AutoDJ pipeline that actually queries YouTube Music
+      // for new tracks, so kicking it off here is what lets the
+      // queue populate with non-library tracks in the minutes
+      // after a manual play.
+      final anchorGenre = _routingService?.sessionAnchorGenre;
+      final anchorCountry = _routingService?.sessionAnchorCountry;
+      if (anchorGenre != null) {
+        _harvestService?.onTrackStarted(anchorGenre, country: anchorCountry);
+        // Eager fire-and-forget warm-up so the first
+        // `resolveNext` / lookahead call already has a pool
+        // to drain instead of stalling on an inline search.
+        unawaited(
+          _harvestService?.forceWarmUp(anchorGenre, country: anchorCountry) ??
+              Future<void>.value(),
+        );
+      }
+
       _preloadNextTrack();
-    } catch (e) {
-      _error = e.toString();
+
+      // Prompt enrichment for user-initiated tracks not in matrix/cache.
+      // Fire-and-forget: does not block playback.
+      // Only for a song the user picked, not for skips, swipes or Auto DJ,
+      // so the question never interrupts moving through a queue.
+      if (_askArtistInfoOnNextPlay) {
+        _askArtistInfoOnNextPlay = false;
+        unawaited(_maybePromptEnrichment(actualTrack));
+      }
+
+      // Pre-populate the queue with 10+ AutoDJ picks whenever
+      // AutoDJ is armed but the upcoming queue is empty. This
+      // matches the user expectation: when the user manual-plays
+      // a song with Smart DJ / Similar Songs / etc. switched on,
+      // the mini-player should already show upcoming tracks so
+      // the user can preview the next ~10 songs the engine
+      // picked from the matrix + YouTube search.
+      if (_baseAutoDJMode != AutoDJMode.off ||
+          _smartAutoDJMode != AutoDJMode.off) {
+        final tracksAhead = _queue.length - _currentIndex - 1;
+        if (tracksAhead < 10) {
+          unawaited(_warmUpNewMode(
+            _smartAutoDJMode != AutoDJMode.off
+                ? _smartAutoDJMode
+                : _baseAutoDJMode,
+            currentTrack: actualTrack,
+          ));
+        }
+      }
+  } catch (e) {
+      if (!superseded()) _error = e.toString();
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (!superseded()) {
+        _isLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Checks if the manually-played track's artist needs enrichment,
+  /// and if so, prompts the user via the enrichment dialog (wired
+  /// through the routing service's callback). Only fires on explicit
+  /// user playback — NOT during AutoDJ auto-queuing.
+  Future<void> _maybePromptEnrichment(Track track) async {
+    final key = normalise(track.author ?? '');
+    if (key.isEmpty) return;
+    final enrichment = _genreEnrichment;
+    if (enrichment != null) {
+      try {
+        final existing = await enrichment.readNormalized(track);
+        if (existing.isNotEmpty) return;
+      } catch (_) {
+        return;
+      }
+    }
+    final router = _routingService;
+    if (router == null) return;
+    final result = await router.onEnrichmentNeeded?.call(track);
+    if (result != null) {
+      // Lock the session anchor with the user-supplied enrichment
+      // data. This pins the operating genre/country for the
+      // entire AutoDJ session — auto-queued tracks can't drift it.
+      router.lockSessionAnchor(
+        track,
+        genre: result.genre,
+        subGenres: result.subGenres,
+        country: result.country,
+      );
+      // Eager warm-up: immediately fetch tracks for the genre+country
+      // so the first resolveNext has a pre-populated pool.
+      final hs = _harvestService;
+      if (hs != null) {
+        await hs.forceWarmUp(result.genre, country: result.country);
+      }
     }
   }
 
@@ -1836,7 +2099,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// from the enrichment service's normalized cache so the
   /// Smart DJ scoring engine has real genre data to work with
   /// (audit §9.1, §9.2). BPM and energy are not yet sourced
-  /// from the local library, so they keep the schema defaults.
+  /// are measured from the local file right after the row is written.
   Future<void> _logCurrentTrackHistory(Track track) async {
     final ledger = _historyLedger;
     if (ledger == null) return;
@@ -1889,6 +2152,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // `ledger.logTrack(...)` as the single production
       // write path; this is that path's success branch.
       _routingService?.notifyHistoryRowCommitted();
+      // Measure tempo and energy from the cached file and fill them in.
+      unawaited(AudioFeatureService.instance.ensure(track.id));
     } catch (e) {
       AppLogger.log(
         'Failed to log track history at 80%: $e',
@@ -2155,7 +2420,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       );
       // Discard previous track's temp file if it was not promoted
       final prevTrack = _currentTrack;
-      if (prevTrack != null && !_promotedTrackIds.contains(prevTrack.id)) {
+      if (prevTrack != null &&
+          prevTrack.id != resolved.id &&
+          !_promotedTrackIds.contains(prevTrack.id)) {
         unawaited(LocalHttpProxyServer.instance.discardTempFile(prevTrack.id));
       }
       _currentTrack = resolved;
@@ -2174,6 +2441,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         durationNotifier.value = resolved.duration!;
       }
       _historyLoggedForCurrentTrack = false;
+      _harvestService?.onTrackStarted(_currentTrack?.genre);
       _fetchLyricsForCurrentTrack();
       _extractDominantColor(_currentTrack?.thumbnailUrl);
       // Fire existing track-change hooks (preload loop, etc.) so
@@ -2221,6 +2489,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
           durationNotifier.value = resolved.duration!;
         }
         _historyLoggedForCurrentTrack = false;
+        _harvestService?.onTrackStarted(_currentTrack?.genre);
         _fetchLyricsForCurrentTrack();
         _extractDominantColor(_currentTrack?.thumbnailUrl);
         notifyListeners();
@@ -2410,6 +2679,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     final next = await manager.generateNextAutoDJTrack(current);
     if (next == null) {
+      noticeNotifier.value =
+          "Auto DJ couldn't find another song, so playback stopped.";
       _stopAfterQueue();
       return;
     }
@@ -2528,6 +2799,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _queueManager?.removeListener(notifyListeners);
     WidgetsBinding.instance.removeObserver(this);
     positionNotifier.dispose();
+    noticeNotifier.dispose();
     bufferedPositionNotifier.dispose();
     durationNotifier.dispose();
     super.dispose();

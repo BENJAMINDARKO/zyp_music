@@ -8,8 +8,8 @@ class PrismLoader extends StatefulWidget {
 
   const PrismLoader({
     super.key,
-    this.title = 'Preparing your prism',
-    this.subtitle = 'Syncing tracks, artwork, lyrics, and offline signals.',
+    this.title = 'Getting your music ready',
+    this.subtitle = 'Loading tracks, artwork and lyrics.',
   });
 
   @override
@@ -40,41 +40,15 @@ class _PrismLoaderState extends State<PrismLoader> with SingleTickerProviderStat
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24.0),
         child: AuroraGlass(
-          borderRadius: 32,
+          borderRadius: ZypRadius.surface,
           padding: const EdgeInsets.all(28.0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Rotating Ring Loader
-              RotationTransition(
-                turns: _controller,
-                child: Container(
-                  width: 92,
-                  height: 92,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: SweepGradient(
-                      colors: [
-                        ZypAuroraColors.cyan,
-                        ZypAuroraColors.violet,
-                        ZypAuroraColors.pink,
-                        ZypAuroraColors.peach,
-                        ZypAuroraColors.lime,
-                        ZypAuroraColors.cyan,
-                      ],
-                    ),
-                  ),
-                  child: Center(
-                    child: Container(
-                      width: 76,
-                      height: 76,
-                      decoration: const BoxDecoration(
-                        color: ZypAuroraColors.ink,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                  ),
-                ),
+              const SizedBox(
+                width: 40,
+                height: 40,
+                child: CircularProgressIndicator(strokeWidth: 3),
               ),
               const SizedBox(height: 28),
               // Status text
@@ -83,9 +57,8 @@ class _PrismLoaderState extends State<PrismLoader> with SingleTickerProviderStat
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                  letterSpacing: -0.3,
+                  fontWeight: FontWeight.w700,
+                  color: ZypColors.text,
                 ),
               ),
               const SizedBox(height: 8),
@@ -93,8 +66,8 @@ class _PrismLoaderState extends State<PrismLoader> with SingleTickerProviderStat
                 widget.subtitle,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.white.withOpacity(0.58),
+                  fontSize: 13,
+                  color: ZypColors.text3,
                   height: 1.4,
                 ),
               ),

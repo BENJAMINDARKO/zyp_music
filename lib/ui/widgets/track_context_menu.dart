@@ -13,10 +13,11 @@ import '../screens/album_screen.dart';
 import '../screens/artist_screen.dart';
 import 'auto_dj_mode_picker.dart';
 import 'add_to_playlist_modal.dart';
-import 'aurora_glass.dart';
+import 'suggest_less_sheet.dart';
 
 class TrackContextMenu {
   static void show(BuildContext context, Track track) {
+    final showMore = ValueNotifier<bool>(false);
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -36,68 +37,55 @@ class TrackContextMenu {
             hybridCache.isDownloadedInSqlite(track.id) ||
             isDownloaded;
 
-        final screenHeight = MediaQuery.of(sheetContext).size.height;
-        final bool isSmallScreen = screenHeight < 760;
-
-        final screenWidth = MediaQuery.of(sheetContext).size.width;
-        final double sheetWidth = (screenWidth > 430 ? 430.0 : screenWidth) * 0.85;
-
+        final isFavorite = playlistProvider.isFavorite(track.id);
         return Padding(
           padding: EdgeInsets.only(
-            bottom: 12 + MediaQuery.of(sheetContext).padding.bottom,
             top: 56 + MediaQuery.of(sheetContext).padding.top,
           ),
           child: Align(
             alignment: Alignment.bottomCenter,
-            child: SizedBox(
-              width: sheetWidth,
-              child: AuroraGlass(
-                borderRadius: 36,
+            child: Container(
+              decoration: const BoxDecoration(
+                color: ZypColors.panel,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(ZypRadius.sheet),
+                ),
+                border: Border(top: BorderSide(color: ZypColors.line)),
+              ),
+              child: SafeArea(
+                top: false,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                  // Handle
                   Container(
-                    width: 58,
-                    height: 6,
-                    margin: const EdgeInsets.only(bottom: 12),
+                    width: 36,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 12, right: 8),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.28),
-                      borderRadius: BorderRadius.circular(999),
+                      color: ZypColors.lineStrong,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-
                   // Header: artwork | title/artist/album | close
                   Row(
                     children: [
                       Container(
-                        width: 72,
-                        height: 72,
+                        width: 56,
+                        height: 56,
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.28),
-                              blurRadius: 40,
-                              offset: const Offset(0, 18),
-                            ),
-                            BoxShadow(
-                              color: ZypAuroraColors.cyan.withOpacity(0.12),
-                              blurRadius: 42,
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(ZypRadius.media),
                         ),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(ZypRadius.media),
                           child: (track.thumbnailUrl?.isNotEmpty ?? false)
                               ? Image.network(
                                   rewriteThumbnailSize(track.thumbnailUrl),
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => _fallbackCover(72),
+                                  errorBuilder: (_, __, ___) => _fallbackCover(56),
                                 )
-                              : _fallbackCover(72),
+                              : _fallbackCover(56),
                         ),
                       ),
                       const SizedBox(width: 14),
@@ -108,10 +96,9 @@ class TrackContextMenu {
                             Text(
                               track.title,
                               style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: -1.0,
-                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                                color: ZypColors.text,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -119,174 +106,90 @@ class TrackContextMenu {
                             const SizedBox(height: 4),
                             Text(
                               track.author ?? 'Unknown Artist',
-                              style: TextStyle(
-                                color: Colors.white.withOpacity(0.62),
-                                fontSize: 14,
+                              style: const TextStyle(
+                                color: ZypColors.text2,
+                                fontSize: 13,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             if (track.album?.isNotEmpty ?? false) ...[
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  color: ZypAuroraColors.cyan.withOpacity(0.10),
-                                  border: Border.all(color: ZypAuroraColors.cyan.withOpacity(0.16)),
+                              const SizedBox(height: 2),
+                              Text(
+                                track.album!,
+                                style: const TextStyle(
+                                  color: ZypColors.text3,
+                                  fontSize: 13,
                                 ),
-                                child: Text(
-                                  track.album!.toUpperCase(),
-                                  style: const TextStyle(
-                                    color: ZypAuroraColors.cyan,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ],
                         ),
                       ),
                       const SizedBox(width: 8),
-                      GestureDetector(
-                        onTap: () => Navigator.pop(sheetContext),
-                        child: Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: Colors.white.withOpacity(0.11)),
-                            color: Colors.white.withOpacity(0.06),
-                          ),
-                          child: const Center(
-                            child: Icon(
-                              PhosphorIconsRegular.caretDown,
-                              color: Colors.white70,
-                              size: 22,
-                            ),
-                          ),
+                      IconButton(
+                        tooltip: 'Close',
+                        onPressed: () => Navigator.pop(sheetContext),
+                        icon: const Icon(
+                          PhosphorIconsRegular.caretDown,
+                          color: ZypColors.text2,
+                          size: 22,
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: 14),
 
-                  // Quick Actions Grid (Add to Queue & Favorite)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            playerProvider.appendToQueue([track]);
-                            Navigator.pop(sheetContext);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Added to queue')),
-                            );
-                          },
-                          child: Container(
-                            height: isSmallScreen ? 76 : 92,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              gradient: const LinearGradient(
-                                colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: ZypAuroraColors.cyan.withOpacity(0.18),
-                                  blurRadius: 34,
-                                  offset: const Offset(0, 16),
-                                ),
-                              ],
-                            ),
-                            child: Center(
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(PhosphorIconsRegular.listPlus, color: Color(0xFF080711), size: 24),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Add to Queue',
-                                    style: TextStyle(
-                                      color: const Color(0xFF080711),
-                                      fontSize: isSmallScreen ? 12 : 13,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () {
+                              playerProvider.appendToQueue([track]);
+                              Navigator.pop(sheetContext);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(content: Text('Added to queue')),
+                              );
+                            },
+                            icon: const Icon(PhosphorIconsRegular.listPlus, size: 20),
+                            label: const Text('Add to queue'),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            playlistProvider.toggleFavorite(
-                              track,
-                              downloadProvider: downloadProvider,
-                            );
-                            Navigator.pop(sheetContext);
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(playlistProvider.isFavorite(track.id) ? 'Removed from Favorites' : 'Added to Favorites')),
-                            );
-                          },
-                          child: Container(
-                            height: isSmallScreen ? 76 : 92,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: Colors.white.withOpacity(0.10)),
-                              color: Colors.white.withOpacity(0.065),
-                            ),
-                            child: Stack(
-                              children: [
-                                Positioned(
-                                  right: -36,
-                                  bottom: -40,
-                                  child: Container(
-                                    width: 80,
-                                    height: 80,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: ZypAuroraColors.pink.withOpacity(0.18),
-                                    ),
-                                  ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              playlistProvider.toggleFavorite(
+                                track,
+                                downloadProvider: downloadProvider,
+                              );
+                              Navigator.pop(sheetContext);
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(isFavorite
+                                      ? 'Removed from liked songs'
+                                      : 'Added to liked songs'),
                                 ),
-                                Center(
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        playlistProvider.isFavorite(track.id)
-                                            ? PhosphorIconsFill.heart
-                                            : PhosphorIconsRegular.heart,
-                                        color: playlistProvider.isFavorite(track.id)
-                                            ? ZypAuroraColors.pink
-                                            : Colors.white,
-                                        size: 24,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        'Favourite',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: isSmallScreen ? 12 : 13,
-                                          fontWeight: FontWeight.w900,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
+                              );
+                            },
+                            icon: Icon(
+                              isFavorite
+                                  ? PhosphorIconsFill.heart
+                                  : PhosphorIconsRegular.heart,
+                              color: isFavorite ? ZypColors.accent : null,
+                              size: 20,
                             ),
+                            label: Text(isFavorite ? 'Liked' : 'Like'),
                           ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
 
                   // Option Groups
                   Flexible(
@@ -296,20 +199,16 @@ class TrackContextMenu {
                       children: [
                         // Group 1: Playlist & Station
                         Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: Colors.white.withOpacity(0.10)),
-                            color: Colors.white.withOpacity(0.05),
+                          decoration: const BoxDecoration(
+                            border: Border(top: BorderSide(color: ZypColors.line)),
                           ),
-                          clipBehavior: Clip.antiAlias,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(
                             children: [
                               _buildOptionRow(
-                                title: 'Add to Playlist',
-                                subtitle: 'Save this track to one of your prism vaults',
+                                title: 'Add to playlist',
+                                subtitle: 'Save this song to one of your playlists',
                                 icon: PhosphorIconsRegular.playlist,
-                                glowColor: ZypAuroraColors.cyan,
                                 showBorder: true,
                                 onTap: () {
                                   Navigator.pop(sheetContext);
@@ -317,10 +216,9 @@ class TrackContextMenu {
                                 },
                               ),
                               _buildOptionRow(
-                                title: 'Create Station',
-                                subtitle: 'Start Auto DJ recommended station from this song',
+                                title: 'Start a station',
+                                subtitle: 'Auto DJ plays songs like this one',
                                 icon: PhosphorIconsRegular.broadcast,
-                                glowColor: ZypAuroraColors.violet,
                                 showBorder: false,
                                 onTap: () {
                                   Navigator.pop(sheetContext);
@@ -333,22 +231,18 @@ class TrackContextMenu {
 
                         // Group 2: Navigation
                         Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: Colors.white.withOpacity(0.10)),
-                            color: Colors.white.withOpacity(0.05),
+                          decoration: const BoxDecoration(
+                            border: Border(top: BorderSide(color: ZypColors.line)),
                           ),
-                          clipBehavior: Clip.antiAlias,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(
                             children: [
                               _buildOptionRow(
-                                title: 'Go to Album',
+                                title: 'Go to album',
                                 subtitle: (track.album != null && track.album!.isNotEmpty)
                                     ? track.album!
                                     : 'Search Album',
                                 icon: PhosphorIconsRegular.disc,
-                                glowColor: ZypAuroraColors.peach,
                                 showBorder: track.author != null && track.author!.isNotEmpty,
                                 onTap: () async {
                                   Navigator.pop(sheetContext);
@@ -395,11 +289,10 @@ class TrackContextMenu {
                               ),
                               if (track.author != null && track.author!.isNotEmpty)
                                 _buildOptionRow(
-                                  title: 'Go to Artist',
+                                  title: 'Go to artist',
                                   subtitle: track.author!,
                                   icon: PhosphorIconsRegular.microphone,
-                                  glowColor: ZypAuroraColors.cyan,
-                                  showBorder: false,
+                                    showBorder: false,
                                   onTap: () async {
                                     Navigator.pop(sheetContext);
                                     final artist = await playlistProvider.findCorrectArtist(
@@ -426,25 +319,21 @@ class TrackContextMenu {
 
                         // Group 3: Storage
                         Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: Colors.white.withOpacity(0.10)),
-                            color: Colors.white.withOpacity(0.05),
+                          decoration: const BoxDecoration(
+                            border: Border(top: BorderSide(color: ZypColors.line)),
                           ),
-                          clipBehavior: Clip.antiAlias,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(
                             children: [
                               _buildOptionRow(
                                 title: 'Download',
                                 subtitle: isDownloaded
                                     ? 'Available offline on this device'
-                                    : 'Download to offline vault',
+                                    : 'Download to play offline',
                                 icon: isDownloaded
                                     ? PhosphorIconsFill.checkCircle
                                     : PhosphorIconsRegular.downloadSimple,
-                                iconColor: isDownloaded ? ZypAuroraColors.cyan : null,
-                                glowColor: ZypAuroraColors.cyan,
+                                iconColor: isDownloaded ? ZypColors.accent : null,
                                 showBorder: true,
                                 onTap: () {
                                   if (!isDownloaded) {
@@ -461,8 +350,55 @@ class TrackContextMenu {
                                   }
                                 },
                               ),
+                            ],
+                          ),
+                        ),
+
+                        // Group 4: Danger zone (Remove from cache & Suggest less)
+                        Container(
+                          decoration: const BoxDecoration(
+                            border: Border(top: BorderSide(color: ZypColors.line)),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Column(
+                            children: [
                               _buildOptionRow(
-                                title: 'Export to Folder',
+                                title: 'Suggest less',
+                                subtitle: 'Keep this song or artist out of Auto DJ',
+                                icon: PhosphorIconsRegular.thumbsDown,
+                                showBorder: false,
+                                onTap: () {
+                                  // Defer the sub-sheet open so the
+                                  // parent sheet stays mounted; the
+                                  // sub-sheet dismisses both itself
+                                  // and the parent on a tap.
+                                  SuggestLessSheet.show(sheetContext, track);
+                                },
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Less common actions stay folded away until asked for.
+                        Container(
+                          decoration: const BoxDecoration(
+                            border: Border(top: BorderSide(color: ZypColors.line)),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: showMore,
+                            builder: (_, expanded, __) => Column(
+                              children: [
+                                if (!expanded)
+                                  _buildOptionRow(
+                                    title: 'More',
+                                    subtitle: 'Export, remove from cache, correct the genre',
+                                    icon: PhosphorIconsRegular.dotsThreeOutline,
+                                    showBorder: false,
+                                    onTap: () => showMore.value = true,
+                                  )
+                                else ...[
+                              _buildOptionRow(
+                                title: 'Export to folder',
                                 subtitle: isExported
                                     ? 'Saved offline to external storage'
                                     : isExporting
@@ -471,9 +407,8 @@ class TrackContextMenu {
                                 icon: isExported
                                     ? PhosphorIconsFill.checkCircle
                                     : PhosphorIconsRegular.download,
-                                iconColor: isExported ? ZypAuroraColors.cyan : null,
-                                glowColor: ZypAuroraColors.violet,
-                                showBorder: false,
+                                iconColor: isExported ? ZypColors.accent : null,
+                                showBorder: true,
                                 onTap: () {
                                   if (isExported) {
                                     downloadProvider.unexportTrack(track);
@@ -495,25 +430,10 @@ class TrackContextMenu {
                                   }
                                 },
                               ),
-                            ],
-                          ),
-                        ),
-
-                        // Group 4: Danger zone (Remove from cache & Suggest less)
-                        Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            border: Border.all(color: Colors.white.withOpacity(0.10)),
-                            color: Colors.white.withOpacity(0.05),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            children: [
                               if (isCached)
                                 _buildOptionRow(
-                                  title: 'Remove from Cache',
-                                  subtitle: 'Frees local storage; track will re-download next time',
+                                  title: 'Remove from cache',
+                                  subtitle: 'Frees space. It downloads again next time you play it',
                                   icon: PhosphorIconsRegular.trash,
                                   isDanger: true,
                                   showBorder: true,
@@ -531,21 +451,8 @@ class TrackContextMenu {
                                   },
                                 ),
                               _buildOptionRow(
-                                title: 'Suggest Less',
-                                subtitle: 'Reduce similar recommendations in Mood Orbit',
-                                icon: PhosphorIconsRegular.thumbsDown,
-                                isDanger: true,
-                                showBorder: true,
-                                onTap: () {
-                                  Navigator.pop(sheetContext);
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(content: Text('We will recommend less of "${track.title}"')),
-                                  );
-                                },
-                              ),
-                              _buildOptionRow(
-                                title: 'Suggest Genre Correction',
-                                subtitle: 'Help fine-tune Auto-DJ recommendations',
+                                title: 'Correct the genre',
+                                subtitle: 'Helps Auto DJ pick better songs',
                                 icon: PhosphorIconsRegular.musicNote,
                                 isDanger: false,
                                 showBorder: false,
@@ -554,7 +461,9 @@ class TrackContextMenu {
                                   showGenreCorrectionModal(context, track);
                                 },
                               ),
-                            ],
+                                ],
+                              ],
+                            ),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -574,9 +483,9 @@ class TrackContextMenu {
 
   static Widget _fallbackCover(double size) {
     return Container(
-      color: Colors.white.withOpacity(0.08),
+      color: ZypColors.raised2,
       child: Center(
-        child: Icon(PhosphorIconsRegular.musicNote, color: Colors.white30, size: size * 0.4),
+        child: Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3, size: size * 0.4),
       ),
     );
   }
@@ -586,107 +495,57 @@ class TrackContextMenu {
     required String subtitle,
     required IconData icon,
     Color? iconColor,
-    Color? glowColor,
     required VoidCallback onTap,
     bool isDanger = false,
     bool showBorder = true,
   }) {
+    final tone = isDanger ? ZypColors.live : null;
     return Material(
       color: Colors.transparent,
       child: InkWell(
+        borderRadius: BorderRadius.circular(ZypRadius.row),
         onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            border: showBorder
-                ? Border(
-                    bottom: BorderSide(
-                      color: Colors.white.withOpacity(0.07),
-                      width: 1,
-                    ),
-                  )
-                : null,
-          ),
-          child: Stack(
-            children: [
-              if (glowColor != null)
-                Positioned(
-                  right: -48,
-                  bottom: -54,
-                  child: Container(
-                    width: 86,
-                    height: 86,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: glowColor.withOpacity(0.10),
-                    ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Row(
+              children: [
+                Icon(icon, color: tone ?? iconColor ?? ZypColors.text2, size: 22),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w500,
+                          color: tone ?? ZypColors.text,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: tone ?? ZypColors.text2,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
                 ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            title,
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: isDanger ? const Color(0xFFFF5B6E) : Colors.white,
-                              letterSpacing: -0.35,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            subtitle,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: isDanger
-                                  ? const Color(0xFFFF5B6E).withOpacity(0.7)
-                                  : Colors.white.withOpacity(0.5),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(15),
-                        border: Border.all(
-                          color: isDanger
-                              ? const Color(0xFFFF5B6E).withOpacity(0.2)
-                              : Colors.white.withOpacity(0.09),
-                        ),
-                        color: isDanger
-                            ? const Color(0xFFFF5B6E).withOpacity(0.1)
-                            : Colors.white.withOpacity(0.065),
-                      ),
-                      child: Center(
-                        child: Icon(
-                          icon,
-                          color: isDanger ? const Color(0xFFFF5B6E) : (iconColor ?? Colors.white.withOpacity(0.68)),
-                          size: 20,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-
 }

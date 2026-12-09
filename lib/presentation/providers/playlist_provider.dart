@@ -186,7 +186,9 @@ class PlaylistProvider extends ChangeNotifier {
       try {
         final prefs = await SharedPreferences.getInstance();
         _lastAddedPlaylistId = prefs.getString('lastAddedPlaylistId');
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at playlist_provider:189: $e', name: 'Ignored');
+      }
     } catch (e) {
       _error = e.toString();
     } finally {
@@ -252,7 +254,9 @@ class PlaylistProvider extends ChangeNotifier {
       if (downloadProvider != null) {
         try {
           await downloadProvider.deleteDownloadedTrack(track.id);
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at playlist_provider:255: $e', name: 'Ignored');
+        }
       }
     } else {
       _favoriteIds.add(track.id);
@@ -260,7 +264,9 @@ class PlaylistProvider extends ChangeNotifier {
       if (downloadProvider != null) {
         try {
           await downloadProvider.downloadTrack(track, 'favorite');
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at playlist_provider:263: $e', name: 'Ignored');
+        }
       }
     }
     notifyListeners();
@@ -273,7 +279,9 @@ class PlaylistProvider extends ChangeNotifier {
         if (downloadProvider != null) {
           try {
             await downloadProvider.downloadTrack(track, 'favorite');
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.log('Ignored error at playlist_provider:276: $e', name: 'Ignored');
+          }
         }
       } else {
         _favoriteIds.remove(track.id);
@@ -281,7 +289,9 @@ class PlaylistProvider extends ChangeNotifier {
         if (downloadProvider != null) {
           try {
             await downloadProvider.deleteDownloadedTrack(track.id);
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.log('Ignored error at playlist_provider:284: $e', name: 'Ignored');
+          }
         }
       }
       notifyListeners();
@@ -304,7 +314,9 @@ class PlaylistProvider extends ChangeNotifier {
           for (final track in album.tracks) {
             await downloadProvider.deleteDownloadedTrack(track.id);
           }
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at playlist_provider:307: $e', name: 'Ignored');
+        }
       }
     } else {
       _favoriteAlbumIds.add(album.id);
@@ -312,7 +324,9 @@ class PlaylistProvider extends ChangeNotifier {
       if (downloadProvider != null) {
         try {
           await downloadProvider.downloadAlbum(album, this);
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at playlist_provider:315: $e', name: 'Ignored');
+        }
       }
     }
     notifyListeners();
@@ -325,7 +339,9 @@ class PlaylistProvider extends ChangeNotifier {
         if (downloadProvider != null) {
           try {
             await downloadProvider.downloadAlbum(album, this);
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.log('Ignored error at playlist_provider:328: $e', name: 'Ignored');
+          }
         }
       } else {
         _favoriteAlbumIds.remove(album.id);
@@ -335,7 +351,9 @@ class PlaylistProvider extends ChangeNotifier {
             for (final track in album.tracks) {
               await downloadProvider.deleteDownloadedTrack(track.id);
             }
-          } catch (_) {}
+          } catch (e) {
+            AppLogger.log('Ignored error at playlist_provider:338: $e', name: 'Ignored');
+          }
         }
       }
       notifyListeners();
@@ -424,7 +442,7 @@ class PlaylistProvider extends ChangeNotifier {
   }
 
   Future<Playlist> createPlaylist(String title) async {
-    final id = 'local_\${DateTime.now().millisecondsSinceEpoch}';
+    final id = 'local_${DateTime.now().millisecondsSinceEpoch}';
     final playlist = Playlist(
       id: id,
       title: title,

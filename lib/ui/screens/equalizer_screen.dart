@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../presentation/providers/equalizer_provider.dart';
-import '../widgets/aurora_glass.dart';
 import '../widgets/animated_eq_mini_curve.dart';
 
 class EqualizerScreen extends StatefulWidget {
@@ -14,10 +13,12 @@ class EqualizerScreen extends StatefulWidget {
 }
 
 class _EqualizerScreenState extends State<EqualizerScreen> {
-  final List<String> _freqLabels = [
+  static const List<String> _freqLabels = [
     '31', '45', '63', '90', '125', '180', '250', '355',
     '500', '710', '1k', '1.4k', '2k', '4k', '8k', '16k'
   ];
+
+  static const _tabular = [FontFeature.tabularFigures()];
 
   @override
   Widget build(BuildContext context) {
@@ -28,120 +29,59 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
           (p) => p.id == settings.selectedPresetId,
           orElse: () => provider.presets.first,
         );
-
-        final String activePresetName = settings.selectedPresetId == 'custom'
-            ? 'Custom'
-            : activePreset.name;
-        final String activePresetDesc = settings.selectedPresetId == 'custom'
-            ? 'Fine tuned manually'
-            : activePreset.description;
+        final isCustom = settings.selectedPresetId == 'custom';
+        final presetName = isCustom ? 'Custom' : activePreset.name;
+        final presetDesc =
+            isCustom ? 'Your own settings' : activePreset.description;
 
         return Scaffold(
-          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
             leading: IconButton(
-              icon: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white),
+              tooltip: 'Back',
+              icon: const Icon(PhosphorIconsRegular.caretLeft),
               onPressed: () => Navigator.of(context).pop(),
             ),
-            title: Column(
-              children: [
-                Text(
-                  'SETTINGS • AUDIO',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.5,
-                    color: ZypAuroraColors.cyan.withOpacity(0.85),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                const Text(
-                  'Equalizer',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: -0.5,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-            centerTitle: true,
-            actions: [
-              IconButton(
-                icon: const Icon(PhosphorIconsRegular.question, color: Colors.white),
-                onPressed: () {},
-              ),
-            ],
+            title: const Text('Equalizer'),
           ),
-          body: Stack(
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
             children: [
-              // Aurora background circles
-              Positioned(
-                top: 40,
-                left: -30,
-                child: Container(
-                  width: 250,
-                  height: 250,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ZypAuroraColors.pink.withOpacity(0.12),
+              _buildEnabledRow(provider),
+              if (settings.enabled) ...[
+                _sectionHeader('Presets'),
+                _buildPresetsRail(provider),
+                _sectionHeader(
+                  'Bands',
+                  action: TextButton(
+                    onPressed: () => provider.selectPreset('prism'),
+                    child: const Text('Reset'),
                   ),
                 ),
-              ),
-              Positioned(
-                top: 10,
-                right: -40,
-                child: Container(
-                  width: 250,
-                  height: 250,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ZypAuroraColors.cyan.withOpacity(0.10),
+                _buildEqualizerPanel(provider, presetName, presetDesc),
+                _sectionHeader('Output'),
+                _buildPreampPanel(provider),
+                const SizedBox(height: 16),
+                _buildToggle(
+                  title: 'Limiter',
+                  subtitle: 'Stops boosted bands from distorting.',
+                  value: settings.limiterEnabled,
+                  onChanged: provider.setLimiterEnabled,
+                ),
+                _buildToggle(
+                  title: 'Per-device settings',
+                  subtitle:
+                      'Remembers separate settings for each speaker or headphones.',
+                  value: settings.perDeviceEnabled,
+                  onChanged: provider.setPerDeviceEnabled,
+                ),
+              ] else
+                const Padding(
+                  padding: EdgeInsets.only(top: 24),
+                  child: Text(
+                    'Turn the equalizer on to choose a preset or adjust the bands.',
+                    style: TextStyle(fontSize: 15, color: ZypColors.text3),
                   ),
                 ),
-              ),
-              ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
-                children: [
-                  // 1. Breadcrumbs path
-                  _buildBreadcrumbs(),
-                  const SizedBox(height: 12),
-
-                  // 2. Equalizer Hero Card
-                  _buildHeroCard(settings),
-                  const SizedBox(height: 16),
-
-                  // 3. Enabled State Switch
-                  _buildEnabledCard(provider),
-                  const SizedBox(height: 16),
-
-                  if (settings.enabled) ...[
-                    // 4. Presets Rail Header
-                    _buildSectionHeader('Presets', 'tap to apply'),
-                    
-                    // Presets Horizontal list
-                    _buildPresetsRail(provider),
-                    const SizedBox(height: 16),
-
-                    // 5. 16-band Equalizer Panel
-                    _buildSectionHeader('16-band equalizer', null, onReset: () {
-                      provider.selectPreset('prism');
-                    }),
-                    _buildEqualizerPanel(provider, activePresetName, activePresetDesc),
-                    const SizedBox(height: 16),
-
-                    // 6. Preamp, Bass boost & Virtualizer sliders
-                    _buildPreampCard(provider),
-                    const SizedBox(height: 16),
-
-                    // 7. Toggle Switches Grid (Limiter & Per-device EQ)
-                    _buildTogglesGrid(provider),
-                  ],
-                ],
-              ),
             ],
           ),
         );
@@ -149,258 +89,45 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     );
   }
 
-  Widget _buildBreadcrumbs() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          _buildCrumbChip('Settings', false),
-          _buildCrumbArrow(),
-          _buildCrumbChip('Audio', false),
-          _buildCrumbArrow(),
-          _buildCrumbChip('Equalizer', true),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildCrumbChip(String text, bool active) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: active ? Colors.transparent : Colors.white.withOpacity(0.11),
-        ),
-        gradient: active
-            ? const LinearGradient(
-                colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-              )
-            : null,
-        color: active ? null : Colors.white.withOpacity(0.065),
-      ),
-      child: Text(
-        text,
+  Widget _buildEnabledRow(EqualizerProvider provider) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: provider.settings.enabled,
+      onChanged: provider.setEnabled,
+      title: const Text(
+        'Equalizer',
         style: TextStyle(
-          color: active ? const Color(0xFF080711) : Colors.white.withOpacity(0.60),
-          fontSize: 12,
-          fontWeight: FontWeight.w900,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          color: ZypColors.text,
         ),
       ),
-    );
-  }
-
-  Widget _buildCrumbArrow() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8.0),
-      child: Icon(
-        PhosphorIconsRegular.caretRight,
-        size: 12,
-        color: Colors.white.withOpacity(0.3),
+      subtitle: const Text(
+        'Applies to everything you play, including downloads and Auto DJ.',
+        style: TextStyle(fontSize: 13, height: 1.35, color: ZypColors.text2),
       ),
     );
   }
 
-  Widget _buildHeroCard(EqualizerSettings settings) {
-    return AuroraGlass(
-      borderRadius: 34,
-      padding: const EdgeInsets.all(18),
+  Widget _sectionHeader(String title, {Widget? action}) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    _buildHeroTag('16-BAND'),
-                    const SizedBox(width: 8),
-                    _buildHeroTag('CUSTOM TUNING'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -1.5,
-                      height: 1.0,
-                      fontFamily: 'Inter',
-                    ),
-                    children: [
-                      const TextSpan(text: 'Shape your ', style: TextStyle(color: Colors.white)),
-                      TextSpan(
-                        text: 'soundprint.',
-                        style: TextStyle(
-                          foreground: Paint()
-                            ..shader = const LinearGradient(
-                              colors: [Colors.white, ZypAuroraColors.cyan, ZypAuroraColors.pink, ZypAuroraColors.peach],
-                            ).createShader(const Rect.fromLTWH(0, 0, 300, 40)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  "Use presets or fine tune all 16 bands with ZYP's Aurora equalizer.",
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.62),
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          // EQ visualizer orb
-          Container(
-            width: 110,
-            height: 110,
-            transform: Matrix4.rotationZ(0.08),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Colors.white.withOpacity(0.18)),
-              color: Colors.white.withOpacity(0.13),
-              boxShadow: [
-                BoxShadow(
-                  color: ZypAuroraColors.violet.withOpacity(0.25),
-                  blurRadius: 44,
-                  offset: const Offset(0, 18),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(10),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(23),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    const Color(0xFF05040B).withOpacity(0.72),
-                    Colors.white.withOpacity(0.08),
-                  ],
-                ),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: AnimatedEqMiniCurve(
-                values: settings.bandGains,
-                height: 60,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroTag(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withOpacity(0.17)),
-        color: Colors.white.withOpacity(0.095),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.5,
-          color: Colors.white70,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEnabledCard(EqualizerProvider provider) {
-    final enabled = provider.settings.enabled;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
-        color: Colors.white.withOpacity(0.06),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        title: const Text(
-          'Equalizer enabled',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.35,
-            color: Colors.white,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4.0),
-          child: Text(
-            'Applied globally to playback, downloads, queue, and Auto-DJ sessions.',
-            style: TextStyle(
-              fontSize: 13,
-              height: 1.35,
-              color: Colors.white.withOpacity(0.62),
-            ),
-          ),
-        ),
-        trailing: Switch(
-          value: enabled,
-          activeColor: ZypAuroraColors.cyan,
-          activeTrackColor: ZypAuroraColors.cyan.withOpacity(0.3),
-          inactiveThumbColor: Colors.white54,
-          inactiveTrackColor: Colors.white10,
-          onChanged: (val) {
-            provider.setEnabled(val);
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title, String? subtitle, {VoidCallback? onReset}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 20, 2, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.55,
-              color: Colors.white,
-            ),
-          ),
-          if (subtitle != null)
-            Text(
-              subtitle,
-              style: const TextStyle(
-                color: ZypAuroraColors.cyan,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-              ),
-            )
-          else if (onReset != null)
-            GestureDetector(
-              onTap: onReset,
-              child: const Text(
-                'Reset',
-                style: TextStyle(
-                  color: ZypAuroraColors.cyan,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+            child: Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: ZypColors.text,
                 ),
               ),
             ),
+          ),
+          if (action != null) action,
         ],
       ),
     );
@@ -408,113 +135,74 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
 
   Widget _buildPresetsRail(EqualizerProvider provider) {
     final activeId = provider.settings.selectedPresetId;
-    final allPresets = [
+    final presets = [
       ...provider.presets,
       const EqualizerPreset(
         id: 'custom',
         name: 'Custom',
-        description: 'Your saved curve',
-        bandGains: [2, 2, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 2],
+        description: 'Your own settings',
+        bandGains: [],
         preamp: 0,
-        bassBoost: 22,
-        virtualizer: 20,
-      )
+        bassBoost: 0,
+        virtualizer: 0,
+      ),
     ];
-
-    final colors = [
-      ZypAuroraColors.cyan,
-      Colors.white70,
-      ZypAuroraColors.pink,
-      ZypAuroraColors.lime,
-      ZypAuroraColors.peach,
-      ZypAuroraColors.violet,
-      const Color(0xFF6EA8FF),
-      const Color(0xFF20D676),
-      ZypAuroraColors.pink,
-    ];
-
     return SizedBox(
-      height: 84,
-      child: ListView.builder(
+      height: 72,
+      child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: allPresets.length,
+        itemCount: presets.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final p = allPresets[index];
+          final p = presets[index];
           final isSelected = activeId == p.id;
-          final glowColor = colors[index % colors.length];
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 10.0),
-            child: GestureDetector(
-              onTap: () {
-                provider.selectPreset(p.id);
-              },
-              child: Container(
-                width: 128,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: isSelected
-                        ? ZypAuroraColors.cyan.withOpacity(0.45)
-                        : Colors.white.withOpacity(0.10),
-                  ),
-                  color: isSelected
-                      ? ZypAuroraColors.cyan.withOpacity(0.06)
-                      : Colors.white.withOpacity(0.05),
-                  boxShadow: isSelected
-                      ? [
-                          BoxShadow(
-                            color: ZypAuroraColors.cyan.withOpacity(0.08),
-                            blurRadius: 18,
-                          )
-                        ]
-                      : null,
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: '${p.name}. ${p.description}',
+            excludeSemantics: true,
+            child: Material(
+              color: isSelected ? ZypColors.accentSoft : ZypColors.raised,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(ZypRadius.row),
+                side: BorderSide(
+                  color: isSelected ? ZypColors.accent : ZypColors.line,
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: Stack(
-                  children: [
-                    // Glow effect circle
-                    Positioned(
-                      right: -34,
-                      bottom: -40,
-                      child: Container(
-                        width: 84,
-                        height: 84,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: glowColor.withOpacity(0.16),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => provider.selectPreset(p.id),
+                child: SizedBox(
+                  width: 140,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          p.name,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: isSelected ? ZypColors.accent : ZypColors.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            p.name,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: -0.3,
-                              color: Colors.white,
-                            ),
+                        const SizedBox(height: 2),
+                        Text(
+                          p.description,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: ZypColors.text2,
                           ),
-                          const SizedBox(height: 5),
-                          Text(
-                            p.description,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.white.withOpacity(0.60),
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -526,19 +214,20 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
 
   Widget _buildEqualizerPanel(
     EqualizerProvider provider,
-    String activePresetName,
-    String activePresetDesc,
+    String presetName,
+    String presetDesc,
   ) {
+    final gains = provider.settings.bandGains;
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(34),
-        border: Border.all(color: Colors.white.withOpacity(0.10)),
-        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(ZypRadius.surface),
+        border: Border.all(color: ZypColors.line),
+        color: ZypColors.panel,
       ),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Toolbar
           Row(
             children: [
               Expanded(
@@ -546,259 +235,179 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      activePresetName,
+                      presetName,
                       style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -0.4,
-                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: ZypColors.text,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    const SizedBox(height: 2),
                     Text(
-                      activePresetDesc,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.white.withOpacity(0.60),
+                      presetDesc,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: ZypColors.text2,
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              _buildMiniButton('Flat', () {
-                provider.selectPreset('flat');
-              }, isPrimary: false),
-              const SizedBox(width: 8),
-              _buildMiniButton('Save', () {
-                provider.saveCustomCurve();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Custom equalizer curve saved!'),
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              }, isPrimary: true),
+              TextButton(
+                onPressed: () => provider.selectPreset('flat'),
+                child: const Text('Flat'),
+              ),
+              const SizedBox(width: 4),
+              FilledButton(
+                onPressed: () {
+                  provider.saveCustomCurve();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Saved as your custom setting'),
+                      duration: Duration(seconds: 2),
+                    ),
+                  );
+                },
+                child: const Text('Save'),
+              ),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // dB Scale Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: const [
-              Text('+12dB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white38)),
-              Text('0dB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white38)),
-              Text('-12dB', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white38)),
-            ],
-          ),
+          const SizedBox(height: 12),
+          AnimatedEqMiniCurve(values: gains, height: 48),
           const SizedBox(height: 8),
-
-          // Scrollable 16 vertical sliders
           SizedBox(
-            height: 236,
+            height: 232,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               itemCount: 16,
               itemBuilder: (context, index) {
+                final gain = gains[index];
                 final freq = _freqLabels[index];
-                final gainVal = provider.settings.bandGains[index];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 9.0),
-                  child: Container(
-                    width: 46,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      color: Colors.white.withOpacity(0.045),
-                      border: Border.all(color: Colors.white.withOpacity(0.075)),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${gainVal > 0 ? '+' : ''}${gainVal.round()}dB',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white.withOpacity(0.70),
+                final gainText = '${gain > 0 ? '+' : ''}${gain.round()}';
+                return SizedBox(
+                  width: 48,
+                  child: Column(
+                    children: [
+                      Text(
+                        gainText,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: ZypColors.text2,
+                          fontFeatures: _tabular,
+                        ),
+                      ),
+                      Expanded(
+                        child: RotatedBox(
+                          quarterTurns: -1,
+                          child: Slider(
+                            value: gain,
+                            min: -12,
+                            max: 12,
+                            divisions: 24,
+                            semanticFormatterCallback: (v) =>
+                                '$freq hertz, ${v.round()} decibels',
+                            onChanged: (v) => provider.setBandGain(index, v),
                           ),
                         ),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: ZypAuroraColors.cyan,
-                              inactiveTrackColor: Colors.white.withOpacity(0.10),
-                              thumbColor: Colors.white,
-                              trackHeight: 4,
-                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-                            ),
-                            child: RotatedBox(
-                              quarterTurns: -1,
-                              child: Slider(
-                                value: gainVal,
-                                min: -12,
-                                max: 12,
-                                divisions: 24,
-                                onChanged: (newVal) {
-                                  provider.setBandGain(index, newVal);
-                                },
-                              ),
-                            ),
-                          ),
+                      ),
+                      Text(
+                        freq,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: ZypColors.text3,
+                          fontFeatures: _tabular,
                         ),
-                        Text(
-                          freq,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.white.withOpacity(0.48),
-                          ),
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               },
             ),
           ),
+          const SizedBox(height: 4),
+          const Text(
+            'Hz along the bottom, dB above each slider (−12 to +12). Scroll sideways for all 16 bands.',
+            style: TextStyle(fontSize: 13, color: ZypColors.text3),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildMiniButton(String label, VoidCallback onTap, {required bool isPrimary}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 38,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(15),
-          border: isPrimary ? null : Border.all(color: Colors.white.withOpacity(0.10)),
-          gradient: isPrimary
-              ? const LinearGradient(
-                  colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                )
-              : null,
-          color: isPrimary ? null : Colors.white.withOpacity(0.06),
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isPrimary ? const Color(0xFF080711) : Colors.white.withOpacity(0.74),
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPreampCard(EqualizerProvider provider) {
+  Widget _buildPreampPanel(EqualizerProvider provider) {
     final settings = provider.settings;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withOpacity(0.10)),
-        color: Colors.white.withOpacity(0.05),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      child: Column(
-        children: [
-          _buildHorizontalSliderRow(
-            label: 'Preamp',
-            value: settings.preamp,
-            min: -12.0,
-            max: 12.0,
-            divisions: 24,
-            valueSuffix: 'dB',
-            onChanged: (newVal) {
-              provider.setPreamp(newVal);
-            },
-          ),
-          const SizedBox(height: 10),
-          _buildHorizontalSliderRow(
-            label: 'Bass boost',
-            value: settings.bassBoost,
-            min: 0.0,
-            max: 100.0,
-            divisions: 100,
-            valueSuffix: '%',
-            onChanged: (newVal) {
-              provider.setBassBoost(newVal);
-            },
-          ),
-          const SizedBox(height: 10),
-          _buildHorizontalSliderRow(
-            label: 'Virtualizer',
-            value: settings.virtualizer,
-            min: 0.0,
-            max: 100.0,
-            divisions: 100,
-            valueSuffix: '%',
-            onChanged: (newVal) {
-              provider.setVirtualizer(newVal);
-            },
-          ),
-        ],
-      ),
+    return Column(
+      children: [
+        _sliderRow(
+          label: 'Preamp',
+          value: settings.preamp,
+          min: -12,
+          max: 12,
+          divisions: 24,
+          suffix: ' dB',
+          onChanged: provider.setPreamp,
+        ),
+        _sliderRow(
+          label: 'Bass boost',
+          value: settings.bassBoost,
+          min: 0,
+          max: 100,
+          divisions: 100,
+          suffix: '%',
+          onChanged: provider.setBassBoost,
+        ),
+        _sliderRow(
+          label: 'Virtualizer',
+          value: settings.virtualizer,
+          min: 0,
+          max: 100,
+          divisions: 100,
+          suffix: '%',
+          onChanged: provider.setVirtualizer,
+        ),
+      ],
     );
   }
 
-  Widget _buildHorizontalSliderRow({
+  Widget _sliderRow({
     required String label,
     required double value,
     required double min,
     required double max,
     required int divisions,
-    required String valueSuffix,
+    required String suffix,
     required ValueChanged<double> onChanged,
   }) {
-    final String labelVal = '${value > 0 && valueSuffix == 'dB' ? '+' : ''}${value.round()}$valueSuffix';
+    final sign = value > 0 && suffix == ' dB' ? '+' : '';
+    final valueText = '$sign${value.round()}$suffix';
     return Row(
       children: [
         SizedBox(
-          width: 82,
+          width: 96,
           child: Text(
             label,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
+            style: const TextStyle(fontSize: 15, color: ZypColors.text),
           ),
         ),
         Expanded(
-          child: SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              activeTrackColor: ZypAuroraColors.cyan,
-              inactiveTrackColor: Colors.white.withOpacity(0.10),
-              thumbColor: Colors.white,
-              trackHeight: 6,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 9),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            ),
-            child: Slider(
-              value: value,
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: onChanged,
-            ),
+          child: Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            semanticFormatterCallback: (v) => '$label ${v.round()}$suffix',
+            onChanged: onChanged,
           ),
         ),
         SizedBox(
-          width: 48,
+          width: 56,
           child: Text(
-            labelVal,
+            valueText,
             textAlign: TextAlign.right,
-            style: TextStyle(
-              color: Colors.white.withOpacity(0.62),
-              fontSize: 12,
-              fontWeight: FontWeight.w900,
+            style: const TextStyle(
+              fontSize: 13,
+              color: ZypColors.text2,
+              fontFeatures: _tabular,
             ),
           ),
         ),
@@ -806,127 +415,23 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
     );
   }
 
-  Widget _buildTogglesGrid(EqualizerProvider provider) {
-    final settings = provider.settings;
-    return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      childAspectRatio: 1.6,
-      children: [
-        _buildToggleCard(
-          title: 'Limiter',
-          subtitle: 'Prevent clipping from boosted bands.',
-          glowColor: ZypAuroraColors.cyan,
-          value: settings.limiterEnabled,
-          onChanged: (val) {
-            provider.setLimiterEnabled(val);
-          },
-        ),
-        _buildToggleCard(
-          title: 'Per-device EQ',
-          subtitle: 'Remember curve for each output.',
-          glowColor: ZypAuroraColors.pink,
-          value: settings.perDeviceEnabled,
-          onChanged: (val) {
-            provider.setPerDeviceEnabled(val);
-          },
-        ),
-      ],
-    );
-  }
-
-  Widget _buildToggleCard({
+  Widget _buildToggle({
     required String title,
     required String subtitle,
-    required Color glowColor,
     required bool value,
     required ValueChanged<bool> onChanged,
   }) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withOpacity(0.10)),
-        color: Colors.white.withOpacity(0.05),
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      onChanged: onChanged,
+      title: Text(
+        title,
+        style: const TextStyle(fontSize: 15, color: ZypColors.text),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            right: -34,
-            bottom: -38,
-            child: Container(
-              width: 82,
-              height: 82,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: glowColor.withOpacity(0.18),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Colors.white,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.60),
-                        fontSize: 10,
-                        height: 1.25,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-                GestureDetector(
-                  onTap: () => onChanged(!value),
-                  child: Container(
-                    width: 46,
-                    height: 27,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      gradient: value
-                          ? const LinearGradient(
-                              colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                            )
-                          : null,
-                      color: value ? null : Colors.white.withOpacity(0.10),
-                    ),
-                    padding: const EdgeInsets.all(3),
-                    alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      width: 21,
-                      height: 21,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Color(0xFF07110D),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      subtitle: Text(
+        subtitle,
+        style: const TextStyle(fontSize: 13, color: ZypColors.text2),
       ),
     );
   }

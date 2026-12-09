@@ -58,26 +58,36 @@ dev_dependencies:
 
 flutter_launcher_icons:
   android: true
-  ios: true
+  ios: false
   image_path: tool/icon.png
+  adaptive_icon_background: "#0b0e13"
+  adaptive_icon_foreground: tool/icon_foreground.png
 
 flutter_native_splash:
-  color: "#121212"
-  image: tool/icon.png
+  color: "#0b0e13"
+  image: tool/splash.png
   android: true
-  ios: true
+  ios: false
+  web: false
   android_gravity: center
-  ios_content_mode: center
   fullscreen: true
+  android_12:
+    color: "#0b0e13"
+    image: tool/splash_android12.png
+    icon_background_color: "#0b0e13"
 
 flutter:
   uses-material-design: true
   assets:
     - assets/logo.png
     - assets/icon.png
+    - assets/branding/zyp-music-mark.svg
     - assets/data/genre_normalization.json
     - assets/data/genre_proximity_matrix.json
     - assets/data/country_to_region.json
+    - assets/data/artists_matrix.json
+    - assets/data/ai_artist_blocklist.json
+    - assets/data/dj_mix_artist_blocklist.json
     - assets/icons/
 
 dependency_overrides:

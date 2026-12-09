@@ -1,6 +1,8 @@
+import '../../presentation/providers/player_provider.dart';
+import 'package:provider/provider.dart';
 import 'dart:async';
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/update_service.dart';
@@ -43,14 +45,28 @@ class _MainLayoutState extends State<MainLayout> {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
+        _player = context.read<PlayerProvider>();
+        _player!.noticeNotifier.addListener(_showPlayerNotice);
         UpdateService.checkForUpdates(context);
         UpdateService.startPeriodicCheck(context);
       }
     });
   }
 
+  PlayerProvider? _player;
+
+  void _showPlayerNotice() {
+    final message = _player?.noticeNotifier.value;
+    if (message == null || !mounted) return;
+    _player!.noticeNotifier.value = null;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   @override
   void dispose() {
+    _player?.noticeNotifier.removeListener(_showPlayerNotice);
     UpdateService.stopPeriodicCheck();
     super.dispose();
   }
@@ -66,13 +82,13 @@ class _MainLayoutState extends State<MainLayout> {
   String _getTabTitle(int index) {
     switch (index) {
       case 0:
-        return 'Home';
+        return 'ZYP Music';
       case 1:
-        return 'Echo Search';
+        return 'Search';
       case 2:
-        return 'Mood Orbit';
+        return 'Music';
       case 3:
-        return 'Wave Library';
+        return 'Library';
       default:
         return 'Home';
     }
@@ -98,62 +114,32 @@ class _MainLayoutState extends State<MainLayout> {
       },
       child: Scaffold(
         appBar: hasPushedRoute ? null : AppBar(
-          elevation: 0,
-          backgroundColor: Colors.transparent,
-          leading: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: SweepGradient(
-                  colors: [
-                    ZypAuroraColors.cyan,
-                    ZypAuroraColors.violet,
-                    ZypAuroraColors.pink,
-                    ZypAuroraColors.peach,
-                    ZypAuroraColors.cyan,
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x599F7AEA),
-                    blurRadius: 34,
-                    offset: Offset(0, 14),
-                  )
-                ],
-              ),
-              child: Center(
-                child: Image.asset('assets/logo.png', height: 26, width: 26, errorBuilder: (_, __, ___) => const Icon(Icons.music_note, color: Colors.white)),
-              ),
-            ),
-          ),
-          leadingWidth: 52,
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
+          titleSpacing: 16,
+          title: Row(
             children: [
-              const Text(
-                'ZYP GLASSSTREAM',
-                style: TextStyle(
-                  color: ZypAuroraColors.cyan,
-                  fontSize: 10,
-                  letterSpacing: 1.8,
-                  fontWeight: FontWeight.w900,
-                ),
+              SvgPicture.asset(
+                'assets/branding/zyp-music-mark.svg',
+                height: 20,
+                semanticsLabel: 'ZYP Music',
               ),
-              const SizedBox(height: 2),
-              Text(
-                _getTabTitle(_selectedIndex),
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.6,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _getTabTitle(_selectedIndex),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: ZypColors.text,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ],
           ),
           actions: [
             IconButton(
+              tooltip: 'Settings',
               icon: const Icon(PhosphorIconsRegular.gear),
               onPressed: () {
                 Navigator.of(context).push(
@@ -161,7 +147,12 @@ class _MainLayoutState extends State<MainLayout> {
                 );
               },
             ),
+            const SizedBox(width: 4),
           ],
+          bottom: const PreferredSize(
+            preferredSize: Size.fromHeight(1),
+            child: Divider(height: 1),
+          ),
         ),
         body: Stack(
           children: [
@@ -197,17 +188,13 @@ class _MainLayoutState extends State<MainLayout> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const BottomPlayer(),
-                      const SizedBox(height: 10),
-                      _buildFloatingBottomNav(),
-                      const SizedBox(height: 10),
-                    ],
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const BottomPlayer(),
+                    const SizedBox(height: 8),
+                    _buildBottomNav(),
+                  ],
                 ),
               ),
           ],
@@ -216,85 +203,68 @@ class _MainLayoutState extends State<MainLayout> {
     );
   }
 
-  Widget _buildFloatingBottomNav() {
-    final navItems = [
-      {'icon': '✦', 'label': 'Home'},
-      {'icon': '⌕', 'label': 'Search'},
-      {'icon': '◒', 'label': 'Music'},
-      {'icon': '≋', 'label': 'Library'},
+  Widget _buildBottomNav() {
+    const items = [
+      (PhosphorIconsRegular.house, PhosphorIconsFill.house, 'Home'),
+      (PhosphorIconsRegular.magnifyingGlass, PhosphorIconsBold.magnifyingGlass, 'Search'),
+      (PhosphorIconsRegular.musicNotesSimple, PhosphorIconsFill.musicNotesSimple, 'Music'),
+      (PhosphorIconsRegular.books, PhosphorIconsFill.books, 'Library'),
     ];
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12.0),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(25),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-          child: Container(
-            height: 64,
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: ZypAuroraColors.glassSoft,
-              borderRadius: BorderRadius.circular(25),
-              border: Border.all(
-                color: ZypAuroraColors.stroke,
-                width: 1,
-              ),
-            ),
-            child: Row(
-              children: List.generate(4, (index) {
-                final item = navItems[index];
-                final isSelected = _selectedIndex == index;
-                return Expanded(
-                  child: GestureDetector(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: ZypColors.panel,
+        border: Border(top: BorderSide(color: ZypColors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 64,
+          child: Row(
+            children: List.generate(items.length, (index) {
+              final (icon, selectedIcon, label) = items[index];
+              final isSelected = _selectedIndex == index;
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: isSelected,
+                  label: label,
+                  excludeSemantics: true,
+                  child: InkWell(
                     onTap: () => _selectTab(index),
-                    behavior: HitTestBehavior.opaque,
-                    child: Container(
-                      decoration: isSelected
-                          ? BoxDecoration(
-                              borderRadius: BorderRadius.circular(20),
-                              gradient: RadialGradient(
-                                center: const Alignment(0.0, -1.0),
-                                radius: 0.58,
-                                colors: [
-                                  ZypAuroraColors.cyan.withOpacity(0.22),
-                                  Colors.transparent,
-                                ],
-                              ),
-                              color: Colors.white.withOpacity(0.10),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.09),
-                                width: 1,
-                              ),
-                            )
-                          : null,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            item['icon']!,
-                            style: TextStyle(
-                              fontSize: 18,
-                              color: isSelected ? Colors.white : Colors.white.withOpacity(0.54),
-                              height: 1.1,
-                            ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          width: 56,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            color: isSelected ? ZypColors.accentSoft : Colors.transparent,
+                            borderRadius: BorderRadius.circular(15),
                           ),
-                          const SizedBox(height: 1),
-                          Text(
-                            item['label']!,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: isSelected ? Colors.white : Colors.white.withOpacity(0.54),
-                            ),
+                          child: Icon(
+                            isSelected ? selectedIcon : icon,
+                            size: 22,
+                            color: isSelected ? ZypColors.accent : ZypColors.text2,
                           ),
-                        ],
-                      ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                            color: isSelected ? ZypColors.text : ZypColors.text2,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                );
-              }),
-            ),
+                ),
+              );
+            }),
           ),
         ),
       ),

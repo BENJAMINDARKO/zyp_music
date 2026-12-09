@@ -190,7 +190,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _buildTrackList(List<Track> tracks) {
     if (tracks.isEmpty && !_isLoading && _error == null) {
-      return Center(child: Text("No tracks found.", style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))));
+      return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No tracks found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 120),
@@ -201,7 +201,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           track: track,
           child: ListTile(
             leading: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(ZypRadius.control),
               child: (track.thumbnailUrl?.isNotEmpty ?? false)
                   ? CachedNetworkImage(
                       imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
@@ -210,12 +210,12 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                       fit: BoxFit.cover,
                       errorWidget: (context, url, error) => Container(
                         width: 48, height: 48, color: Colors.grey[800],
-                        child: const Icon(PhosphorIconsRegular.musicNote, color: Colors.white54),
+                        child: const Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3),
                       ),
                     )
                   : Container(
                       width: 48, height: 48, color: Colors.grey[800],
-                      child: const Icon(PhosphorIconsRegular.musicNote, color: Colors.white54),
+                      child: const Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3),
                     ),
             ),
             title: Row(
@@ -224,7 +224,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                 if (track.isExplicit) const ExplicitIcon(),
               ],
             ),
-            subtitle: Text(track.author ?? 'Unknown Artist', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)), maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(track.author ?? 'Unknown Artist', style: TextStyle(color: ZypColors.text2), maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -234,7 +234,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                   return IconButton(
                     icon: Icon(
                       isFav ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                      color: isFav ? const Color(0xFFEAB308) : Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
+                      color: isFav ? ZypColors.accent : ZypColors.text2,
                       size: 20,
                     ),
                     onPressed: () {
@@ -259,7 +259,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                   ],
                 ),
               ),
-              Text(formatDuration(track.duration), style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))),
+              Text(formatDuration(track.duration), style: TextStyle(color: ZypColors.text2)),
             ],
           ),
           onTap: () => _playTrack(track),
@@ -271,7 +271,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _buildAlbumList() {
     if (_albumResults.isEmpty && !_isLoading && _error == null) {
-      return Center(child: Text("No albums found.", style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))));
+      return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No albums found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 120),
@@ -280,7 +280,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         final album = _albumResults[index];
         return ListTile(
           leading: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(ZypRadius.control),
             child: (album.thumbnailUrl?.isNotEmpty ?? false)
                 ? CachedNetworkImage(
                     imageUrl: rewriteThumbnailSize(album.thumbnailUrl),
@@ -289,16 +289,16 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                     fit: BoxFit.cover,
                     errorWidget: (context, url, error) => Container(
                       width: 48, height: 48, color: Colors.grey[800],
-                      child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white54),
+                      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3),
                     ),
                   )
                 : Container(
                     width: 48, height: 48, color: Colors.grey[800],
-                    child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white54),
+                    child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3),
                   ),
           ),
           title: Text(album.title, style: const TextStyle(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text('${album.artistName ?? 'Unknown'} • ${album.year ?? ''}', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)), maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text('${album.artistName ?? 'Unknown'} • ${album.year ?? ''}', style: TextStyle(color: ZypColors.text2), maxLines: 1, overflow: TextOverflow.ellipsis),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -308,7 +308,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                   return IconButton(
                     icon: Icon(
                       isFav ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                      color: isFav ? const Color(0xFFEAB308) : Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
+                      color: isFav ? ZypColors.accent : ZypColors.text2,
                       size: 20,
                     ),
                     onPressed: () {
@@ -351,7 +351,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _buildArtistList() {
     if (_artistResults.isEmpty && !_isLoading && _error == null) {
-      return Center(child: Text("No artists found.", style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))));
+      return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No artists found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 120),
@@ -369,12 +369,12 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                     fit: BoxFit.cover,
                     errorWidget: (context, url, error) => Container(
                       width: 48, height: 48, color: Colors.grey[800],
-                      child: const Icon(PhosphorIconsRegular.user, color: Colors.white54),
+                      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3),
                     ),
                   )
                 : Container(
                     width: 48, height: 48, color: Colors.grey[800],
-                    child: const Icon(PhosphorIconsRegular.user, color: Colors.white54),
+                    child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3),
                   ),
           ),
           title: Text(artist.name, style: const TextStyle(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -384,7 +384,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
               return IconButton(
                 icon: Icon(
                   isFav ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                  color: isFav ? const Color(0xFFEAB308) : Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
+                  color: isFav ? ZypColors.accent : ZypColors.text2,
                   size: 20,
                 ),
                 onPressed: () {
@@ -416,7 +416,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
 
   Widget _buildPlaylistList() {
     if (_playlistResults.isEmpty && !_isLoading && _error == null) {
-      return Center(child: Text("No playlists found.", style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))));
+      return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No playlists found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 120),
@@ -425,7 +425,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         final playlist = _playlistResults[index];
         return ListTile(
           leading: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(ZypRadius.control),
             child: (playlist.thumbnailUrl?.isNotEmpty ?? false)
                 ? CachedNetworkImage(
                     imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl),
@@ -434,16 +434,16 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                     fit: BoxFit.cover,
                     errorWidget: (context, url, error) => Container(
                       width: 48, height: 48, color: Colors.grey[800],
-                      child: const Icon(PhosphorIconsRegular.queue, color: Colors.white54),
+                      child: const Icon(PhosphorIconsRegular.queue, color: ZypColors.text3),
                     ),
                   )
                 : Container(
                     width: 48, height: 48, color: Colors.grey[800],
-                    child: const Icon(PhosphorIconsRegular.queue, color: Colors.white54),
+                    child: const Icon(PhosphorIconsRegular.queue, color: ZypColors.text3),
                   ),
           ),
           title: Text(playlist.title, style: const TextStyle(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(playlist.author ?? 'Unknown', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)), maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(playlist.author ?? 'Unknown', style: TextStyle(color: ZypColors.text2), maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: () {
             Navigator.push(
               context,
@@ -466,100 +466,54 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
-              child: Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: ZypAuroraColors.glass,
-                  borderRadius: BorderRadius.circular(32),
-                  border: Border.all(color: ZypAuroraColors.stroke),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // In the tab bar the app bar already says "Search"; when this
+                  // screen is pushed on its own it needs its own title and a
+                  // way back.
+                  if (Navigator.of(context).canPop()) ...[
                     Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: Colors.white.withOpacity(0.17)),
-                            color: Colors.white.withOpacity(0.095),
-                          ),
-                          child: const Text(
-                            'SEARCH MOVED',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
-                          ),
+                        IconButton(
+                          tooltip: 'Back',
+                          onPressed: () => Navigator.of(context).pop(),
+                          icon: const Icon(PhosphorIconsRegular.caretLeft),
                         ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: Colors.white.withOpacity(0.17)),
-                            color: Colors.white.withOpacity(0.095),
-                          ),
+                        Semantics(
+                          header: true,
                           child: const Text(
-                            'BOTTOM NAV',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
+                            'Search',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w600,
+                              color: ZypColors.text,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    const Text.rich(
-                      TextSpan(
-                        text: 'Find your next ',
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.bold,
-                          height: 0.95,
-                          letterSpacing: -0.75,
-                          color: Colors.white,
-                        ),
-                        children: [
-                          TextSpan(
-                            text: 'audio weather.',
-                            style: TextStyle(
-                              color: ZypAuroraColors.cyan,
-                            ),
-                          ),
-                        ],
+                    const SizedBox(height: 8),
+                  ],
+                  TextField(
+                    controller: _searchController,
+                    style: const TextStyle(color: ZypColors.text, fontSize: 16),
+                    decoration: InputDecoration(
+                      hintText: 'Songs, albums, artists or playlists',
+                      prefixIcon: const Icon(
+                        PhosphorIconsRegular.magnifyingGlass,
+                        color: ZypColors.text3,
+                        size: 20,
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      height: 58,
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.08),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(color: Colors.white.withOpacity(0.1)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(PhosphorIconsRegular.magnifyingGlass, color: Colors.white54, size: 20),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: TextField(
-                              controller: _searchController,
-                              style: const TextStyle(color: Colors.white, fontSize: 18),
-                              decoration: const InputDecoration(
-                                hintText: 'Search...',
-                                hintStyle: TextStyle(color: Colors.white38),
-                                border: InputBorder.none,
-                                filled: false,
-                                contentPadding: EdgeInsets.zero,
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: 'Clear search',
+                              icon: const Icon(
+                                PhosphorIconsRegular.x,
+                                color: ZypColors.text2,
                               ),
-                              textInputAction: TextInputAction.search,
-                              onSubmitted: (value) {
-                                _performSearch(value);
-                              },
-                            ),
-                          ),
-                          if (_searchController.text.isNotEmpty)
-                            IconButton(
-                              icon: const Icon(PhosphorIconsRegular.x, color: Colors.white54),
                               onPressed: () {
                                 _searchController.clear();
                                 setState(() {
@@ -572,23 +526,25 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                                 });
                               },
                             ),
-                        ],
-                      ),
                     ),
-                  ],
-                ),
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (value) {
+                      _performSearch(value);
+                    },
+                  ),
+                ],
               ),
             ),
             TabBar(
               controller: _tabController,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
-              indicatorColor: ZypAuroraColors.cyan,
-              labelColor: Theme.of(context).colorScheme.onSurface,
-              unselectedLabelColor: Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
+              indicatorColor: ZypColors.accent,
+              labelColor: ZypColors.text,
+              unselectedLabelColor: ZypColors.text2,
               dividerColor: Colors.transparent,
-              labelStyle: const TextStyle(fontWeight: FontWeight.w900),
-              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w900),
+              labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+              unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w700),
               tabs: const [
                 Tab(text: "Tracks"),
                 Tab(text: "Albums"),
@@ -599,9 +555,9 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
             ),
             Expanded(
               child: _isLoading
-                  ? const Center(child: CircularProgressIndicator(color: ZypAuroraColors.cyan))
+                  ? const Center(child: CircularProgressIndicator(color: ZypColors.accent))
                   : _error != null
-                      ? Center(child: Text(_error!, style: const TextStyle(color: Colors.red)))
+                      ? Center(child: Text(_error!, style: const TextStyle(color: ZypColors.liveText)))
                       : TabBarView(
                           controller: _tabController,
                           children: [

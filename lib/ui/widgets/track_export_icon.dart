@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -63,7 +64,7 @@ class _TrackExportIconState extends State<TrackExportIcon> {
             onTap: _onTap,
             child: Icon(
               PhosphorIconsFill.thumbsUp,
-              color: Colors.green,
+              color: ZypColors.ok,
               size: widget.size,
             ),
           );
@@ -75,7 +76,7 @@ class _TrackExportIconState extends State<TrackExportIcon> {
             height: widget.size,
             child: const CircularProgressIndicator(
               strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.green),
+              valueColor: AlwaysStoppedAnimation<Color>(ZypColors.ok),
             ),
           );
         }

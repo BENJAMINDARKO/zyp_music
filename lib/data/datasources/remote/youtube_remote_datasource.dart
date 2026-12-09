@@ -284,9 +284,13 @@ class YoutubeRemoteDataSource {
       req.headers['User-Agent'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
       req.headers['Range'] = 'bytes=0-1'; // Request minimal data
       
-      final resp = await client.send(req);
-      await resp.stream.drain();
-      client.close();
+      final http.StreamedResponse resp;
+      try {
+        resp = await client.send(req).timeout(const Duration(seconds: 10));
+        await resp.stream.drain();
+      } finally {
+        client.close();
+      }
       
       if (resp.statusCode >= 200 && resp.statusCode < 400) {
         return true;
@@ -351,7 +355,9 @@ class YoutubeRemoteDataSource {
           break;
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at youtube_remote_datasource:358: $e', name: 'Ignored');
+    }
 
     return tracks;
   }

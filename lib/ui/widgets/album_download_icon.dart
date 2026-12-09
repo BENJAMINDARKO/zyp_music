@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -128,14 +129,14 @@ class _AlbumDownloadIconState extends State<AlbumDownloadIcon> {
               height: widget.size,
               child: const CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Color(0xFFEAB308),
+                color: ZypColors.accent,
               ),
             );
             break;
           case CachedState.success:
             icon = Icon(
               isFullyDownloaded ? PhosphorIconsFill.checkCircle : PhosphorIconsFill.checkCircle,
-              color: Colors.red,
+              color: ZypColors.liveText,
               size: widget.size,
             );
             break;

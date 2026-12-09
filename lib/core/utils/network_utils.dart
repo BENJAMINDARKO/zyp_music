@@ -15,7 +15,7 @@ class NetworkUtils {
       final req = http.Request('GET', Uri.parse(current));
       if (headers != null) req.headers.addAll(headers);
       req.followRedirects = false;
-      final resp = await client.send(req);
+      final resp = await client.send(req).timeout(const Duration(seconds: 15));
       final status = resp.statusCode;
       await resp.stream.drain();
       if (status >= 300 && status < 400) {

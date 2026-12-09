@@ -1,36 +1,102 @@
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_logger.dart';
 import '../../domain/entities/video.dart';
+import '../../data/datasources/remote/youtube_audio_extractor.dart';
 import '../../domain/repositories/audio_repository.dart';
+
+/// Resolves a fresh stream URL for a track. [failedUrl] is the URL that
+/// just stopped working, if any, so the resolver can avoid handing it back.
+typedef StreamUrlResolver = Future<String?> Function(
+  String trackId, {
+  String? failedUrl,
+});
+
+/// One track being downloaded to a temp file. The download runs on its own;
+/// every HTTP response for the track reads from the file as it grows.
+class _Download {
+  _Download(this.trackId, this.path, this.url, this.contentType);
+
+  final String trackId;
+  final String path;
+  String url;
+  final ContentType contentType;
+
+  /// Size of the whole file, once the upstream has said.
+  int? total;
+
+  /// Bytes on disk so far. Always a contiguous run from byte 0.
+  int written = 0;
+  bool complete = false;
+  bool failed = false;
+  bool cancelled = false;
+  bool promoteWhenComplete = false;
+
+  bool get ended => complete || failed || cancelled;
+
+  Completer<void> _tick = Completer<void>();
+
+  void notify() {
+    final t = _tick;
+    _tick = Completer<void>();
+    if (!t.isCompleted) t.complete();
+  }
+
+  /// Completes on the next write or state change, or after [limit].
+  Future<void> nextChange([Duration limit = const Duration(seconds: 5)]) {
+    return _tick.future.timeout(limit, onTimeout: () {});
+  }
+}
+
+class _UpstreamStatus implements Exception {
+  _UpstreamStatus(this.code);
+  final int code;
+  @override
+  String toString() => 'upstream HTTP $code';
+}
 
 class LocalHttpProxyServer {
   LocalHttpProxyServer._();
   static final LocalHttpProxyServer instance = LocalHttpProxyServer._();
 
+  /// A separate server for tests, with its own upstream and cache folder.
+  @visibleForTesting
+  LocalHttpProxyServer.forTesting({
+    required StreamUrlResolver resolver,
+    required Directory cacheDir,
+    int segmentSize = 256 * 1024,
+  })  : _resolverOverride = resolver,
+        _cacheDirOverride = cacheDir,
+        _segmentSize = segmentSize;
+
   static const String _tag = 'LocalHttpProxyServer';
-  static const int _segmentSize = 256 * 1024; // 256 KB (~3-4 seconds segments)
+  static const String _userAgent =
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+
+  /// How many times one download may ask for a fresh URL before giving up.
+  static const int _maxResolves = 3;
+
+  int _segmentSize = 256 * 1024;
+  StreamUrlResolver? _resolverOverride;
+  Directory? _cacheDirOverride;
 
   HttpServer? _server;
   int _port = 0;
   AudioRepository? _audioRepository;
 
-  // In-memory cache for preloaded first segments: trackId -> segment bytes
+  // First bytes of an upcoming track, fetched ahead of time.
   final Map<String, List<int>> _prefetchCache = {};
-  
-  // Track currently playing/temp files that have been fully written but not promoted
-  final Map<String, String> _tempFilePaths = {};
 
-  // Dedup guard: maps trackId -> Completer that resolves once the temp file
-  // path is known. When a second request arrives for the same trackId while
-  // the first _streamAndCache is still in flight, the second request waits
-  // on this Completer and serves from the temp file (which the first stream
-  // is actively writing), rather than starting a second concurrent download
-  // that would truncate the shared temp file and cascade into failures.
-  final Map<String, Completer<String?>> _activeStreams = {};
+  // Downloads that are running or finished but not yet promoted or discarded.
+  final Map<String, _Download> _downloads = {};
+
+  // Downloads still resolving their URL, so a second request waits for the
+  // first instead of starting its own.
+  final Map<String, Future<_Download?>> _starting = {};
 
   String get baseUrl => 'http://127.0.0.1:$_port';
   int get port => _port;
@@ -44,10 +110,16 @@ class LocalHttpProxyServer {
     try {
       _server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       _port = _server!.port;
+      await _deleteStaleTempFiles();
       AppLogger.log('Proxy Server listening on $baseUrl', name: _tag);
-      _server!.listen(_handleRequest, onError: (e) {
-        AppLogger.log('HttpServer listen error: $e', name: _tag);
-      });
+      _server!.listen(
+        (request) => _handleRequest(request).catchError((Object e) {
+          AppLogger.log('Request failed: $e', name: _tag);
+        }),
+        onError: (e) {
+          AppLogger.log('HttpServer listen error: $e', name: _tag);
+        },
+      );
     } catch (e) {
       AppLogger.log('Failed to start proxy server: $e', name: _tag);
     }
@@ -57,22 +129,60 @@ class LocalHttpProxyServer {
     await _server?.close(force: true);
     _server = null;
     _prefetchCache.clear();
+    for (final d in _downloads.values.toList()) {
+      d.cancelled = true;
+      d.notify();
+    }
+  }
+
+  /// Temp files left by an earlier run are of unknown completeness.
+  Future<void> _deleteStaleTempFiles() async {
+    try {
+      final dir = await _cacheDir();
+      if (!await dir.exists()) return;
+      for (final f in dir.listSync().whereType<File>()) {
+        if (f.path.endsWith('.tmp')) await f.delete();
+      }
+    } catch (e) {
+      AppLogger.log('Could not clear old temp files: $e', name: _tag);
+    }
+  }
+
+  /// Headers for a request to the stream host. They have to match the client
+  /// that the URL was issued to.
+  /// Whether this song's stream is being saved through the proxy right now.
+  bool isDownloading(String trackId) {
+    final d = _downloads[trackId];
+    return d != null && !d.ended;
+  }
+
+  Map<String, String> _upstreamHeaders(String url) {
+    if (_resolverOverride != null) return {'User-Agent': _userAgent};
+    return YoutubeAudioExtractor.instance.streamHeadersFor(url);
+  }
+
+  Future<Directory> _cacheDir() async {
+    final override = _cacheDirOverride;
+    if (override != null) return override;
+    final docs = await getApplicationDocumentsDirectory();
+    return Directory('${docs.path}/audio_cache');
   }
 
   /// Prefetch the first 3 segments (~768 KB) of the next track's stream URL
   Future<void> prefetchTrack(String trackId, String streamUrl) async {
     if (_prefetchCache.containsKey(trackId)) return;
+    if (_downloads.containsKey(trackId)) return;
     try {
       AppLogger.log('Prefetching first segments for track: $trackId', name: _tag);
       final response = await http.get(
         Uri.parse(streamUrl),
         headers: {
+          ..._upstreamHeaders(streamUrl),
           'Range': 'bytes=0-${(3 * _segmentSize) - 1}',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         },
       ).timeout(const Duration(seconds: 10));
 
-      if (response.statusCode == 200 || response.statusCode == 206) {
+      if (response.statusCode == 206) {
         _prefetchCache[trackId] = response.bodyBytes;
         AppLogger.log('Prefetched ${response.bodyBytes.length} bytes for track: $trackId', name: _tag);
       }
@@ -81,47 +191,53 @@ class LocalHttpProxyServer {
     }
   }
 
-  /// Promotes the temporary file to the permanent cache (called when playback > 50%)
+  /// Moves the track's temp file into the permanent cache (called when
+  /// playback passes 50%). A file that is still downloading is moved once it
+  /// is whole; a file that never completes is never moved.
   Future<void> promoteTempFile(String trackId) async {
-    final tempPath = _tempFilePaths[trackId];
-    if (tempPath == null) return;
+    final d = _downloads[trackId];
+    if (d == null) return;
+    if (!d.complete) {
+      d.promoteWhenComplete = true;
+      return;
+    }
 
     try {
-      final file = File(tempPath);
+      final file = File(d.path);
       if (!await file.exists()) return;
 
-      final docs = await getApplicationDocumentsDirectory();
-      final cacheDir = Directory('${docs.path}/audio_cache');
+      final cacheDir = await _cacheDir();
       if (!await cacheDir.exists()) {
         await cacheDir.create(recursive: true);
       }
 
-      // Read preference to determine format/extension
-      final prefs = await SharedPreferences.getInstance();
-      final formatPref = prefs.getString('youtubeMusicFormat') ?? 'Any';
       String ext = 'mp3';
-      if (formatPref.toLowerCase() == 'webm') {
+      if (d.contentType.subType == 'webm') {
         ext = 'webm';
-      } else if (formatPref.toLowerCase() == 'm4a') {
+      } else if (d.contentType.subType == 'mp4') {
         ext = 'm4a';
       }
 
       final finalPath = '${cacheDir.path}/$trackId.$ext';
       await file.rename(finalPath);
-      _tempFilePaths.remove(trackId);
-      
+      _downloads.remove(trackId);
+
       AppLogger.log('Successfully promoted track $trackId cache file to $finalPath', name: _tag);
     } catch (e) {
       AppLogger.log('Failed to promote temp file for $trackId: $e', name: _tag);
     }
   }
 
-  /// Clean up/delete temp file if the track is skipped before 50%
+  /// Stops the track's download, if any, and deletes its temp file (called
+  /// when the track is skipped before 50%).
   Future<void> discardTempFile(String trackId) async {
-    final tempPath = _tempFilePaths.remove(trackId);
-    if (tempPath == null) return;
+    _prefetchCache.remove(trackId);
+    final d = _downloads.remove(trackId);
+    if (d == null) return;
+    d.cancelled = true;
+    d.notify();
     try {
-      final file = File(tempPath);
+      final file = File(d.path);
       if (await file.exists()) {
         await file.delete();
         AppLogger.log('Discarded incomplete temp file for track $trackId', name: _tag);
@@ -147,7 +263,7 @@ class LocalHttpProxyServer {
 
     AppLogger.log('Proxy request received for track: $trackId', name: _tag);
 
-    // 1. Resolve localized cached file path if fully downloaded
+    // 1. A whole file already in the cache.
     final localPath = await _resolveFullyCachedPath(trackId);
     if (localPath != null) {
       AppLogger.log('Serving from full local cache: $localPath', name: _tag);
@@ -155,51 +271,29 @@ class LocalHttpProxyServer {
       return;
     }
 
-    // 1b. Check for an existing .tmp file from a prior stream that was
-    //     not yet promoted (e.g. the track stopped before 50%). Serve
-    //     from it rather than starting a fresh download.
-    final existingTempPath = _tempFilePaths[trackId];
-    if (existingTempPath != null && File(existingTempPath).existsSync()) {
-      AppLogger.log('Serving from existing temp file: $existingTempPath', name: _tag);
-      await _serveLocalFile(request, File(existingTempPath));
-      return;
-    }
-
-    // 2. Dedup: if a streaming session is already in progress for this
-    //    trackId, wait for the first segment to hit disk and serve from
-    //    the temp file instead of starting a second concurrent download.
-    final existingCompleter = _activeStreams[trackId];
-    if (existingCompleter != null) {
-      AppLogger.log('Stream already active for $trackId, serving from temp file', name: _tag);
-      try {
-        final tempPath = await existingCompleter.future.timeout(const Duration(seconds: 15));
-        if (tempPath != null && File(tempPath).existsSync()) {
-          await _serveLocalFile(request, File(tempPath));
-        } else {
-          request.response.statusCode = HttpStatus.serviceUnavailable;
-          await request.response.close();
-        }
-      } catch (_) {
-        request.response.statusCode = HttpStatus.serviceUnavailable;
-        await request.response.close();
-      }
-      return;
-    }
-
-    // 3. Mark this trackId as actively streaming so concurrent requests
-    //    hit the dedup path above instead of corrupting the temp file.
-    final streamCompleter = Completer<String?>();
-    _activeStreams[trackId] = streamCompleter;
-
-    // 4. Fetch the YouTube stream URL using user preferences
-    if (_audioRepository == null) {
-      _activeStreams.remove(trackId);
-      request.response.statusCode = HttpStatus.internalServerError;
+    // 2. Join the download for this track, starting one if there is none.
+    final d = _downloads[trackId] ??
+        await (_starting[trackId] ??= _startDownload(trackId).whenComplete(() {
+          _starting.remove(trackId);
+        }));
+    if (d == null) {
+      request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
       return;
     }
 
-    String? streamUrl;
+    await _serveFromDownload(request, d);
+  }
+
+  Future<String?> _resolveUrl(String trackId, {String? failedUrl}) async {
+    final override = _resolverOverride;
+    if (override != null) return override(trackId, failedUrl: failedUrl);
+
+    final repo = _audioRepository;
+    if (repo == null) return null;
+    if (failedUrl != null) {
+      YoutubeAudioExtractor.instance.reportStreamFailure(failedUrl);
+    }
     try {
       final track = Track(
         id: trackId,
@@ -207,26 +301,35 @@ class LocalHttpProxyServer {
         author: 'Proxy',
         source: trackId.contains('youtube_music') ? TrackSource.youtube_music : TrackSource.youtube,
       );
-      final urlResult = await _audioRepository!.getAudioUrl(track);
-      streamUrl = urlResult.url;
+      final urlResult = await repo.getAudioUrl(track);
+      return urlResult.url;
     } catch (e) {
       AppLogger.log('Failed to resolve stream URL for $trackId: $e', name: _tag);
+      return null;
     }
+  }
 
-    if (streamUrl == null || streamUrl.isEmpty || !streamUrl.startsWith('http')) {
-      _activeStreams.remove(trackId);
-      if (!streamCompleter.isCompleted) streamCompleter.complete(null);
-      request.response.statusCode = HttpStatus.notFound;
-      await request.response.close();
-      return;
-    }
+  Future<_Download?> _startDownload(String trackId) async {
+    final url = await _resolveUrl(trackId);
+    if (url == null || url.isEmpty || !url.startsWith('http')) return null;
 
-    // 5. Serve and cache the stream in segments
-    try {
-      await _streamAndCache(request, trackId, streamUrl, streamCompleter);
-    } finally {
-      _activeStreams.remove(trackId);
+    final formatPref = _resolverOverride != null
+        ? 'Any'
+        : (await SharedPreferences.getInstance()).getString('youtubeMusicFormat') ?? 'Any';
+
+    final cacheDir = await _cacheDir();
+    if (!await cacheDir.exists()) {
+      await cacheDir.create(recursive: true);
     }
+    final d = _Download(
+      trackId,
+      '${cacheDir.path}/$trackId.tmp',
+      url,
+      _detectContentTypeFromUrl(url, formatPref),
+    );
+    _downloads[trackId] = d;
+    unawaited(_runDownload(d));
+    return d;
   }
 
   ContentType _getContentType(String pathOrPref) {
@@ -250,130 +353,286 @@ class LocalHttpProxyServer {
     return _getContentType(formatPref);
   }
 
-  Future<void> _streamAndCache(HttpRequest request, String trackId, String initialUrl, Completer<String?> streamCompleter) async {
-    final response = request.response;
-    
-    final prefs = await SharedPreferences.getInstance();
-    final formatPref = prefs.getString('youtubeMusicFormat') ?? 'Any';
-    final resolvedContentType = _detectContentTypeFromUrl(initialUrl, formatPref);
+  /// The file size from a `Content-Range: bytes a-b/total` header.
+  int? _totalFromContentRange(String? header) {
+    if (header == null) return null;
+    final slash = header.lastIndexOf('/');
+    if (slash < 0) return null;
+    return int.tryParse(header.substring(slash + 1).trim());
+  }
 
-    // Set headers
-    response.headers.chunkedTransferEncoding = true;
-    response.headers.contentType = resolvedContentType;
-    response.statusCode = HttpStatus.ok;
-
-    final docs = await getApplicationDocumentsDirectory();
-    final tempPath = '${docs.path}/audio_cache/$trackId.tmp';
-    _tempFilePaths[trackId] = tempPath;
-    final tempFile = File(tempPath);
-    if (await tempFile.exists()) {
-      await tempFile.delete();
-    }
-    await tempFile.create(recursive: true);
-    final IOSink fileSink = tempFile.openWrite();
-
-    // Signal concurrent requests that the temp file is ready so they can
-    // serve from it instead of starting their own download.
-    if (!streamCompleter.isCompleted) {
-      streamCompleter.complete(tempPath);
-    }
-
-    // Check if we have prefetch cache
-    final prefetchedBytes = _prefetchCache.remove(trackId);
-    var startByte = 0;
-    if (prefetchedBytes != null && prefetchedBytes.isNotEmpty) {
-      AppLogger.log('Serving ${prefetchedBytes.length} preloaded bytes from memory', name: _tag);
-      response.add(prefetchedBytes);
-      fileSink.add(prefetchedBytes);
-      startByte = prefetchedBytes.length;
-    }
-
-    var activeUrl = initialUrl;
-    var consecutiveErrors = 0;
-    var client = http.Client();
+  /// Downloads the track to its temp file in segments. When the upstream
+  /// refuses a segment it asks for a fresh URL and carries on from the same
+  /// byte. If the file cannot be finished the download is marked failed and
+  /// the partial file is deleted, so it is never played or cached as whole.
+  Future<void> _runDownload(_Download d) async {
+    final client = http.Client();
+    RandomAccessFile? out;
+    var errors = 0;
+    var resolves = 0;
 
     try {
-      while (true) {
-        final endByte = startByte + _segmentSize - 1;
-        final stopwatch = Stopwatch()..start();
+      final file = File(d.path);
+      if (await file.exists()) await file.delete();
+      await file.create(recursive: true);
+      out = await file.open(mode: FileMode.writeOnly);
 
-        final segmentRequest = http.Request('GET', Uri.parse(activeUrl));
-        segmentRequest.headers['Range'] = 'bytes=$startByte-$endByte';
-        segmentRequest.headers['User-Agent'] =
-            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36';
+      final prefetched = _prefetchCache.remove(d.trackId);
+      if (prefetched != null && prefetched.isNotEmpty) {
+        await out.writeFrom(prefetched);
+        d.written = prefetched.length;
+        d.notify();
+      }
 
-        final streamedResponse = await client.send(segmentRequest).timeout(const Duration(seconds: 12));
-        stopwatch.stop();
+      while (!d.cancelled) {
+        final total = d.total;
+        if (total != null && d.written >= total) {
+          d.complete = true;
+          break;
+        }
 
-        if (streamedResponse.statusCode != 200 && streamedResponse.statusCode != 206) {
-          consecutiveErrors++;
-          if (consecutiveErrors > 3) {
-            AppLogger.log('Max consecutive segment errors reached', name: _tag);
+        final start = d.written;
+        var end = start + _segmentSize - 1;
+        if (total != null && end > total - 1) end = total - 1;
+
+        try {
+          final req = http.Request('GET', Uri.parse(d.url))
+            ..headers.addAll(_upstreamHeaders(d.url))
+            ..headers['Range'] = 'bytes=$start-$end';
+          final resp = await client.send(req).timeout(const Duration(seconds: 12));
+
+          if (resp.statusCode == 416 && start > 0) {
+            await resp.stream.drain<void>();
+            d.total = start;
+            d.complete = true;
             break;
           }
-          await Future.delayed(const Duration(milliseconds: 500));
-          continue;
-        }
+          if (resp.statusCode != 200 && resp.statusCode != 206) {
+            await resp.stream.drain<void>();
+            throw _UpstreamStatus(resp.statusCode);
+          }
 
-        consecutiveErrors = 0;
-        final responseBytes = await streamedResponse.stream.toBytes();
-        if (responseBytes.isEmpty) {
-          // Stream ended
-          AppLogger.log('Segment returned empty bytes. Stream complete.', name: _tag);
-          break;
-        }
+          final reported = resp.statusCode == 206
+              ? _totalFromContentRange(resp.headers['content-range'])
+              : null;
+          if (reported != null) {
+            if (d.total != null && d.total != reported) {
+              // A different file than the one already part-served.
+              await resp.stream.drain<void>();
+              AppLogger.log(
+                'Replacement stream for ${d.trackId} is a different file '
+                '($reported bytes, was ${d.total}); restarting playback',
+                name: _tag,
+              );
+              d.failed = true;
+              break;
+            }
+            d.total = reported;
+          }
 
-        // Adaptive Quality: Measure segment speed and adjust bitrate quality
-        final downloadSpeedKbps = (responseBytes.length * 8) / (stopwatch.elapsedMilliseconds / 1000.0) / 1024.0;
-        
-        // If speed is slow (<150kbps) and we are not already on low quality, adapt
-        if (downloadSpeedKbps < 150.0 && stopwatch.elapsedMilliseconds > 2000) {
-          AppLogger.log('Slow connection detected ($downloadSpeedKbps kbps). Switching to low bitrate.', name: _tag);
-          // In a real production flow, we would re-resolve the lower-quality stream URL here.
-          // For safety and compatibility, we will keep connection active but throttle requests to protect audio player state.
-        }
+          final bytes = await resp.stream.toBytes().timeout(const Duration(seconds: 20));
+          if (d.cancelled) break;
+          if (bytes.isEmpty) {
+            d.total ??= d.written;
+            if (d.written >= d.total!) {
+              d.complete = true;
+              break;
+            }
+            throw _UpstreamStatus(resp.statusCode);
+          }
 
-        response.add(responseBytes);
-        fileSink.add(responseBytes);
-        await response.flush();
+          await out.writeFrom(bytes);
+          d.written += bytes.length;
+          errors = 0;
 
-        startByte += responseBytes.length;
-        if (responseBytes.length < _segmentSize) {
-          // Less than requested size means we reached the end of the file
-          break;
+          if (d.total == null && (resp.statusCode == 200 || bytes.length < _segmentSize)) {
+            // No size given: a whole-body answer or a short segment is the end.
+            d.total = d.written;
+          }
+          d.notify();
+        } catch (e) {
+          if (d.cancelled) break;
+          errors++;
+          final refused = e is _UpstreamStatus &&
+              (e.code == 403 || e.code == 404 || e.code == 410);
+          AppLogger.log(
+            'Segment at byte $start failed for ${d.trackId}: $e',
+            name: _tag,
+          );
+
+          if (!refused && errors < 3) {
+            await Future.delayed(Duration(milliseconds: 400 * errors));
+            continue;
+          }
+          if (resolves >= _maxResolves) {
+            d.failed = true;
+            break;
+          }
+          resolves++;
+          final fresh = await _resolveUrl(d.trackId, failedUrl: d.url);
+          if (fresh == null || !fresh.startsWith('http') || fresh == d.url) {
+            d.failed = true;
+            break;
+          }
+          AppLogger.log('Switched to a fresh stream URL for ${d.trackId}', name: _tag);
+          d.url = fresh;
+          errors = 0;
         }
       }
     } catch (e) {
-      AppLogger.log('Error streaming segments for $trackId: $e', name: _tag);
+      AppLogger.log('Download failed for ${d.trackId}: $e', name: _tag);
+      d.failed = true;
     } finally {
       client.close();
-      await fileSink.close();
+      try {
+        await out?.close();
+      } catch (e) {
+        AppLogger.log('Ignored error at local_http_proxy_server:489: $e', name: 'Ignored');
+      }
+
+      if (!d.complete) {
+        if (!d.cancelled) d.failed = true;
+        if (identical(_downloads[d.trackId], d)) _downloads.remove(d.trackId);
+        try {
+          final file = File(d.path);
+          if (await file.exists()) await file.delete();
+        } catch (e) {
+          AppLogger.log('Ignored error at local_http_proxy_server:497: $e', name: 'Ignored');
+        }
+        AppLogger.log(
+          'Download for ${d.trackId} stopped at ${d.written} of ${d.total ?? '?'} bytes',
+          name: _tag,
+        );
+      } else {
+        AppLogger.log('Download complete for ${d.trackId} (${d.written} bytes)', name: _tag);
+      }
+      d.notify();
+
+      if (d.complete && d.promoteWhenComplete) {
+        await promoteTempFile(d.trackId);
+      }
+    }
+  }
+
+  ({int start, int? end}) _parseRange(HttpRequest request) {
+    final header = request.headers.value(HttpHeaders.rangeHeader);
+    if (header == null || !header.startsWith('bytes=')) return (start: 0, end: null);
+    final parts = header.substring(6).split('-');
+    final start = int.tryParse(parts[0]) ?? 0;
+    final end = parts.length > 1 && parts[1].isNotEmpty ? int.tryParse(parts[1]) : null;
+    return (start: start, end: end);
+  }
+
+  /// Answers one request from a download's temp file, following the file as
+  /// it grows. The response always declares the real length, so if the
+  /// download fails the player sees a broken connection, not an early ending.
+  Future<void> _serveFromDownload(HttpRequest request, _Download d) async {
+    final response = request.response;
+    final range = _parseRange(request);
+    final hasRange = request.headers.value(HttpHeaders.rangeHeader) != null;
+
+    // The length is known after the first segment.
+    final deadline = DateTime.now().add(const Duration(seconds: 40));
+    while (d.total == null && !d.ended && DateTime.now().isBefore(deadline)) {
+      await d.nextChange();
+    }
+    final total = d.total;
+    if (total == null) {
+      response.statusCode = HttpStatus.badGateway;
       await response.close();
-      AppLogger.log('Proxy stream request completed for $trackId', name: _tag);
+      return;
+    }
+    if (range.start >= total) {
+      response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
+      await response.close();
+      return;
+    }
+
+    final last = (range.end == null || range.end! > total - 1) ? total - 1 : range.end!;
+    response.headers.contentType = d.contentType;
+    response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+    response.headers.contentLength = last - range.start + 1;
+    if (hasRange) {
+      response.statusCode = HttpStatus.partialContent;
+      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes ${range.start}-$last/$total');
+    } else {
+      response.statusCode = HttpStatus.ok;
+    }
+
+    RandomAccessFile? input;
+    var pos = range.start;
+    try {
+      input = await File(d.path).open();
+      while (pos <= last) {
+        final available = (d.written < last + 1 ? d.written : last + 1) - pos;
+        if (available > 0) {
+          await input.setPosition(pos);
+          final chunk = await input.read(available > 65536 ? 65536 : available);
+          if (chunk.isEmpty) break;
+          response.add(chunk);
+          await response.flush();
+          pos += chunk.length;
+        } else if (d.failed || d.cancelled) {
+          break;
+        } else {
+          await d.nextChange();
+        }
+      }
+    } catch (_) {
+      // The player closed the connection, or the file went away.
+    } finally {
+      try {
+        await input?.close();
+      } catch (e) {
+        AppLogger.log('Ignored error at local_http_proxy_server:583: $e', name: 'Ignored');
+      }
+    }
+
+    if (pos > last) {
+      try {
+        await response.close();
+      } catch (e) {
+        AppLogger.log('Ignored error at local_http_proxy_server:589: $e', name: 'Ignored');
+      }
+    } else {
+      // Short of the declared length: drop the connection so the player
+      // reports an error and retries, and does not treat this as the end.
+      try {
+        final socket = await response.detachSocket(writeHeaders: false);
+        socket.destroy();
+      } catch (_) {
+        try {
+          await response.close();
+        } catch (e) {
+          AppLogger.log('Ignored error at local_http_proxy_server:599: $e', name: 'Ignored');
+        }
+      }
     }
   }
 
   Future<void> _serveLocalFile(HttpRequest request, File file) async {
     final response = request.response;
     final fileLength = await file.length();
-    
-    response.headers.contentType = _getContentType(file.path);
 
-    // Check for range request
-    final rangeHeader = request.headers.value(HttpHeaders.rangeHeader);
-    if (rangeHeader != null && rangeHeader.startsWith('bytes=')) {
-      final parts = rangeHeader.substring(6).split('-');
-      final start = int.tryParse(parts[0]) ?? 0;
-      final end = parts.length > 1 && parts[1].isNotEmpty
-          ? int.tryParse(parts[1]) ?? (fileLength - 1)
-          : (fileLength - 1);
+    response.headers.contentType = _getContentType(file.path);
+    response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');
+
+    final range = _parseRange(request);
+    if (request.headers.value(HttpHeaders.rangeHeader) != null) {
+      if (range.start >= fileLength) {
+        response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
+        response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$fileLength');
+        await response.close();
+        return;
+      }
+      final end = (range.end == null || range.end! > fileLength - 1) ? fileLength - 1 : range.end!;
 
       response.statusCode = HttpStatus.partialContent;
-      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes $start-$end/$fileLength');
-      response.headers.contentLength = (end - start) + 1;
+      response.headers.set(HttpHeaders.contentRangeHeader, 'bytes ${range.start}-$end/$fileLength');
+      response.headers.contentLength = (end - range.start) + 1;
 
-      final stream = file.openRead(start, end + 1);
-      await response.addStream(stream);
+      await response.addStream(file.openRead(range.start, end + 1));
     } else {
       response.statusCode = HttpStatus.ok;
       response.headers.contentLength = fileLength;
@@ -384,8 +643,7 @@ class LocalHttpProxyServer {
 
   Future<String?> _resolveFullyCachedPath(String trackId) async {
     try {
-      final docs = await getApplicationDocumentsDirectory();
-      final cacheDir = Directory('${docs.path}/audio_cache');
+      final cacheDir = await _cacheDir();
       if (await cacheDir.exists()) {
         for (final f in cacheDir.listSync().whereType<File>()) {
           final name = f.path.split('/').last;
@@ -394,7 +652,9 @@ class LocalHttpProxyServer {
           }
         }
       }
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at local_http_proxy_server:645: $e', name: 'Ignored');
+    }
     return null;
   }
 }

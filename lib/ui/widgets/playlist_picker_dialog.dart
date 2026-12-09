@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -82,7 +83,7 @@ class _PlaylistPickerDialogState extends State<PlaylistPickerDialog> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(PhosphorIconsRegular.plusCircle, color: Colors.blueAccent),
+                    icon: const Icon(PhosphorIconsRegular.plusCircle, color: ZypColors.accent),
                     onPressed: () => _createNewPlaylist(context),
                   )
                 ],
@@ -119,7 +120,7 @@ class _PlaylistPickerDialogState extends State<PlaylistPickerDialog> {
                             playlist.title,
                           ),
                           subtitle: isLastAdded
-                              ? const Text('Last Added', style: TextStyle(color: Colors.blueAccent, fontSize: 12))
+                              ? const Text('Last Added', style: TextStyle(color: ZypColors.accent, fontSize: 12))
                               : Text('${playlist.videoCount} tracks', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54), fontSize: 12)),
                           onTap: () async {
                             try {

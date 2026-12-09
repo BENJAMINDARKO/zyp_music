@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -50,11 +51,11 @@ class AlbumContextMenu {
                               width: 56,
                               height: 56,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(PhosphorIconsRegular.discoBall, color: Colors.white54, size: 56),
+                              errorBuilder: (_, __, ___) => Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text2, size: 56),
                             ),
                           )
                         else
-                          Icon(PhosphorIconsRegular.discoBall, color: Colors.white54, size: 56),
+                          Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text2, size: 56),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(
@@ -66,7 +67,7 @@ class AlbumContextMenu {
                                 style: const TextStyle(
                                   fontWeight: FontWeight.bold,
                                   fontSize: 18,
-                                  color: Colors.white,
+                                  color: ZypColors.text,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -76,7 +77,7 @@ class AlbumContextMenu {
                                 Text(
                                   album.artistName!,
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.6),
+                                    color: ZypColors.text2,
                                     fontSize: 14,
                                   ),
                                   maxLines: 1,
@@ -139,32 +140,32 @@ class AlbumContextMenu {
                             ),
                           );
                         },
-                        iconColor: isFav ? Colors.red : Colors.white,
+                        iconColor: isFav ? ZypColors.accent : Colors.white,
                       ));
 
                       // Export Album
                       Widget trailingIcon;
                       if (isExported) {
-                        trailingIcon = const Icon(PhosphorIconsFill.thumbsUp, color: Colors.green);
+                        trailingIcon = const Icon(PhosphorIconsFill.thumbsUp, color: ZypColors.ok);
                       } else if (isExporting) {
                         trailingIcon = const SizedBox(
                           width: 20,
                           height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.green)),
+                          child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(ZypColors.ok)),
                         );
                       } else {
-                        trailingIcon = Icon(PhosphorIconsRegular.thumbsUp, color: Colors.white.withOpacity(0.7));
+                        trailingIcon = Icon(PhosphorIconsRegular.thumbsUp, color: ZypColors.text2);
                       }
 
                       list.add(ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                         title: const Text(
                           'Export Album to Folder',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Colors.white),
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: ZypColors.text),
                         ),
                         subtitle: Text(
                           'Save all tracks as .m4a with album art to external folder',
-                          style: TextStyle(color: Colors.white.withOpacity(0.5), fontSize: 12),
+                          style: TextStyle(color: ZypColors.text2, fontSize: 12),
                         ),
                         trailing: trailingIcon,
                         onTap: () {

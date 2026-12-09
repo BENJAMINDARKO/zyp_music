@@ -97,31 +97,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
           backgroundColor: Colors.transparent,
           body: Stack(
             children: [
-              // Orbs for background Aurora
-              Positioned(
-                top: 40,
-                left: -20,
-                child: Container(
-                  width: 250,
-                  height: 250,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ZypAuroraColors.pink.withOpacity(0.12),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 250,
-                right: -40,
-                child: Container(
-                  width: 250,
-                  height: 250,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: ZypAuroraColors.cyan.withOpacity(0.10),
-                  ),
-                ),
-              ),
               SafeArea(
                 child: Column(
                   children: [
@@ -132,10 +107,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: ListView(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         children: [
-                          // Settings Hero Card
-                          _buildHeroCard(),
-                          const SizedBox(height: 16),
-
                           // Horizontal scrollable Category Tabs (sticky-like, placed at start of content list)
                           _buildCategoryTabs(),
                           const SizedBox(height: 10),
@@ -174,175 +145,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildTopBar() {
-    return Container(
+    return SizedBox(
       height: 56,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          const SizedBox(width: 4),
           SettingIconButton(
             icon: PhosphorIconsRegular.caretLeft,
+            tooltip: 'Back',
             onTap: () => Navigator.of(context).pop(),
           ),
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                'ZYP CONTROL DECK',
-                style: TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.8,
-                  color: ZypAuroraColors.cyan.withOpacity(0.85),
-                ),
+          const Expanded(
+            child: Text(
+              'Settings',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w600,
+                color: ZypColors.text,
               ),
-              const SizedBox(height: 2),
-              const Text(
-                'Settings',
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.5,
-                  color: Colors.white,
-                ),
-              ),
-            ],
+            ),
           ),
           SettingIconButton(
             icon: PhosphorIconsRegular.magnifyingGlass,
+            tooltip: 'Search music',
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SearchScreen()),
               );
             },
           ),
+          const SizedBox(width: 4),
         ],
-      ),
-    );
-  }
-
-  Widget _buildHeroCard() {
-    return AuroraGlass(
-      borderRadius: 34,
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    _buildHeroTag('UNIFIED'),
-                    const SizedBox(width: 8),
-                    _buildHeroTag('AURORA'),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                RichText(
-                  text: TextSpan(
-                    style: const TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: -1.5,
-                      height: 1.0,
-                      fontFamily: 'Inter',
-                    ),
-                    children: [
-                      const TextSpan(text: 'Tune the whole ', style: TextStyle(color: Colors.white)),
-                      TextSpan(
-                        text: 'experience.',
-                        style: TextStyle(
-                          foreground: Paint()
-                            ..shader = const LinearGradient(
-                              colors: [Colors.white, ZypAuroraColors.cyan, ZypAuroraColors.pink, ZypAuroraColors.peach],
-                            ).createShader(const Rect.fromLTWH(0, 0, 300, 40)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Appearance, interface, audio, downloads, connections, system tools, and project info in one glass control deck.',
-                  style: TextStyle(
-                    color: Colors.white.withOpacity(0.62),
-                    fontSize: 13,
-                    height: 1.42,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          // Animated orb representation
-          Container(
-            width: 106,
-            height: 106,
-            transform: Matrix4.rotationZ(0.08),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(32),
-              border: Border.all(color: Colors.white.withOpacity(0.18)),
-              color: Colors.white.withOpacity(0.13),
-              boxShadow: [
-                BoxShadow(
-                  color: ZypAuroraColors.violet.withOpacity(0.25),
-                  blurRadius: 44,
-                  offset: const Offset(0, 18),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(10),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(23),
-                gradient: const SweepGradient(
-                  colors: [ZypAuroraColors.cyan, ZypAuroraColors.violet, ZypAuroraColors.pink, ZypAuroraColors.peach, ZypAuroraColors.cyan],
-                ),
-              ),
-              child: Center(
-                child: Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF05040B).withOpacity(0.38),
-                    border: Border.all(color: Colors.white.withOpacity(0.25)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroTag(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withOpacity(0.17)),
-        color: Colors.white.withOpacity(0.095),
-      ),
-      child: Text(
-        label,
-        style: const TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.w900,
-          letterSpacing: 0.5,
-          color: Colors.white70,
-        ),
       ),
     );
   }
 
   Widget _buildCategoryTabs() {
     return SizedBox(
-      height: 52,
+      height: 44,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: SettingsCategory.values.length,
@@ -350,42 +190,35 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final category = SettingsCategory.values[index];
           final isActive = _selectedCategory == category;
           return Padding(
-            padding: const EdgeInsets.only(right: 9.0),
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  _selectedCategory = category;
-                });
-              },
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: isActive ? Colors.transparent : Colors.white.withOpacity(0.11),
-                  ),
-                  gradient: isActive
-                      ? const LinearGradient(
-                          colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                        )
-                      : null,
-                  color: isActive ? null : Colors.white.withOpacity(0.065),
-                  boxShadow: isActive
-                      ? [
-                          BoxShadow(
-                            color: ZypAuroraColors.cyan.withOpacity(0.16),
-                            blurRadius: 28,
-                          )
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  category.label,
-                  style: TextStyle(
-                    color: isActive ? const Color(0xFF080711) : Colors.white.withOpacity(0.62),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
+            padding: const EdgeInsets.only(right: 8.0),
+            child: Semantics(
+              button: true,
+              selected: isActive,
+              label: category.label,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _selectedCategory = category),
+                child: Center(
+                  child: Container(
+                    height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(ZypRadius.control),
+                      border: Border.all(
+                        color: isActive ? ZypColors.accent : ZypColors.line,
+                      ),
+                      color: isActive ? ZypColors.accent : ZypColors.raised,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      category.label,
+                      style: TextStyle(
+                        color: isActive ? ZypColors.onAccent : ZypColors.text2,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -424,163 +257,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       key: const ValueKey('look_content'),
       children: [
         SettingGroup(
-          title: 'Color & motion',
+          title: 'Colour and motion',
           child: Column(
             children: [
               SettingRow(
-                title: 'Dynamic Accent Color',
-                subtitle: 'Tint Aurora surfaces from artwork and context.',
-                glowColor: ZypAuroraColors.cyan,
+                title: 'Colour from artwork',
+                subtitle: 'Tint the mini player and sleep timer with the colour of the song\'s artwork.',
+                glowColor: ZypColors.accent,
                 right: SettingSwitch(
                   value: provider.dynamicAccentColor,
                   onChanged: (v) => provider.setBoolSetting('dynamicAccentColor', v),
                 ),
               ),
               SettingRow(
-                title: 'Invert Seekbar Color',
-                subtitle: 'Use light progress on darker artwork.',
-                glowColor: ZypAuroraColors.violet,
+                title: 'Light progress bar',
+                subtitle: 'Use a light progress bar instead of the accent colour.',
+                glowColor: ZypColors.accent,
                 right: SettingSwitch(
                   value: provider.invertSeekbarColor,
                   onChanged: (v) => provider.setInvertSeekbarColor(v),
                 ),
               ),
               SettingRow(
-                title: 'Seekbar Style',
-                subtitle: 'Default visual style for audio progress.',
-                glowColor: ZypAuroraColors.pink,
+                title: 'Progress bar style',
+                subtitle: 'How the progress bar in the player looks.',
+                glowColor: ZypColors.accent,
                 right: SettingSelectPill(
                   value: provider.seekbarStyle,
                   onTap: () => _showSeekbarStylePicker(provider),
                 ),
               ),
-              SettingRow(
-                title: 'Glass Intensity',
-                subtitle: 'Controls blur and opacity across the app.',
-                glowColor: ZypAuroraColors.peach,
-                right: SettingSelectPill(
-                  value: 'High',
-                  onTap: () {},
-                ),
-              ),
-              SettingRow(
-                title: 'Reduce Motion',
-                subtitle: 'Minimize animated glows and transitions.',
-                glowColor: ZypAuroraColors.lime,
-                right: SettingSwitch(
-                  value: false,
-                  onChanged: (v) {},
-                ),
-              ),
             ],
           ),
         ),
-        SettingGroup(
-          title: 'Theme presets',
-          child: Padding(
-            padding: const EdgeInsets.all(14.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: _buildPresetCard(
-                    title: 'Aurora Default',
-                    subtitle: 'Cyan, violet, pink, peach.',
-                    glowColor: ZypAuroraColors.cyan,
-                    isActive: true,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _buildPresetCard(
-                    title: 'Warm Night',
-                    subtitle: 'Peach, amber, soft violet.',
-                    glowColor: ZypAuroraColors.peach,
-                    isActive: false,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
-    );
-  }
-
-  Widget _buildPresetCard({
-    required String title,
-    required String subtitle,
-    required Color glowColor,
-    required bool isActive,
-  }) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 120),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: isActive ? glowColor.withOpacity(0.35) : Colors.white.withOpacity(0.10),
-        ),
-        color: Colors.white.withOpacity(isActive ? 0.08 : 0.05),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Stack(
-        children: [
-          Positioned(
-            right: -34,
-            bottom: -40,
-            child: Container(
-              width: 92,
-              height: 92,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: glowColor.withOpacity(0.18),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                        color: Colors.white,
-                        letterSpacing: -0.4,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: Colors.white.withOpacity(0.60),
-                        fontSize: 11,
-                        height: 1.25,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  isActive ? 'Active' : 'Preview',
-                  style: TextStyle(
-                    color: isActive ? ZypAuroraColors.cyan : Colors.white.withOpacity(0.4),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -589,99 +299,83 @@ class _SettingsScreenState extends State<SettingsScreen> {
       key: const ValueKey('home_ui_content'),
       children: [
         SettingGroup(
-          title: 'Home modules',
+          title: 'Home',
           child: Column(
             children: [
               SettingRow(
-                title: 'Show Suggested Songs',
-                subtitle: 'Scrollable 2-column recommendation rail.',
+                title: 'Suggested songs',
+                subtitle: 'Show on Home.',
                 right: SettingSwitch(
                   value: provider.showRecommendedSongs,
                   onChanged: (v) => provider.setBoolSetting('showRecommendedSongs', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Featured Albums',
-                subtitle: 'Compact 2-row album rail.',
+                title: 'Albums from artists you play',
+                subtitle: 'Show on Home.',
                 right: SettingSwitch(
                   value: provider.showRecommendedAlbums,
                   onChanged: (v) => provider.setBoolSetting('showRecommendedAlbums', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Favourite Artists',
-                subtitle: 'Circular artist rail on Home.',
+                title: 'Artists you like',
+                subtitle: 'Show on Home.',
                 right: SettingSwitch(
                   value: provider.showRecommendedArtists,
                   onChanged: (v) => provider.setBoolSetting('showRecommendedArtists', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Liked Songs',
-                subtitle: 'Compact row list.',
+                title: 'Songs you like',
+                subtitle: 'Show on Home.',
                 right: SettingSwitch(
                   value: provider.showJumpBackIn,
                   onChanged: (v) => provider.setBoolSetting('showJumpBackIn', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Show Global Hot',
-                subtitle: 'Trending global feed.',
-                right: SettingSwitch(
-                  value: provider.showEditorsPicks,
-                  onChanged: (v) => provider.setBoolSetting('showEditorsPicks', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Shuffle Global Hot',
-                subtitle: 'Randomize global chart order.',
-                right: SettingSwitch(
-                  value: provider.shuffleEditorsPicks,
-                  onChanged: (v) => provider.setBoolSetting('shuffleEditorsPicks', v),
                 ),
               ),
             ],
           ),
         ),
         SettingGroup(
-          title: 'Music Now modules',
+          title: 'Music tab',
           child: Column(
             children: [
               SettingRow(
-                title: 'Show Trending Now',
-                subtitle: 'Compact 3-row signal grid.',
+                title: 'Trending now',
+                subtitle: 'Show on the Music tab.',
                 right: SettingSwitch(
                   value: provider.showTrendingNow,
                   onChanged: (v) => provider.setBoolSetting('showTrendingNow', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Suggested Artists',
-                subtitle: 'Circular artist discovery rail.',
+                title: 'Suggested artists',
+                subtitle: 'Show on the Music tab.',
                 right: SettingSwitch(
                   value: provider.showSuggestedArtists,
                   onChanged: (v) => provider.setBoolSetting('showSuggestedArtists', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Start Listening',
-                subtitle: '2-column mood cards.',
+                title: 'Start listening',
+                subtitle: 'Show on the Music tab.',
                 right: SettingSwitch(
                   value: provider.showStartListening,
                   onChanged: (v) => provider.setBoolSetting('showStartListening', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Top Artists',
-                subtitle: 'Circular artist rails under Music Now.',
+                title: 'Top artists',
+                subtitle: 'Show on the Music tab.',
                 right: SettingSwitch(
                   value: provider.showTopArtists,
                   onChanged: (v) => provider.setBoolSetting('showTopArtists', v),
                 ),
               ),
               SettingRow(
-                title: 'Show Popular Albums & Singles',
-                subtitle: 'Compact 2-row release rail.',
+                title: 'Popular albums and singles',
+                subtitle: 'Show on the Music tab.',
                 right: SettingSwitch(
                   value: provider.showPopularAlbums,
                   onChanged: (v) => provider.setBoolSetting('showPopularAlbums', v),
@@ -710,14 +404,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onChanged: (v) => provider.setBoolSetting('searchSourceYTMusic', v),
                 ),
               ),
-              SettingRow(
-                title: 'Local Library',
-                subtitle: 'Always search downloaded and saved music.',
-                right: SettingSwitch(
-                  value: true,
-                  onChanged: (v) {},
-                ),
-              ),
             ],
           ),
         ),
@@ -730,40 +416,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       key: const ValueKey('audio_content'),
       children: [
         SettingGroup(
-          title: 'Sound Tools',
-          action: 'inline controls',
+          title: 'Sound',
           child: Column(
             children: [
               const InlineEqualizerSettingCard(),
-              SettingRow(
-                title: 'Crossfade',
-                subtitle: 'Smooth transition between tracks.',
-                right: SettingSelectPill(
-                  value: '8s',
-                  onTap: () {},
-                ),
-              ),
-              SettingRow(
-                title: 'Playback Normalization',
-                subtitle: 'Balance loud and quiet tracks automatically.',
-                right: SettingSwitch(
-                  value: false,
-                  onChanged: (v) {},
-                ),
-              ),
-              SettingRow(
-                title: 'Audio Output Defaults',
-                subtitle: 'Default behavior for speaker, Bluetooth, and wired outputs.',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.target,
-                  onTap: () {},
-                ),
-                onTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Audio Output Defaults tapped')),
-                  );
-                },
-              ),
             ],
           ),
         ),
@@ -772,24 +428,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               SettingRow(
-                title: 'Streaming Quality',
-                subtitle: 'Bitrate quality for YouTube streaming.',
+                title: 'Streaming quality',
+                subtitle: 'Higher quality uses more data.',
                 right: SettingSelectPill(
                   value: provider.youtubeMusicQuality == 'adaptive' ? 'Adaptive' : provider.youtubeMusicQuality.replaceAll('yt', '') + ' kbps',
                   onTap: () => _showBitratePicker(provider),
                 ),
               ),
               SettingRow(
-                title: 'Audio Streaming Format',
-                subtitle: 'Preferred audio container format.',
+                title: 'Streaming format',
+                subtitle: 'Preferred audio file format.',
                 right: SettingSelectPill(
                   value: provider.youtubeMusicFormat == 'Any' ? 'Any' : provider.youtubeMusicFormat.toUpperCase(),
                   onTap: () => _showAudioFormatPicker(provider),
                 ),
               ),
               SettingRow(
-                title: 'Explicit Content Filter',
-                subtitle: 'Choose which versions of tracks to play.',
+                title: 'Explicit songs',
+                subtitle: 'Choose which versions of songs to play.',
                 right: SettingSelectPill(
                   value: provider.explicitFilter == 'both' ? 'Both' : provider.explicitFilter == 'clean' ? 'Clean' : 'Explicit',
                   onTap: () => _showExplicitPicker(provider),
@@ -801,8 +457,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingGroup(
           title: 'Caching',
           child: SettingSlider(
-            title: 'Pre-buffer Count',
-            subtitle: 'Number of upcoming tracks to preload (1–5).',
+            title: 'Songs to load ahead',
+            subtitle: 'How many upcoming songs to download in advance (1 to 5).',
             value: provider.prebufferCountClamped.toDouble(),
             min: 1,
             max: 5,
@@ -826,15 +482,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               SettingRow(
-                title: 'Download Quality',
-                subtitle: 'Quality format for downloaded files.',
+                title: 'Download quality',
+                subtitle: 'Quality of downloaded songs.',
                 right: SettingSelectPill(
                   value: provider.downloadQuality,
                   onTap: () => _showDownloadQualityPicker(provider),
                 ),
               ),
               SettingRow(
-                title: 'Android Download Folder',
+                title: 'Download folder',
                 subtitle: provider.androidDownloadFolder.isEmpty
                     ? 'Default download path'
                     : provider.androidDownloadFolder,
@@ -882,16 +538,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               SettingRow(
-                title: 'Bulk Download Method',
-                subtitle: 'How to handle downloading multiple items.',
+                title: 'Downloading several songs',
+                subtitle: 'How to save several songs at once.',
                 right: SettingSelectPill(
                   value: provider.bulkDownloadMethod,
                   onTap: () => _showBulkDownloadPicker(provider),
                 ),
               ),
               SettingRow(
-                title: 'Force ZIP as Blob',
-                subtitle: 'Fallback export mode for restricted Android folders.',
+                title: 'Save as a single ZIP file',
+                subtitle: 'Use this if saving to a folder fails.',
                 right: SettingSwitch(
                   value: provider.forceZipAsBlob,
                   onChanged: (v) => provider.setBoolSetting('forceZipAsBlob', v),
@@ -905,30 +561,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               SettingRow(
-                title: 'Auto-cache favourites',
-                subtitle: 'Keep liked tracks ready offline.',
-                right: SettingSwitch(
-                  value: true,
-                  onChanged: (v) {},
-                ),
-              ),
-              SettingRow(
-                title: 'Cache limit',
-                subtitle: 'Maximum audio cache size.',
-                right: SettingSelectPill(
-                  value: '4 GB',
-                  onTap: () {},
-                ),
-              ),
-              SettingRow(
-                title: 'Clear temporary cache',
-                subtitle: 'Remove generated temporary audio files.',
+                title: 'Clear temporary files',
+                subtitle: 'Removes partly downloaded songs.',
                 right: SettingIconButton(
                   icon: PhosphorIconsRegular.trash,
                   onTap: () async {
                     await AudioCacheService().clearCache();
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Temporary audio cache cleared!')),
+                      const SnackBar(content: Text('Temporary files cleared')),
                     );
                   },
                 ),
@@ -949,8 +589,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               SettingSlider(
-                title: 'Scrobble Threshold',
-                subtitle: 'Percentage of track played before scrobbling.',
+                title: 'Scrobble after',
+                subtitle: 'How much of a song plays before it is scrobbled.',
                 value: provider.scrobbleThreshold.toDouble(),
                 min: 1,
                 max: 100,
@@ -962,7 +602,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SettingRow(
                 title: 'ListenBrainz',
-                subtitle: 'Token-based scrobbling',
+                subtitle: 'Scrobble with your ListenBrainz token.',
                 right: _buildListenBrainzButton(context),
               ),
             ],
@@ -1003,28 +643,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 },
               ),
               SettingRow(
-                title: 'Spotify API Integration',
-                subtitle: 'Used for BPM, energy, and genre tracking for Smart DJ.',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: Colors.white54, size: 20),
+                title: 'Spotify',
+                subtitle: 'Adds tempo, energy and genre details for Smart DJ.',
+                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                 child: TextFormField(
                   initialValue: provider.spotifyClientId,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: ZypColors.text, fontSize: 14),
                   decoration: InputDecoration(
                     labelText: 'Spotify Client ID',
-                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    labelStyle: TextStyle(color: ZypColors.text2),
                     enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+                      borderSide: BorderSide(color: ZypColors.line),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: ZypAuroraColors.cyan),
+                      borderSide: const BorderSide(color: ZypColors.accent),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.04),
+                    fillColor: ZypColors.raised,
                   ),
                   onChanged: (val) => provider.setSpotifyClientId(val),
                 ),
@@ -1033,21 +673,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: TextFormField(
                   initialValue: provider.spotifyClientSecret,
-                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  style: const TextStyle(color: ZypColors.text, fontSize: 14),
                   obscureText: true,
                   decoration: InputDecoration(
                     labelText: 'Spotify Client Secret',
-                    labelStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                    labelStyle: TextStyle(color: ZypColors.text2),
                     enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+                      borderSide: BorderSide(color: ZypColors.line),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: ZypAuroraColors.cyan),
+                      borderSide: const BorderSide(color: ZypColors.accent),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     filled: true,
-                    fillColor: Colors.white.withOpacity(0.04),
+                    fillColor: ZypColors.raised,
                   ),
                   onChanged: (val) => provider.setSpotifyClientSecret(val),
                 ),
@@ -1067,17 +707,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          gradient: const LinearGradient(
-            colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-          ),
+          color: ZypColors.accent,
         ),
         alignment: Alignment.center,
         child: const Text(
-          'CONNECT',
+          'Connect',
           style: TextStyle(
-            color: Color(0xFF080711),
-            fontWeight: FontWeight.w900,
-            fontSize: 11,
+            color: ZypColors.ground,
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
           ),
         ),
       ),
@@ -1092,16 +730,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 18),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(999),
-          color: Colors.redAccent.withOpacity(0.12),
-          border: Border.all(color: Colors.redAccent.withOpacity(0.35)),
+          color: ZypColors.liveText.withOpacity(0.12),
+          border: Border.all(color: ZypColors.liveText.withOpacity(0.35)),
         ),
         alignment: Alignment.center,
         child: const Text(
-          'DISCONNECT',
+          'Disconnect',
           style: TextStyle(
-            color: Colors.redAccent,
-            fontWeight: FontWeight.w900,
-            fontSize: 11,
+            color: ZypColors.liveText,
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
           ),
         ),
       ),
@@ -1121,15 +759,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: Colors.redAccent.withValues(alpha: 0.6)),
+                border: Border.all(color: ZypColors.liveText.withValues(alpha: 0.6)),
               ),
               alignment: Alignment.center,
               child: const Text(
-                'DISCONNECT',
+                'Disconnect',
                 style: TextStyle(
-                  color: Colors.redAccent,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 11,
+                  color: ZypColors.liveText,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -1152,11 +790,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final saved = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A2E),
+        backgroundColor: ZypColors.panel,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text(
           'ListenBrainz Token',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          style: TextStyle(color: ZypColors.text, fontWeight: FontWeight.w700),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1165,17 +803,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const Text(
               'Enter your ListenBrainz API token from\n'
               'https://listenbrainz.org/settings/',
-              style: TextStyle(color: Colors.white70, fontSize: 13),
+              style: TextStyle(color: ZypColors.text2, fontSize: 13),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: controller,
-              style: const TextStyle(color: Colors.white),
+              style: const TextStyle(color: ZypColors.text),
               decoration: InputDecoration(
                 hintText: 'Paste your token here',
-                hintStyle: const TextStyle(color: Colors.white38),
+                hintStyle: const TextStyle(color: ZypColors.text3),
                 filled: true,
-                fillColor: const Color(0xFF2A2A3E),
+                fillColor: ZypColors.raised2,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -1189,17 +827,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Disconnect',
-                  style: TextStyle(color: Colors.redAccent)),
+                  style: TextStyle(color: ZypColors.liveText)),
             ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, null),
             child: const Text('Cancel',
-                style: TextStyle(color: Colors.white60)),
+                style: TextStyle(color: ZypColors.text2)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Save',
-                style: TextStyle(color: Color(0xFF00E5FF))),
+                style: TextStyle(color: ZypColors.accent)),
           ),
         ],
       ),
@@ -1222,12 +860,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       key: const ValueKey('system_content'),
       children: [
         SettingGroup(
-          title: 'System & storage',
+          title: 'System and storage',
           child: Column(
             children: [
               SettingRow(
-                title: 'Disable Battery Optimization',
-                subtitle: 'Prevent Android from killing playback in the background.',
+                title: 'Keep playing in the background',
+                subtitle: 'Stops Android from closing ZYP Music while it plays.',
                 right: SettingIconButton(
                   icon: PhosphorIconsRegular.batteryWarning,
                   onTap: () async {
@@ -1238,15 +876,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               SettingRow(
-                title: 'Check for Updates',
-                subtitle: 'Check GitHub for a newer ZYP Music version.',
+                title: 'Check for updates',
+                subtitle: 'Look for a newer version of ZYP Music.',
                 right: SettingIconButton(
                   icon: PhosphorIconsRegular.downloadSimple,
                   onTap: () => UpdateService.checkForUpdatesManual(context),
                 ),
               ),
               SettingRow(
-                title: 'Music Region',
+                title: 'Region',
                 subtitle: provider.preferredGl != null
                     ? SettingsProvider.countryOptions.firstWhere(
                         (c) => c['code'] == provider.preferredGl,
@@ -1259,12 +897,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               SettingRow(
-                title: 'Clear Cache & Reset Data',
-                subtitle: 'Removes downloaded audio cache and resets settings.',
+                title: 'Only artists from my region',
+                subtitle:
+                    'Leave out chart songs by artists from other countries.',
+                right: SettingSwitch(
+                  value: provider.chartsLocalOnly,
+                  onChanged: provider.setChartsLocalOnly,
+                ),
+              ),
+              SettingRow(
+                title: 'Clear cache and reset',
+                subtitle: 'Deletes cached songs and resets all settings.',
                 danger: true,
                 right: SettingIconButton(
                   icon: PhosphorIconsRegular.trash,
-                  color: Colors.redAccent,
+                  color: ZypColors.liveText,
                   onTap: () => _handleClearCacheAndReset(),
                 ),
               ),
@@ -1276,8 +923,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: Column(
             children: [
               SettingRow(
-                title: 'Export Application Logs',
-                subtitle: 'Share raw text logs to help debug issues.',
+                title: 'Share app logs',
+                subtitle: 'Send the app\'s log file to help fix a problem.',
                 right: SettingIconButton(
                   icon: PhosphorIconsRegular.shareNetwork,
                   onTap: () async {
@@ -1292,14 +939,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
-              SettingRow(
-                title: 'Debug audio pipeline',
-                subtitle: 'Show playback engine and buffer diagnostics.',
-                right: SettingSwitch(
-                  value: false,
-                  onChanged: (v) {},
-                ),
-              ),
             ],
           ),
         ),
@@ -1311,23 +950,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       barrierColor: Colors.black.withOpacity(0.5),
-      builder: (ctx) => BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: AlertDialog(
-          backgroundColor: const Color(0xFF161616).withOpacity(0.85),
+      builder: (ctx) => SizedBox(
+ child: AlertDialog(
+          backgroundColor: ZypColors.panel,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: Colors.white.withOpacity(0.08), width: 0.5),
+            side: BorderSide(color: ZypColors.line, width: 0.5),
           ),
-          title: const Text('Clear Cache?', style: TextStyle(color: Colors.white)),
-          content: const Text('This will delete all cached audio and reset settings. This action cannot be undone.', style: TextStyle(color: Colors.white70)),
+          title: const Text('Clear Cache?', style: TextStyle(color: ZypColors.text)),
+          content: const Text('This will delete all cached audio and reset settings. This action cannot be undone.', style: TextStyle(color: ZypColors.text2)),
           actions: [
             TextButton(
-              child: const Text('CANCEL', style: TextStyle(color: Colors.white54)),
+              child: const Text('Cancel', style: TextStyle(color: ZypColors.text2)),
               onPressed: () => Navigator.pop(ctx, false),
             ),
             TextButton(
-              child: const Text('CLEAR', style: TextStyle(color: Colors.red)),
+              child: const Text('Clear', style: TextStyle(color: ZypColors.liveText)),
               onPressed: () => Navigator.pop(ctx, true),
             ),
           ],
@@ -1370,9 +1008,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(34),
-            border: Border.all(color: Colors.white.withOpacity(0.12)),
-            color: Colors.white.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(ZypRadius.surface),
+            border: Border.all(color: ZypColors.line),
+            color: ZypColors.raised,
           ),
           padding: const EdgeInsets.all(22),
           child: Column(
@@ -1381,25 +1019,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 width: 116,
                 height: 86,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(30),
-                  gradient: const SweepGradient(
-                    colors: [ZypAuroraColors.cyan, ZypAuroraColors.violet, ZypAuroraColors.pink, ZypAuroraColors.peach, ZypAuroraColors.cyan],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ZypAuroraColors.violet.withOpacity(0.28),
-                      blurRadius: 40,
-                    ),
-                  ],
+                  borderRadius: BorderRadius.circular(ZypRadius.surface),
+                  color: ZypColors.accent,
                 ),
                 alignment: Alignment.center,
                 child: const Text(
                   'Z',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: ZypColors.text,
                     fontSize: 34,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.5,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -1409,7 +1038,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.bold,
-                  letterSpacing: -0.5,
                 ),
               ),
               const SizedBox(height: 7),
@@ -1417,17 +1045,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Version 1.3.1',
                 style: TextStyle(
                   fontSize: 14,
-                  color: Colors.white.withOpacity(0.62),
+                  color: ZypColors.text2,
                 ),
               ),
               const SizedBox(height: 22),
               const Text(
                 'About the project',
                 style: TextStyle(
-                  color: ZypAuroraColors.cyan,
+                  color: ZypColors.accent,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
                 ),
               ),
               const SizedBox(height: 10),
@@ -1435,7 +1062,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'ZYP Music is a premium open-source native audio streaming application designed for Android. It features high-fidelity YouTube audio streaming, robust offline caching, gapless crossfade transitions, synchronized lyrics, and smart Auto-DJ recommendations.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.62),
+                  color: ZypColors.text2,
                   fontSize: 13,
                   height: 1.58,
                 ),
@@ -1449,13 +1076,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               SettingRow(
                 title: 'Benjamin Akuffo Darko',
-                subtitle: 'Lead Developer & Creator',
-                right: const Icon(PhosphorIconsRegular.user, color: Colors.white54),
+                subtitle: 'Lead developer and creator',
+                right: const Icon(PhosphorIconsRegular.user, color: ZypColors.text2),
               ),
               SettingRow(
                 title: 'Antwi Isaac Benoah',
-                subtitle: 'Co-Creator',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: Colors.white54, size: 20),
+                subtitle: 'Co-creator',
+                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
                 onTap: () async {
                   final uri = Uri.parse('https://github.com/iykex');
                   if (await canLaunchUrl(uri)) {
@@ -1465,8 +1092,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               SettingRow(
                 title: 'NiiAbe',
-                subtitle: 'Co-Creator',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: Colors.white54, size: 20),
+                subtitle: 'Co-creator',
+                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
                 onTap: () async {
                   final uri = Uri.parse('https://github.com/niiabe');
                   if (await canLaunchUrl(uri)) {
@@ -1480,9 +1107,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         SettingGroup(
           title: 'Links',
           child: SettingRow(
-            title: 'GitHub Repository',
+            title: 'Source code on GitHub',
             subtitle: 'github.com/BENJAMINDARKO/zyp_music',
-            right: const Icon(PhosphorIconsRegular.arrowUpRight, color: Colors.white54, size: 20),
+            right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
             onTap: () async {
               final uri = Uri.parse('https://github.com/BENJAMINDARKO/zyp_music');
               if (await canLaunchUrl(uri)) {
@@ -1504,7 +1131,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Seekbar Style',
+        title: 'Progress bar style',
         options: ['Prism', 'Gradient', 'Minimal', 'Wavy', 'Segmented'],
         currentValue: provider.seekbarStyle,
         onSelected: (val) {
@@ -1525,7 +1152,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Streaming Bitrate',
+        title: 'Streaming quality',
         options: items.keys.toList(),
         currentValue: provider.youtubeMusicQuality,
         displayMapper: (key) => items[key]!,
@@ -1546,7 +1173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Streaming Format',
+        title: 'Streaming format',
         options: items.keys.toList(),
         currentValue: provider.youtubeMusicFormat,
         displayMapper: (key) => items[key]!,
@@ -1567,7 +1194,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Explicit Content Filter',
+        title: 'Explicit songs',
         options: items.keys.toList(),
         currentValue: provider.explicitFilter,
         displayMapper: (key) => items[key]!,
@@ -1583,7 +1210,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Download Quality',
+        title: 'Download quality',
         options: const ['AAC 320kbps', 'FLAC Lossless', 'M4A 128kbps'],
         currentValue: provider.downloadQuality,
         onSelected: (val) {
@@ -1598,7 +1225,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => _buildSelectionSheet(
-        title: 'Bulk Download Method',
+        title: 'Downloading several songs',
         options: const ['ZIP Archive', 'Individual Files'],
         currentValue: provider.bulkDownloadMethod,
         onSelected: (val) {
@@ -1627,66 +1254,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required ValueChanged<String> onSelected,
     String Function(String)? displayMapper,
   }) {
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.85),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            border: Border.all(color: Colors.white.withOpacity(0.1), width: 0.5),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 12),
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: Colors.white24,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
+    return Container(
+      decoration: const BoxDecoration(
+        color: ZypColors.panel,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+        border: Border(top: BorderSide(color: ZypColors.line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12, bottom: 16),
+                decoration: BoxDecoration(
+                  color: ZypColors.lineStrong,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              const SizedBox(height: 18),
-              Text(
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
                 title,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: ZypColors.text,
                   fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 12),
-              ...options.map((opt) {
-                final displayStr = displayMapper != null ? displayMapper(opt) : opt;
-                final isSelected = opt == currentValue;
-                return Material(
-                  color: Colors.transparent,
-                  child: ListTile(
+            ),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                children: options.map((opt) {
+                  final displayStr = displayMapper != null ? displayMapper(opt) : opt;
+                  final isSelected = opt == currentValue;
+                  return ListTile(
+                    selected: isSelected,
                     title: Text(
                       displayStr,
                       style: TextStyle(
-                        color: isSelected ? ZypAuroraColors.cyan : Colors.white70,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                        fontSize: 15,
+                        color: isSelected ? ZypColors.accent : ZypColors.text,
+                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
                       ),
                     ),
                     trailing: isSelected
-                        ? const Icon(PhosphorIconsFill.checkCircle, color: ZypAuroraColors.cyan, size: 22)
+                        ? const Icon(PhosphorIconsRegular.check, color: ZypColors.accent, size: 22)
                         : null,
                     onTap: () {
                       onSelected(opt);
                       Navigator.pop(context);
                     },
-                  ),
-                );
-              }),
-              const SizedBox(height: 24),
-            ],
-          ),
+                  );
+                }).toList(),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
         ),
       ),
     );
@@ -1718,47 +1348,32 @@ class SettingGroup extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(2, 22, 2, 12),
+          padding: const EdgeInsets.fromLTRB(4, 24, 0, 8),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                title.toUpperCase(),
-                style: const TextStyle(
-                  color: ZypAuroraColors.cyan,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              if (action != null)
-                GestureDetector(
-                  onTap: onActionTap,
+              Expanded(
+                child: Semantics(
+                  header: true,
                   child: Text(
-                    action!,
+                    title,
                     style: const TextStyle(
-                      color: ZypAuroraColors.cyan,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                      color: ZypColors.text2,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
+              ),
+              if (action != null)
+                TextButton(onPressed: onActionTap, child: Text(action!)),
             ],
           ),
         ),
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.white.withOpacity(0.09),
-                Colors.white.withOpacity(0.035),
-              ],
-            ),
+            borderRadius: BorderRadius.circular(ZypRadius.surface),
+            border: Border.all(color: ZypColors.line),
+            color: ZypColors.panel,
           ),
           clipBehavior: Clip.antiAlias,
           child: child,
@@ -1781,7 +1396,7 @@ class SettingRow extends StatelessWidget {
     required this.title,
     this.subtitle,
     this.right,
-    this.glowColor = ZypAuroraColors.cyan,
+    this.glowColor = ZypColors.accent,
     this.danger = false,
     this.onTap,
   });
@@ -1793,73 +1408,45 @@ class SettingRow extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: 76),
+          constraints: const BoxConstraints(minHeight: 56),
           width: double.infinity,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withOpacity(0.07),
-                width: 1.0,
-              ),
-            ),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: ZypColors.line)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          child: Stack(
-            clipBehavior: Clip.none,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
             children: [
-              Positioned(
-                right: -48,
-                bottom: -54,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 86,
-                    height: 86,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: (danger ? Colors.redAccent : glowColor).withOpacity(0.08),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: danger ? ZypColors.liveText : ZypColors.text,
+                      ),
                     ),
-                  ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle!,
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: danger ? ZypColors.liveText : ZypColors.text2,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          title,
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.35,
-                            color: danger ? Colors.redAccent : Colors.white,
-                          ),
-                        ),
-                        if (subtitle != null) ...[
-                          const SizedBox(height: 5),
-                          Text(
-                            subtitle!,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: danger
-                                  ? Colors.redAccent.withOpacity(0.7)
-                                  : Colors.white.withOpacity(0.62),
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  if (right != null) ...[
-                    const SizedBox(width: 14),
-                    right!,
-                  ],
-                ],
-              ),
+              if (right != null) ...[
+                const SizedBox(width: 12),
+                right!,
+              ],
             ],
           ),
         ),
@@ -1880,41 +1467,7 @@ class SettingSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: Container(
-        width: 58,
-        height: 34,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          gradient: value
-              ? const LinearGradient(
-                  colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                )
-              : null,
-          color: value ? null : Colors.white.withOpacity(0.16),
-          border: value ? null : Border.all(color: Colors.white.withOpacity(0.35), width: 1),
-          boxShadow: value
-              ? [
-                  BoxShadow(
-                    color: ZypAuroraColors.cyan.withOpacity(0.18),
-                    blurRadius: 28,
-                  )
-                ]
-              : null,
-        ),
-        padding: const EdgeInsets.all(4),
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        child: Container(
-          width: 26,
-          height: 26,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: value ? const Color(0xFF081018) : Colors.white,
-          ),
-        ),
-      ),
-    );
+    return Switch(value: value, onChanged: onChanged);
   }
 }
 
@@ -1930,39 +1483,46 @@ class SettingSelectPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 100, maxWidth: 200),
-        height: 44,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
-          color: Colors.white.withOpacity(0.075),
+    return Semantics(
+      button: true,
+      label: 'Change, currently $value',
+      excludeSemantics: true,
+      child: Material(
+        color: ZypColors.raised,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(ZypRadius.control),
+          side: const BorderSide(color: ZypColors.line),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Flexible(
-              child: Text(
-                value,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 88, maxWidth: 200),
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    value,
+                    style: const TextStyle(
+                      color: ZypColors.text,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                overflow: TextOverflow.ellipsis,
-              ),
+                const SizedBox(width: 8),
+                const Icon(
+                  PhosphorIconsRegular.caretDown,
+                  color: ZypColors.text2,
+                  size: 16,
+                ),
+              ],
             ),
-            const SizedBox(width: 8),
-            Icon(
-              PhosphorIconsRegular.caretDown,
-              color: Colors.white.withOpacity(0.86),
-              size: 14,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -1973,32 +1533,22 @@ class SettingIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
   final Color? color;
+  final String? tooltip;
 
   const SettingIconButton({
     super.key,
     required this.icon,
     required this.onTap,
     this.color,
+    this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
-          color: Colors.white.withOpacity(0.065),
-        ),
-        child: Icon(
-          icon,
-          color: color ?? Colors.white.withOpacity(0.72),
-          size: 20,
-        ),
-      ),
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      icon: Icon(icon, color: color ?? ZypColors.text2, size: 22),
     );
   }
 }
@@ -2027,58 +1577,49 @@ class SettingSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: -0.35,
-                  color: Colors.white,
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: ZypColors.text,
+                  ),
                 ),
               ),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: ZypColors.text2,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             subtitle,
-            style: TextStyle(
-              fontSize: 12,
-              color: Colors.white.withOpacity(0.62),
-            ),
+            style: const TextStyle(fontSize: 13, color: ZypColors.text2),
           ),
-          const SizedBox(height: 14),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              activeTrackColor: ZypAuroraColors.cyan,
-              inactiveTrackColor: Colors.white.withOpacity(0.12),
-              thumbColor: Colors.white,
-              trackHeight: 10,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 10),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 18),
-            ),
-            child: Slider(
-              value: value,
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: onChanged,
-            ),
+          Slider(
+            value: value,
+            min: min,
+            max: max,
+            divisions: divisions,
+            label: label,
+            semanticFormatterCallback: (_) => label,
+            onChanged: onChanged,
           ),
         ],
       ),
@@ -2093,14 +1634,13 @@ class _SettingsCountryPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+      child: SizedBox(
+ child: Container(
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.85),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
-            border: Border.all(color: Colors.white.withOpacity(0.1), width: 0.5),
+            color: ZypColors.panel,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+            border: Border.all(color: ZypColors.line, width: 0.5),
           ),
           child: SingleChildScrollView(
             padding: EdgeInsets.only(
@@ -2115,7 +1655,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                     width: 44,
                     height: 5,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: ZypColors.line,
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
@@ -2129,7 +1669,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                       Text(
                         'Select Region',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: ZypColors.text,
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
@@ -2137,7 +1677,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                       SizedBox(height: 4),
                       Text(
                         'Personalised music recommendations for your region',
-                        style: TextStyle(color: Colors.white54, fontSize: 14),
+                        style: TextStyle(color: ZypColors.text2, fontSize: 14),
                       ),
                     ],
                   ),
@@ -2148,17 +1688,17 @@ class _SettingsCountryPicker extends StatelessWidget {
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16),
                     leading: const Icon(PhosphorIconsRegular.globeHemisphereWest,
-                        color: Colors.white70),
-                    title: Text(c['name']!, style: const TextStyle(color: Colors.white)),
+                        color: ZypColors.text2),
+                    title: Text(c['name']!, style: const TextStyle(color: ZypColors.text)),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (provider.preferredGl == c['code'])
                           const Icon(PhosphorIconsFill.checkCircle,
-                              color: ZypAuroraColors.cyan, size: 22),
+                              color: ZypColors.accent, size: 22),
                         const SizedBox(width: 8),
                         Text(c['code']!,
-                            style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                            style: const TextStyle(color: ZypColors.text2, fontSize: 12)),
                       ],
                     ),
                     onTap: () => Navigator.pop(context, c['code']),
@@ -2173,605 +1713,37 @@ class _SettingsCountryPicker extends StatelessWidget {
   }
 }
 
-class InlineEqualizerSettingCard extends StatefulWidget {
+/// The equalizer's row in Settings: shows whether it is on and which preset
+/// is active, and opens the equalizer screen.
+class InlineEqualizerSettingCard extends StatelessWidget {
   const InlineEqualizerSettingCard({super.key});
-
-  @override
-  State<InlineEqualizerSettingCard> createState() => _InlineEqualizerSettingCardState();
-}
-
-class _InlineEqualizerSettingCardState extends State<InlineEqualizerSettingCard> with SingleTickerProviderStateMixin {
-  bool _expanded = false;
-  late AnimationController _expandController;
-  late Animation<double> _expandAnimation;
-
-  final List<String> _freqLabels = [
-    '31', '45', '63', '90', '125', '180', '250', '355',
-    '500', '710', '1k', '1.4k', '2k', '4k', '8k', '16k'
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _expandController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-    _expandAnimation = CurvedAnimation(
-      parent: _expandController,
-      curve: Curves.easeInOut,
-    );
-  }
-
-  @override
-  void dispose() {
-    _expandController.dispose();
-    super.dispose();
-  }
-
-  void _toggleExpand() {
-    setState(() {
-      _expanded = !_expanded;
-      if (_expanded) {
-        _expandController.forward();
-      } else {
-        _expandController.reverse();
-      }
-    });
-  }
 
   @override
   Widget build(BuildContext context) {
     return Consumer<EqualizerProvider>(
-      builder: (context, provider, child) {
-        final settings = provider.settings;
-        final activePreset = provider.presets.firstWhere(
-          (p) => p.id == settings.selectedPresetId,
-          orElse: () => provider.presets.first,
-        );
-
-        final String activePresetName = settings.selectedPresetId == 'custom'
+      builder: (context, eq, _) {
+        final settings = eq.settings;
+        final preset = settings.selectedPresetId == 'custom'
             ? 'Custom'
-            : activePreset.name;
-        final String activePresetDesc = settings.selectedPresetId == 'custom'
-            ? 'Fine tuned manually'
-            : activePreset.description;
-
-        final allPresets = [
-          ...provider.presets,
-          const EqualizerPreset(
-            id: 'custom',
-            name: 'Custom',
-            description: 'Your saved curve',
-            bandGains: [2, 2, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 2],
-            preamp: 0,
-            bassBoost: 22,
-            virtualizer: 20,
-          )
-        ];
-
-        return Column(
-          children: [
-            SettingRow(
-              title: 'Equalizer',
-              subtitle: '16-band sound tuning. Expands in-place so it stays part of Settings.',
-              onTap: _toggleExpand,
-              right: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(999),
-                      color: settings.enabled
-                          ? ZypAuroraColors.cyan.withOpacity(0.10)
-                          : Colors.white.withOpacity(0.08),
-                      border: Border.all(
-                        color: settings.enabled
-                            ? ZypAuroraColors.cyan.withOpacity(0.14)
-                            : Colors.white.withOpacity(0.12),
-                      ),
-                    ),
-                    child: Text(
-                      settings.enabled ? 'ON' : 'OFF',
-                      style: TextStyle(
-                        color: settings.enabled ? ZypAuroraColors.cyan : Colors.white60,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () {}, // Prevent tap bubble from firing parent row onTap
-                    child: SettingSwitch(
-                      value: settings.enabled,
-                      onChanged: (v) {
-                        provider.setEnabled(v);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  RotationTransition(
-                    turns: Tween<double>(begin: 0.0, end: 0.5).animate(_expandAnimation),
-                    child: Icon(
-                      PhosphorIconsRegular.caretDown,
-                      color: Colors.white.withOpacity(0.72),
-                      size: 16,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizeTransition(
-              sizeFactor: _expandAnimation,
-              child: ClipRect(
-                child: Column(
-                  children: [
-                    // 1. Short note
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(22),
-                        color: ZypAuroraColors.cyan.withOpacity(0.065),
-                        border: Border.all(color: ZypAuroraColors.cyan.withOpacity(0.10)),
-                      ),
-                      child: Text(
-                        'Everything lives in this one Settings card: presets, 16 bands, pre-amp, bass boost, virtualizer, limiter, and per-device EQ.',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.70),
-                          fontSize: 12,
-                          height: 1.35,
-                        ),
-                      ),
-                    ),
-                    // 2. Compact curve preview
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(26),
-                        border: Border.all(color: Colors.white.withOpacity(0.08)),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Colors.white.withOpacity(0.09),
-                            Colors.white.withOpacity(0.035),
-                          ],
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  activePresetName,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  activePresetDesc,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.white.withOpacity(0.62),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 96,
-                            height: 44,
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: List.generate(16, (i) {
-                                final gain = settings.bandGains[i];
-                                final percent = 0.15 + (0.85 * (gain + 12) / 24.0);
-                                return Container(
-                                  width: 3.5,
-                                  height: 44 * percent,
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.bottomCenter,
-                                      end: Alignment.topCenter,
-                                      colors: [ZypAuroraColors.pink, ZypAuroraColors.cyan],
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: ZypAuroraColors.cyan.withOpacity(0.18),
-                                        blurRadius: 4,
-                                      )
-                                    ],
-                                  ),
-                                );
-                              }),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // 3. Preset chips rail
-                    SizedBox(
-                      height: 48,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                        itemCount: allPresets.length,
-                        itemBuilder: (context, index) {
-                          final p = allPresets[index];
-                          final isSelected = settings.selectedPresetId == p.id;
-                          return Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: GestureDetector(
-                              onTap: () {
-                                provider.selectPreset(p.id);
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isSelected ? Colors.transparent : Colors.white.withOpacity(0.10),
-                                  ),
-                                  gradient: isSelected
-                                      ? const LinearGradient(
-                                          colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                                        )
-                                      : null,
-                                  color: isSelected ? null : Colors.white.withOpacity(0.055),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  p.name,
-                                  style: TextStyle(
-                                    color: isSelected ? const Color(0xFF080711) : Colors.white.withOpacity(0.68),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    // 4. Fine tune curve (16-band Editor)
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(26),
-                        color: Colors.white.withOpacity(0.045),
-                        border: Border.all(color: Colors.white.withOpacity(0.08)),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Fine tune curve',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              Row(
-                                children: [
-                                  _buildMiniBtn('Flat', () {
-                                    provider.selectPreset('flat');
-                                  }, isPrimary: false),
-                                  const SizedBox(width: 8),
-                                  _buildMiniBtn('Save', () {
-                                    provider.saveCustomCurve();
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text('Custom equalizer curve saved!'),
-                                        duration: Duration(seconds: 2),
-                                      ),
-                                    );
-                                  }, isPrimary: true),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          SizedBox(
-                            height: 144,
-                            child: ListView.builder(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: 16,
-                              itemBuilder: (context, index) {
-                                final freq = _freqLabels[index];
-                                final gainVal = settings.bandGains[index];
-                                return Padding(
-                                  padding: const EdgeInsets.only(right: 6.0),
-                                  child: Container(
-                                    width: 38,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(16),
-                                      color: Colors.white.withOpacity(0.04),
-                                      border: Border.all(color: Colors.white.withOpacity(0.065)),
-                                    ),
-                                    padding: const EdgeInsets.symmetric(vertical: 6),
-                                    child: Column(
-                                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Text(
-                                          '${gainVal > 0 ? '+' : ''}${gainVal.round()}dB',
-                                          style: TextStyle(
-                                            fontSize: 8.5,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white.withOpacity(0.70),
-                                          ),
-                                        ),
-                                        Expanded(
-                                          child: SliderTheme(
-                                            data: SliderTheme.of(context).copyWith(
-                                              activeTrackColor: ZypAuroraColors.cyan,
-                                              inactiveTrackColor: Colors.white.withOpacity(0.10),
-                                              thumbColor: Colors.white,
-                                              trackHeight: 3,
-                                              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                                              overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-                                            ),
-                                            child: RotatedBox(
-                                              quarterTurns: -1,
-                                              child: Slider(
-                                                value: gainVal,
-                                                min: -12,
-                                                max: 12,
-                                                divisions: 24,
-                                                onChanged: (newVal) {
-                                                  provider.setBandGain(index, newVal);
-                                                },
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          freq,
-                                          style: TextStyle(
-                                            fontSize: 8,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white.withOpacity(0.48),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // 5, 6, 7. Utility sliders
-                    _buildUtilitySlider(
-                      title: 'Pre-amp',
-                      value: settings.preamp,
-                      min: -12,
-                      max: 12,
-                      divisions: 24,
-                      displayValue: '${settings.preamp > 0 ? '+' : ''}${settings.preamp.round()}dB',
-                      onChanged: (v) => provider.setPreamp(v),
-                    ),
-                    _buildUtilitySlider(
-                      title: 'Bass boost',
-                      value: settings.bassBoost,
-                      min: 0,
-                      max: 100,
-                      divisions: 100,
-                      displayValue: '${settings.bassBoost.round()}%',
-                      onChanged: (v) => provider.setBassBoost(v),
-                    ),
-                    _buildUtilitySlider(
-                      title: 'Virtualizer',
-                      value: settings.virtualizer,
-                      min: 0,
-                      max: 100,
-                      divisions: 100,
-                      displayValue: '${settings.virtualizer.round()}%',
-                      onChanged: (v) => provider.setVirtualizer(v),
-                    ),
-                    // 8, 9. Limiter, Per-device EQ
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _buildToggleCard(
-                              title: 'Limiter',
-                              subtitle: 'Prevent clipping from boosted bands.',
-                              value: settings.limiterEnabled,
-                              onChanged: (v) => provider.setLimiterEnabled(v),
-                            ),
-                          ),
-                          const SizedBox(width: 9),
-                          Expanded(
-                            child: _buildToggleCard(
-                              title: 'Per-device EQ',
-                              subtitle: 'Remember curves per output.',
-                              value: settings.perDeviceEnabled,
-                              onChanged: (v) => provider.setPerDeviceEnabled(v),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
+            : eq.presets
+                .firstWhere(
+                  (p) => p.id == settings.selectedPresetId,
+                  orElse: () => eq.presets.first,
+                )
+                .name;
+        return SettingRow(
+          title: 'Equalizer',
+          subtitle: settings.enabled ? 'On · $preset' : 'Off',
+          right: const Icon(
+            PhosphorIconsRegular.caretRight,
+            color: ZypColors.text3,
+            size: 20,
+          ),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const EqualizerScreen()),
+          ),
         );
       },
-    );
-  }
-
-  Widget _buildMiniBtn(String label, VoidCallback onTap, {required bool isPrimary}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: isPrimary ? null : Border.all(color: Colors.white.withOpacity(0.10)),
-          color: isPrimary ? null : Colors.white.withOpacity(0.06),
-          gradient: isPrimary
-              ? const LinearGradient(
-                  colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                )
-              : null,
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: isPrimary ? const Color(0xFF080711) : Colors.white.withOpacity(0.74),
-            fontWeight: FontWeight.w900,
-            fontSize: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUtilitySlider({
-    required String title,
-    required double value,
-    required double min,
-    required double max,
-    required int divisions,
-    required String displayValue,
-    required ValueChanged<double> onChanged,
-  }) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        color: Colors.white.withOpacity(0.045),
-        border: Border.all(color: Colors.white.withOpacity(0.075)),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 82,
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-                letterSpacing: -0.2,
-              ),
-            ),
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                activeTrackColor: ZypAuroraColors.cyan,
-                inactiveTrackColor: Colors.white.withOpacity(0.10),
-                thumbColor: Colors.white,
-                trackHeight: 4,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
-              ),
-              child: Slider(
-                value: value,
-                min: min,
-                max: max,
-                divisions: divisions,
-                onChanged: onChanged,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 48,
-            child: Text(
-              displayValue,
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-                color: Colors.white.withOpacity(0.62),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildToggleCard({
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return Container(
-      constraints: const BoxConstraints(minHeight: 100),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        color: Colors.white.withOpacity(0.045),
-        border: Border.all(color: Colors.white.withOpacity(0.075)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Colors.white.withOpacity(0.62),
-                  height: 1.25,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              SettingSwitch(
-                value: value,
-                onChanged: onChanged,
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

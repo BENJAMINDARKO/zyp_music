@@ -26,6 +26,10 @@ class DynamicMetadataSyncService {
           MetadataSyncConfig.normalizationFilename);
       await _syncFile(MetadataSyncConfig.countryRegionCdnUrl,
           MetadataSyncConfig.countryRegionFilename);
+      await _syncFile(MetadataSyncConfig.djMixBlocklistCdnUrl,
+          MetadataSyncConfig.djMixBlocklistFilename);
+      await _syncFile(MetadataSyncConfig.aiArtistBlocklistCdnUrl,
+          MetadataSyncConfig.aiArtistBlocklistFilename);
 
       await prefs.setInt(_lastSyncKey, currentTimestamp);
     } catch (e) {

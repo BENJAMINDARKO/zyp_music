@@ -27,7 +27,7 @@ class DetailTrackRow extends StatelessWidget {
     super.key,
     required this.index,
     required this.track,
-    this.glowColor = ZypAuroraColors.cyan,
+    this.glowColor = ZypColors.accent,
     this.onTap,
     this.trailingActions,
   });
@@ -50,7 +50,7 @@ class DetailTrackRow extends StatelessWidget {
           onTap: onTap ?? () => player.playTrackWithNewSession(track),
           onLongPress: () => TrackContextMenu.show(context, track),
           child: AuroraGlass(
-            borderRadius: 24,
+            borderRadius: ZypRadius.surface,
             padding: const EdgeInsets.all(9),
             child: Row(
               children: [
@@ -63,7 +63,7 @@ class DetailTrackRow extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: isPlaying ? ZypAuroraColors.cyan : Colors.white.withOpacity(0.35),
+                        color: isPlaying ? ZypColors.accent : ZypColors.text3,
                       ),
                     ),
                   ),
@@ -89,8 +89,8 @@ class DetailTrackRow extends StatelessWidget {
                         Positioned.fill(
                           child: Container(
                             decoration: BoxDecoration(
-                              color: ZypAuroraColors.cyan.withOpacity(0.15),
-                              border: Border.all(color: ZypAuroraColors.cyan, width: 1.5),
+                              color: ZypColors.accent.withOpacity(0.15),
+                              border: Border.all(color: ZypColors.accent, width: 1.5),
                               borderRadius: BorderRadius.circular(18),
                             ),
                           ),
@@ -114,7 +114,7 @@ class DetailTrackRow extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.bold,
-                                color: isPlaying ? ZypAuroraColors.cyan : Colors.white,
+                                color: isPlaying ? ZypColors.accent : Colors.white,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -127,8 +127,8 @@ class DetailTrackRow extends StatelessWidget {
                       Text(
                         track.author ?? 'Unknown Artist',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.white.withOpacity(0.58),
+                          fontSize: 12,
+                          color: ZypColors.text2,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -148,7 +148,7 @@ class DetailTrackRow extends StatelessWidget {
                       IconButton(
                         icon: Icon(
                           isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                          color: isLiked ? ZypAuroraColors.pink : Colors.white.withOpacity(0.54),
+                          color: isLiked ? ZypColors.accent : ZypColors.text2,
                           size: 20,
                         ),
                         onPressed: () {
@@ -164,14 +164,14 @@ class DetailTrackRow extends StatelessWidget {
                         formatDuration(track.duration),
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withOpacity(0.48),
+                          color: ZypColors.text3,
                         ),
                       ),
                       const SizedBox(width: 4),
                       IconButton(
                         icon: Icon(
                           PhosphorIconsRegular.dotsThreeVertical,
-                          color: Colors.white.withOpacity(0.54),
+                          color: ZypColors.text2,
                           size: 20,
                         ),
                         onPressed: () => TrackContextMenu.show(context, track),
@@ -192,8 +192,8 @@ class DetailTrackRow extends StatelessWidget {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.musicNote, color: Colors.white30, size: 20),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3, size: 20),
     );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/video.dart';
@@ -51,8 +52,8 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
               maxHeight: MediaQuery.of(ctx).size.height * 0.75,
             ),
             decoration: const BoxDecoration(
-              color: Color(0xFF17171C),
-              borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+              color: ZypColors.panel,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
             ),
             child: Material(
               color: Colors.transparent,
@@ -90,7 +91,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
-                                color: Colors.white,
+                                color: ZypColors.text,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -107,13 +108,13 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                       ),
                                       decoration: BoxDecoration(
                                         color: targetType == 'track'
-                                            ? Colors.amber.withValues(
+                                            ? ZypColors.accent.withValues(
                                                 alpha: 0.15,
                                               )
-                                            : const Color(0xFF202026),
+                                            : ZypColors.raised,
                                         border: Border.all(
                                           color: targetType == 'track'
-                                              ? Colors.amber
+                                              ? ZypColors.accent
                                               : Colors.transparent,
                                         ),
                                         borderRadius: BorderRadius.circular(8),
@@ -122,7 +123,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                         child: Text(
                                           'Just this track',
                                           style: TextStyle(
-                                            color: Colors.white,
+                                            color: ZypColors.text,
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -143,13 +144,13 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                       ),
                                       decoration: BoxDecoration(
                                         color: targetType == 'artist'
-                                            ? Colors.amber.withValues(
+                                            ? ZypColors.accent.withValues(
                                                 alpha: 0.15,
                                               )
-                                            : const Color(0xFF202026),
+                                            : ZypColors.raised,
                                         border: Border.all(
                                           color: targetType == 'artist'
-                                              ? Colors.amber
+                                              ? ZypColors.accent
                                               : Colors.transparent,
                                         ),
                                         borderRadius: BorderRadius.circular(8),
@@ -158,7 +159,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                         child: Text(
                                           'All songs by ${track.author ?? "Artist"}',
                                           style: const TextStyle(
-                                            color: Colors.white,
+                                            color: ZypColors.text,
                                             fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                           ),
@@ -177,7 +178,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
-                                color: Colors.amber,
+                                color: ZypColors.accent,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -186,7 +187,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                 horizontal: 12,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF202026),
+                                color: ZypColors.raised,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: DropdownButtonHideUnderline(
@@ -199,14 +200,14 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                       fontSize: 13,
                                     ),
                                   ),
-                                  dropdownColor: const Color(0xFF17171C),
+                                  dropdownColor: ZypColors.panel,
                                   icon: const Icon(
                                     Icons.arrow_drop_down,
-                                    color: Colors.amber,
+                                    color: ZypColors.accent,
                                   ),
                                   isExpanded: true,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: ZypColors.text,
                                     fontSize: 14,
                                   ),
                                   onChanged: (String? newValue) {
@@ -231,14 +232,14 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 13,
-                                color: Colors.amber,
+                                color: ZypColors.accent,
                               ),
                             ),
                             const SizedBox(height: 8),
                             TextField(
                               controller: searchController,
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: ZypColors.text,
                                 fontSize: 14,
                               ),
                               decoration: InputDecoration(
@@ -252,7 +253,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                   Icons.search,
                                   color: Colors.grey,
                                 ),
-                                fillColor: const Color(0xFF202026),
+                                fillColor: ZypColors.raised,
                                 filled: true,
                                 contentPadding: const EdgeInsets.symmetric(
                                   vertical: 10,
@@ -269,7 +270,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                               const SizedBox(height: 8),
                               Container(
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF202026),
+                                  color: ZypColors.raised,
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Column(
@@ -279,13 +280,13 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                       title: Text(
                                         genre,
                                         style: const TextStyle(
-                                          color: Colors.white,
+                                          color: ZypColors.text,
                                           fontSize: 13,
                                         ),
                                       ),
                                       trailing: const Icon(
                                         Icons.add,
-                                        color: Colors.green,
+                                        color: ZypColors.ok,
                                         size: 18,
                                       ),
                                       onTap: () {
@@ -321,11 +322,11 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                           g,
                                           style: const TextStyle(
                                             color: Colors.black,
-                                            fontSize: 11,
+                                            fontSize: 12,
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
-                                        backgroundColor: Colors.amber,
+                                        backgroundColor: ZypColors.accent,
                                         deleteIcon: const Icon(
                                           Icons.close,
                                           size: 12,
@@ -359,14 +360,14 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                 return FilterChip(
                                   label: Text(genre),
                                   selected: isSelected,
-                                  selectedColor: Colors.amber,
+                                  selectedColor: ZypColors.accent,
                                   labelStyle: TextStyle(
                                     color: isSelected
                                         ? Colors.black
                                         : Colors.white,
                                     fontSize: 12,
                                   ),
-                                  backgroundColor: const Color(0xFF202026),
+                                  backgroundColor: ZypColors.raised,
                                   onSelected: (selected) {
                                     setModalState(() {
                                       if (selected) {
@@ -386,7 +387,7 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                               width: double.infinity,
                               child: ElevatedButton(
                                 style: ElevatedButton.styleFrom(
-                                  backgroundColor: Colors.red,
+                                  backgroundColor: ZypColors.live,
                                   foregroundColor: Colors.white,
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 14,
@@ -433,8 +434,8 @@ void showGenreCorrectionModal(BuildContext context, Track track) {
                                                     : 'Network error. Suggestion cached.',
                                               ),
                                               backgroundColor: success
-                                                  ? Colors.green
-                                                  : Colors.red,
+                                                  ? ZypColors.ok
+                                                  : ZypColors.liveText,
                                             ),
                                           );
                                         }

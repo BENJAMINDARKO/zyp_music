@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/utils/app_logger.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
@@ -251,7 +252,7 @@ class PlaylistDatabase {
     }
     final db = await openDatabase(
       path,
-      version: 18,
+      version: 19,
       onCreate: _createTables,
       onUpgrade: _onUpgrade,
     );
@@ -262,7 +263,9 @@ class PlaylistDatabase {
       await db.execute("UPDATE track_metadata SET artistName = REPLACE(artistName, ' - Topic', '') WHERE artistName LIKE '% - Topic'");
       await db.execute("UPDATE downloaded_tracks SET author = REPLACE(author, ' - Topic', '') WHERE author LIKE '% - Topic'");
       await db.execute("UPDATE favorite_tracks SET author = REPLACE(author, ' - Topic', '') WHERE author LIKE '% - Topic'");
-    } catch (_) {}
+    } catch (e) {
+      AppLogger.log('Ignored error at playlist_database:265: $e', name: 'Ignored');
+    }
     
     return db;
   }
@@ -416,6 +419,26 @@ class PlaylistDatabase {
       'CREATE INDEX IF NOT EXISTS idx_artist_genres_fetched_at '
       'ON artist_genres(fetched_at)'
     );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS user_track_feedback ('
+      'track_id TEXT PRIMARY KEY, '
+      'track_title TEXT, '
+      'artist_name TEXT NOT NULL, '
+      "feedback_type TEXT NOT NULL CHECK (feedback_type IN ('dislike', 'dj_mix_report', 'ai_artist_report')), "
+      'created_at INTEGER NOT NULL'
+      ')'
+    );
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_user_feedback_artist '
+      'ON user_track_feedback(artist_name)'
+    );
+    await db.execute(
+      'CREATE TABLE IF NOT EXISTS user_artist_blocklist ('
+      'artist_name TEXT PRIMARY KEY, '
+      "reason TEXT NOT NULL CHECK (reason IN ('dj_mix', 'ai_artist')), "
+      'created_at INTEGER NOT NULL'
+      ')'
+    );
   }
 
   Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
@@ -472,12 +495,16 @@ class PlaylistDatabase {
         await db.execute('''
           ALTER TABLE downloaded_tracks ADD COLUMN source TEXT DEFAULT 'youtube'
         ''');
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at playlist_database:495: $e', name: 'Ignored');
+      }
       try {
         await db.execute('''
           ALTER TABLE favorite_tracks ADD COLUMN source TEXT DEFAULT 'youtube'
         ''');
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at playlist_database:500: $e', name: 'Ignored');
+      }
     }
     if (oldVersion < 7) {
       await db.execute(
@@ -704,6 +731,29 @@ class PlaylistDatabase {
       await db.execute(
         'ALTER TABLE dj_listening_history ADD COLUMN '
         'thumbnail_url TEXT DEFAULT NULL',
+      );
+    }
+    if (oldVersion < 19) {
+      // Suggest Less feedback: per-track dislike + per-artist optimistic block.
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS user_track_feedback ('
+        'track_id TEXT PRIMARY KEY, '
+        'track_title TEXT, '
+        'artist_name TEXT NOT NULL, '
+        "feedback_type TEXT NOT NULL CHECK (feedback_type IN ('dislike', 'dj_mix_report', 'ai_artist_report')), "
+        'created_at INTEGER NOT NULL'
+        ')'
+      );
+      await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_user_feedback_artist '
+        'ON user_track_feedback(artist_name)'
+      );
+      await db.execute(
+        'CREATE TABLE IF NOT EXISTS user_artist_blocklist ('
+        'artist_name TEXT PRIMARY KEY, '
+        "reason TEXT NOT NULL CHECK (reason IN ('dj_mix', 'ai_artist')), "
+        'created_at INTEGER NOT NULL'
+        ')'
       );
     }
   }

@@ -10,6 +10,8 @@ import '../../service/audio_handler.dart';
 import '../../service/equalizer_service.dart';
 import 'gapless_queue_mixer.dart';
 
+
+
 /// Phase 4 — Smart DJ DSP engine.
 ///
 /// When the gapless mixer's `crossfadeReadyStream` fires (Phase
@@ -65,6 +67,17 @@ class DspCrossfadeEngine {
   final MusicAudioHandler _audioHandler;
   final PlaylistDatabase _db;
 
+  /// Called right before playerA is stopped during crossfade.
+  /// PlayerProvider uses this to cancel the completion listener
+  /// so the spurious `ProcessingState.completed` from stop() is
+  /// ignored.
+  void Function()? onBeforeSwap;
+
+  /// Called right after adoptPlayer completes during crossfade.
+  /// PlayerProvider uses this to re-establish the completion
+  /// listener on the new player's streams.
+  void Function()? onAfterSwap;
+
   StreamSubscription<CrossfadeReadyEvent>? _sub;
 
   /// Token that gates the in-flight crossfade. Set on every
@@ -73,6 +86,12 @@ class DspCrossfadeEngine {
   /// crossfade has superseded the current one — user manual
   /// skip, etc.).
   int _runId = 0;
+
+  /// Re-entry guard: true while a crossfade pipeline is
+  /// in-flight. Prevents a second `crossfadeReady` event from
+  /// starting a parallel pipeline that would leave an orphaned
+  /// playerB decoding in the background.
+  bool _isCrossfading = false;
 
   /// Phase 5: the engine is gated to the Smart DJ mode only.
   /// The other four active modes (Shuffle Library, Similar
@@ -145,14 +164,22 @@ class DspCrossfadeEngine {
   // -------------------------------------------------------------------------
 
   Future<void> _onCrossfadeReady(CrossfadeReadyEvent event) async {
-    // Phase 5: Smart DJ gate. The other four active modes
-    // (Shuffle Library, Similar Songs, Same Genre, Same
-    // Artist) use the mixer's plain gapless handoff; the
-    // crossfade DSP pipeline is Smart DJ exclusive.
     if (!_active) {
       return;
     }
+    // Re-entry guard: skip if a crossfade is already running.
+    // The previous run's runId checks will bail it out, but
+    // we prevent a second playerB from being constructed.
+    if (_isCrossfading) {
+      AppLogger.log(
+        'crossfade already in-flight; skipping event for '
+        'trackId=${event.trackId}',
+        name: _logTag,
+      );
+      return;
+    }
     final myRunId = ++_runId;
+    _isCrossfading = true;
     AppLogger.log(
       'crossfadeReady received: trackId=${event.trackId} '
       'pos=${event.positionMs}ms threshold=${event.thresholdMs}ms '
@@ -162,6 +189,7 @@ class DspCrossfadeEngine {
     final outgoing = _mixer.currentTrack;
     if (outgoing == null) {
       AppLogger.log('no current track on mixer; abort', name: _logTag);
+      _isCrossfading = false;
       return;
     }
     // The next track is whatever the mixer has queued behind
@@ -171,6 +199,7 @@ class DspCrossfadeEngine {
     final incoming = queued.length >= 2 ? queued[1] : null;
     if (incoming == null) {
       AppLogger.log('no queued track on mixer; abort', name: _logTag);
+      _isCrossfading = false;
       return;
     }
     try {
@@ -183,6 +212,8 @@ class DspCrossfadeEngine {
       );
     } catch (e, st) {
       AppLogger.log('crossfade failed: $e\n$st', name: _logTag);
+    } finally {
+      _isCrossfading = false;
     }
   }
 
@@ -236,15 +267,22 @@ class DspCrossfadeEngine {
         await Future<void>.delayed(Duration(milliseconds: delayMs));
         if (runId != _runId) {
           AppLogger.log('superseded during bar-wait; abort', name: _logTag);
+          await _safeDisposePlayer(playerB);
           return;
         }
       }
 
       // 4.2 Begin the crossfade. Start playerB at volume 0,
       // then drive both volumes through the equal-power
-      // gain curve.
-      playerB.play(); // DO NOT await this; just_audio's play() completes when the song ends!
-      if (runId != _runId) return;
+      // gain curve. Awaiting play() ensures the native player
+      // has actually entered the playing state before we start
+      // ramping volume — otherwise the first few setVolume
+      // calls land on a still-idle player and are dropped.
+      await playerB.play();
+      if (runId != _runId) {
+        await _safeDisposePlayer(playerB);
+        return;
+      }
       final playerA = _mixer.player;
 
       var elapsedMs = 0;
@@ -252,17 +290,21 @@ class DspCrossfadeEngine {
       while (elapsedMs < crossfadeDurationMs) {
         if (runId != _runId) {
           AppLogger.log('superseded mid-crossfade; abort', name: _logTag);
+          await _safeDisposePlayer(playerB);
           return;
         }
         final t = elapsedMs / crossfadeDurationMs;
         final gainA = _equalPowerFadeOut(t);
         final gainB = _equalPowerFadeIn(t);
-        
-        // Unawaited volume updates. Awaiting platform channel calls inside
-        // a 16ms loop adds massive overhead, stretching the 10s loop to 16s+.
-        unawaited(playerA.setVolume(gainA));
-        unawaited(playerB.setVolume(gainB));
-        
+
+        // Awaiting prevents method-channel flooding and ensures
+        // the native audio thread processes the gain changes
+        // sequentially. The previous unawaited version queued
+        // hundreds of platform calls per tick, causing commands
+        // to execute on disposed players after the swap.
+        await playerA.setVolume(gainA);
+        await playerB.setVolume(gainB);
+
         await Future.delayed(kCrossfadeTick);
         elapsedMs = stopwatch.elapsedMilliseconds;
       }
@@ -277,6 +319,26 @@ class DspCrossfadeEngine {
       // listener doesn't notice any quantisation drift.
       await playerA.setVolume(0.0);
       await playerB.setVolume(1.0);
+
+      // CRITICAL: Unregister playerA from EqualizerService before
+      // it is disposed by adoptPlayer. Without this, the EQ
+      // service retains a reference to the dead player and the
+      // next slider touch throws a native IllegalStateException
+      // that kills the audio session.
+      try {
+        EqualizerService.removePlayer(playerA);
+      } catch (e) {
+        AppLogger.log('Ignored error at dsp_crossfade_engine:330: $e', name: 'Ignored');
+      }
+
+      // Suspend the completion listener before stopping playerA,
+      // because playerA.stop() emits a spurious
+      // ProcessingState.completed that the PlayerProvider would
+      // otherwise interpret as a real track-end, causing it to
+      // start the NEXT track (skipping the one we just crossfaded
+      // into).
+      onBeforeSwap?.call();
+
       // Stop playerA and flush its codec buffers so all native
       // MediaCodec event-loop handlers close down cleanly before
       // the player is handed to replacePlayer / adoptPlayer for
@@ -288,6 +350,10 @@ class DspCrossfadeEngine {
       );
       await _audioHandler.replacePlayer(playerB);
       await _mixer.adoptPlayer(playerB, incoming);
+
+      // Re-establish the completion listener now that the new
+      // player (playerB, now the primary) is fully wired up.
+      onAfterSwap?.call();
 
       // 4.4 Linear tempo normalization. Ramp the rate from
       // `rate` back to 1.0 over 4 seconds, then snap to
@@ -306,14 +372,12 @@ class DspCrossfadeEngine {
           name: _logTag);
     } catch (e, st) {
       AppLogger.log('crossfade pipeline error: $e\n$st', name: _logTag);
-      // Clean up playerB before disposal to prevent codec
-      // event-loop leaks on the error path.
-      await playerB.stop();
-      await playerB.setAudioSource(
-        ConcatenatingAudioSource(children: []),
-      );
-      EqualizerService.removePlayer(playerB);
-      await playerB.dispose();
+      // Only clean up playerB if the swap hasn't happened yet.
+      // If adoptPlayer succeeded, playerB is now the primary
+      // player and disposing it would kill all audio.
+      if (runId == _runId) {
+        await _safeDisposePlayer(playerB);
+      }
       rethrow;
     }
   }
@@ -372,6 +436,36 @@ class DspCrossfadeEngine {
     final positionInBar = currentPositionMs % barMs.toInt();
     final delta = barMs.toInt() - positionInBar;
     return delta < 0 ? 0 : delta;
+  }
+
+  /// Safely stops and disposes a player that was built for a
+  /// crossfade but is no longer needed (either the crossfade was
+  /// superseded or the pipeline errored before the swap). All
+  /// operations are individually guarded so a failure in one step
+  /// doesn't prevent the next cleanup step from running.
+  Future<void> _safeDisposePlayer(AudioPlayer player) async {
+    try {
+      await player.stop();
+    } catch (e) {
+      AppLogger.log('Ignored error at dsp_crossfade_engine:447: $e', name: 'Ignored');
+    }
+    try {
+      await player.setAudioSource(
+        ConcatenatingAudioSource(children: []),
+      );
+    } catch (e) {
+      AppLogger.log('Ignored error at dsp_crossfade_engine:452: $e', name: 'Ignored');
+    }
+    try {
+      EqualizerService.removePlayer(player);
+    } catch (e) {
+      AppLogger.log('Ignored error at dsp_crossfade_engine:455: $e', name: 'Ignored');
+    }
+    try {
+      await player.dispose();
+    } catch (e) {
+      AppLogger.log('Ignored error at dsp_crossfade_engine:458: $e', name: 'Ignored');
+    }
   }
 }
 

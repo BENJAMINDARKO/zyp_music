@@ -93,7 +93,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white, size: 24),
+                icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text, size: 24),
                 onPressed: () {
                   setState(() {
                     _viewMode = _ArtistViewMode.dashboard;
@@ -109,7 +109,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: ZypColors.text,
                     ),
                   ),
                 ),
@@ -146,7 +146,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
             children: [
               const Text(
                 "Top Songs",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white70),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: ZypColors.text2),
               ),
               if (_artist!.topTracks.length > 5)
                 GestureDetector(
@@ -158,7 +158,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                   child: const Text(
                     "See All",
                     style: TextStyle(
-                      color: ZypAuroraColors.cyan,
+                      color: ZypColors.accent,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -195,7 +195,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
             children: [
               const Text(
                 "Top Albums",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white70),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: ZypColors.text2),
               ),
               if (albums.length > 3)
                 GestureDetector(
@@ -207,7 +207,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                   child: const Text(
                     "See All",
                     style: TextStyle(
-                      color: ZypAuroraColors.cyan,
+                      color: ZypColors.accent,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -247,13 +247,6 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         height: 90,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: ZypAuroraColors.cyan.withOpacity(0.2),
-                              blurRadius: 10,
-                              spreadRadius: 1,
-                            ),
-                          ],
                         ),
                         child: ClipOval(
                           child: (album.thumbnailUrl?.isNotEmpty ?? false)
@@ -273,7 +266,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                         style: const TextStyle(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
-                          color: Colors.white,
+                          color: ZypColors.text,
                         ),
                         textAlign: TextAlign.center,
                         maxLines: 1,
@@ -283,8 +276,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
                       Text(
                         album.year ?? '',
                         style: TextStyle(
-                          fontSize: 9.5,
-                          color: Colors.white.withOpacity(0.48),
+                          fontSize: 12,
+                          color: ZypColors.text3,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -344,7 +337,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
                     );
                   },
                   child: AuroraGlass(
-                    borderRadius: 20,
+                    borderRadius: ZypRadius.surface,
                     padding: const EdgeInsets.all(9),
                     child: Row(
                       children: [
@@ -367,21 +360,21 @@ class _ArtistScreenState extends State<ArtistScreen> {
                             children: [
                               Text(
                                 album.title,
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14),
+                                style: const TextStyle(fontWeight: FontWeight.bold, color: ZypColors.text, fontSize: 14),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 album.year ?? 'Unknown Year',
-                                style: TextStyle(color: Colors.white.withOpacity(0.58), fontSize: 11),
+                                style: TextStyle(color: ZypColors.text2, fontSize: 12),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],
                           ),
                         ),
-                        const Icon(PhosphorIconsRegular.caretRight, color: Colors.white30),
+                        const Icon(PhosphorIconsRegular.caretRight, color: ZypColors.text3),
                       ],
                     ),
                   ),
@@ -399,7 +392,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: ZypAuroraColors.ink,
+        backgroundColor: ZypColors.ground,
         body: Stack(
           children: [
             GlobalBackground(),
@@ -414,7 +407,7 @@ class _ArtistScreenState extends State<ArtistScreen> {
 
     if (_error != null || _artist == null) {
       return Scaffold(
-        backgroundColor: ZypAuroraColors.ink,
+        backgroundColor: ZypColors.ground,
         body: Stack(
           children: [
             const GlobalBackground(),
@@ -423,14 +416,14 @@ class _ArtistScreenState extends State<ArtistScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconButton(
-                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white),
+                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   Expanded(
                     child: Center(
                       child: Text(
                         _error ?? "Artist not found.",
-                        style: const TextStyle(color: Colors.red, fontSize: 16),
+                        style: const TextStyle(color: ZypColors.liveText, fontSize: 16),
                       ),
                     ),
                   ),
@@ -492,8 +485,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
 
   Widget _fallbackAlbumCoverCircular() {
     return Container(
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white30, size: 24),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 24),
     );
   }
 
@@ -501,8 +494,8 @@ class _ArtistScreenState extends State<ArtistScreen> {
     return Container(
       width: 50,
       height: 50,
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white30, size: 20),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 20),
     );
   }
 }

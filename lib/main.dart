@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'core/services/audio_feature_service.dart';
 import 'core/config/metadata_sync_config.dart';
 
 import 'package:flutter/material.dart';
@@ -27,7 +28,6 @@ import 'core/services/dj_history_ledger.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/country_bonus_service.dart';
 import 'core/services/genre_normalization_service.dart';
-import 'core/services/spotify_metadata_service.dart';
 import 'core/services/genre_proximity_graph.dart';
 import 'core/services/genre_similarity_engine.dart';
 import 'core/services/hybrid_cache_service.dart';
@@ -37,6 +37,10 @@ import 'core/services/lyrics_chain_service.dart';
 import 'core/services/local_http_proxy_server.dart';
 import 'core/services/dynamic_metadata_sync_service.dart';
 import 'core/services/queue_manager.dart';
+import 'core/services/track_harvest_service.dart';
+import 'core/services/track_feedback_service.dart';
+import 'core/services/content_report_service.dart';
+import 'core/services/content_moderation_service.dart';
 import 'core/migrations/cache_metadata_backfill.dart';
 import 'core/constants/network_state.dart';
 import 'core/audio/gapless_queue_mixer.dart';
@@ -131,14 +135,12 @@ Future<void> main() async {
   final metadataSync = DynamicMetadataSyncService();
   unawaited(metadataSync.syncIfRequired());
 
-  final spotifyMetadata = SpotifyMetadataService(db: localDatabase);
-  
   final genreEnrichment = GenreEnrichmentService(
     mb: musicBrainz,
-    spotify: spotifyMetadata,
     db: localDatabase,
     normalization: genreNormalization,
   );
+  await genreEnrichment.initialize();
 
   try {
     final session = await AudioSession.instance;
@@ -305,6 +307,9 @@ Future<void> main() async {
     // truth for the cold-start fallback (rows < 3 → genre match
     // → random) queried by the Auto DJ engine.
     final historyLedger = await DJHistoryLedger.create();
+    // Fill in tempo and energy for history saved before they were measured.
+    Future<void>.delayed(const Duration(seconds: 20),
+        AudioFeatureService.instance.backfillHistory);
 
     // Phase 2: assemble the 5-mode AI DJ routing stack. Each
     // collaborator is constructed in dependency order:
@@ -319,6 +324,39 @@ Future<void> main() async {
       hybridCache: hybridCache,
       historyLedger: historyLedger,
     );
+
+    // Background search harvester: fills candidate pools during playback
+    // by searching YouTube Music by genre key. The pool is drained by
+    // _similarSongs so the routing service never blocks on a live
+    // network search at track-transition time.
+    final harvestService = TrackHarvestService(
+      searchTracksByGenre: (genre) async {
+        try {
+          return await playlistRepository.searchTracks(genre);
+        } catch (_) {
+          return [];
+        }
+      },
+    );
+
+    // Suggest Less feedback + content moderation wiring.
+    //   * ContentModerationService loads the curator-approved
+    //     DJ-mix / AI-artist blocklists (from the CDN-synced
+    //     dynamic file with a bundled-asset fallback) so the
+    //     AutoDJ engine can hard-block known-bad artists.
+    //   * ContentReportService posts anonymous community
+    //     reports to Supabase for curator triage.
+    //   * TrackFeedbackService records on-device dislikes /
+    //     artist blocks and delegates community reports to
+    //     ContentReportService. Its caches are warmed once at
+    //     boot so the AutoDJ hot path can short-circuit.
+    final contentModerationService = ContentModerationService();
+    await contentModerationService.initialize();
+    final contentReportService = ContentReportService();
+    final trackFeedbackService =
+        TrackFeedbackService(localDatabase, contentReportService);
+    await trackFeedbackService.warmCaches();
+
     final routingService = AutoDjRoutingService(
       graph: genreProximityGraph,
       crateMiner: crateMiner,
@@ -328,6 +366,9 @@ Future<void> main() async {
       genreNormalization: genreNormalization,
       countryBonusService: countryBonus,
       onlineFetcher: (t) => audioRepository.getUpNexts(t),
+      harvestService: harvestService,
+      trackFeedback: trackFeedbackService,
+      contentModeration: contentModerationService,
       connectivityProbe: () {
         switch (connectivityService.state) {
           case NetworkState.online:
@@ -336,6 +377,14 @@ Future<void> main() async {
             return NetworkAvailability.offline;
           case NetworkState.unknown:
             return NetworkAvailability.unknown;
+        }
+      },
+      albumYearResolver: (albumId) async {
+        try {
+          final album = await remoteDataSource.getAlbum(albumId);
+          return album.year;
+        } catch (_) {
+          return null;
         }
       },
     );
@@ -409,8 +458,9 @@ Future<void> main() async {
       playlistDatabase: localDatabase,
       homeFeedProvider: homeFeedProvider,
       routingService: routingService,
-      spotifyMetadata: spotifyMetadata,
       genreProximityGraph: genreProximityGraph,
+      harvestService: harvestService,
+      trackFeedbackService: trackFeedbackService,
     ));
   } catch (e) {
     runApp(

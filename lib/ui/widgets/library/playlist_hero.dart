@@ -32,27 +32,27 @@ class PlaylistHero extends StatelessWidget {
     final firstTracks = playlist.tracks.take(4).toList();
 
     return AuroraGlass(
-      borderRadius: 32,
+      borderRadius: ZypRadius.surface,
       padding: EdgeInsets.zero,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Container(
         height: 280,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(ZypRadius.surface),
         ),
         child: Stack(
           fit: StackFit.expand,
           children: [
             // 1. Collage Background
             ClipRRect(
-              borderRadius: BorderRadius.circular(32),
+              borderRadius: BorderRadius.circular(ZypRadius.surface),
               child: _buildCollage(firstTracks),
             ),
 
             // 2. Dark Gradient Overlay
             Container(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(32),
+                borderRadius: BorderRadius.circular(ZypRadius.surface),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -80,18 +80,17 @@ class PlaylistHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text, size: 20),
                     ),
                   ),
                   const Text(
-                    'PLAYLIST',
+                    'Playlist',
                     style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: ZypColors.text2,
                     ),
                   ),
                   GestureDetector(
@@ -101,9 +100,9 @@ class PlaylistHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: ZypColors.text, size: 20),
                     ),
                   ),
                 ],
@@ -124,9 +123,8 @@ class PlaylistHero extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: const TextStyle(
                       fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      letterSpacing: -0.5,
+                      fontWeight: FontWeight.w700,
+                      color: ZypColors.text,
                       height: 1.15,
                     ),
                     maxLines: 2,
@@ -137,7 +135,7 @@ class PlaylistHero extends StatelessWidget {
                     '${playlist.author ?? "ZYP playlist"} • updated today',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.7),
+                      color: ZypColors.text2,
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -162,29 +160,19 @@ class PlaylistHero extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            gradient: const LinearGradient(
-                              colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: ZypAuroraColors.cyan.withOpacity(0.35),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+                            color: ZypColors.accent,
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(PhosphorIconsFill.play, color: Color(0xFF05040B), size: 16),
+                              Icon(PhosphorIconsFill.play, color: ZypColors.ground, size: 16),
                               SizedBox(width: 8),
                               Text(
-                                'PLAY ALL',
+                                'Play all',
                                 style: TextStyle(
-                                  color: Color(0xFF05040B),
-                                  fontWeight: FontWeight.w900,
+                                  color: ZypColors.ground,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 12,
-                                  letterSpacing: 1.0,
                                 ),
                               ),
                             ],
@@ -204,14 +192,14 @@ class PlaylistHero extends StatelessWidget {
 
   Widget _buildCollage(List<dynamic> tracks) {
     if (tracks.isEmpty) {
-      return Container(color: ZypAuroraColors.ink2);
+      return Container(color: ZypColors.panel);
     }
     
     if (tracks.length < 4) {
       return CachedNetworkImage(
         imageUrl: rewriteThumbnailSize(tracks[0].thumbnailUrl, 800),
         fit: BoxFit.cover,
-        errorWidget: (_, __, ___) => Container(color: ZypAuroraColors.ink2),
+        errorWidget: (_, __, ___) => Container(color: ZypColors.panel),
       );
     }
 
@@ -239,12 +227,12 @@ class PlaylistHero extends StatelessWidget {
 
   Widget _buildTile(String? url) {
     if (url == null || url.isEmpty) {
-      return Container(color: ZypAuroraColors.ink2);
+      return Container(color: ZypColors.panel);
     }
     return CachedNetworkImage(
       imageUrl: rewriteThumbnailSize(url, 300),
       fit: BoxFit.cover,
-      errorWidget: (_, __, ___) => Container(color: ZypAuroraColors.ink2),
+      errorWidget: (_, __, ___) => Container(color: ZypColors.panel),
     );
   }
 
@@ -252,17 +240,16 @@ class PlaylistHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.08),
+        color: ZypColors.raised,
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withOpacity(0.12)),
+        border: Border.all(color: ZypColors.line),
       ),
       child: Text(
-        text.toUpperCase(),
+        text,
         style: TextStyle(
-          fontSize: 9,
-          fontWeight: FontWeight.w900,
-          color: Colors.white.withOpacity(0.85),
-          letterSpacing: 0.5,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+          color: ZypColors.text,
         ),
       ),
     );

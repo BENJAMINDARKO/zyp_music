@@ -59,8 +59,8 @@ class _AnimatedEqMiniCurveState extends State<AnimatedEqMiniCurve>
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(22),
-            color: Colors.white.withOpacity(0.045),
-            border: Border.all(color: Colors.white.withOpacity(0.075)),
+            color: ZypColors.raised,
+            border: Border.all(color: ZypColors.line),
           ),
           child: Row(
             children: List.generate(widget.values.length, (i) {
@@ -84,14 +84,7 @@ class _AnimatedEqMiniCurveState extends State<AnimatedEqMiniCurve>
                       height: barHeight.clamp(2.0, widget.height - 20),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(999),
-                        gradient: const LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [
-                            ZypAuroraColors.pink,
-                            ZypAuroraColors.cyan,
-                          ],
-                        ),
+                        color: ZypColors.accent,
                       ),
                     ),
                   ),

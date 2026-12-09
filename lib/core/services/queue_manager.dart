@@ -112,8 +112,17 @@ class QueueManager extends ChangeNotifier {
   }
 
   void setCurrentModes(AutoDJMode baseMode, AutoDJMode smartMode) {
+    final changed =
+        _baseMode != baseMode || _smartMode != smartMode;
     _baseMode = baseMode;
     _smartMode = smartMode;
+    if (changed) {
+      // Bump the router's pre-validated buffer generation token
+      // so any candidates scored against the previous mode's
+      // scoring shape don't leak into the new mode's first
+      // resolveNext call.
+      _router?.bumpBufferGeneration();
+    }
   }
 
   /// Re-anchors the Auto DJ engine's active seed parameters to
@@ -221,12 +230,14 @@ class QueueManager extends ChangeNotifier {
 
   /// Disengages the Auto DJ engine. After the current track finishes the
   /// player will stop.
-  void disableAutoDJ() {
-    if (!_isAutoDJEnabled) return;
-    _isAutoDJEnabled = false;
-    AppLogger.log('Auto DJ disabled', name: _logTag);
-    notifyListeners();
-  }
+void disableAutoDJ() {
+      if (!_isAutoDJEnabled) return;
+      _isAutoDJEnabled = false;
+      // Clear the session anchor so the next AutoDJ session starts fresh
+      _router?.clearSessionAnchor();
+      AppLogger.log('Auto DJ disabled', name: _logTag);
+      notifyListeners();
+    }
 
   /// Flips the Auto DJ engine state, then forwards the flip into the
   /// Phase 0 `PlayerProvider` API:
@@ -250,19 +261,23 @@ class QueueManager extends ChangeNotifier {
       // appending. Uses the `?.` operator so unit tests that
       // construct QueueManager without a PlayerProvider don't crash.
       _playerProvider?.disarmAutoQueue();
-    } else {
-      enableAutoDJ();
-      // Arm — point the predictive engine at whatever track is
-      // currently loaded. If nothing is loaded, the arm is a no-op
-      // (the flag flips to enabled but the engine has no seed).
-      final provider = _playerProvider;
-      if (provider != null) {
-        final currentTrack = provider.currentTrack;
-        if (currentTrack != null) {
-          provider.startAutoQueue(currentTrack);
+} else {
+        enableAutoDJ();
+        // Arm — point the predictive engine at whatever track is
+        // currently loaded. If nothing is loaded, the arm is a no-op
+        // (the flag flips to enabled but the engine has no seed).
+        final provider = _playerProvider;
+        if (provider != null) {
+          final currentTrack = provider.currentTrack;
+          if (currentTrack != null) {
+            provider.startAutoQueue(currentTrack);
+            // Lock the session anchor at arm-time so auto-queued
+            // tracks can't drift the genre. The router will enrich
+            // the track's genre from the matrix or cache.
+            _router?.lockSessionAnchor(currentTrack);
+          }
         }
       }
-    }
     return _isAutoDJEnabled;
   }
 

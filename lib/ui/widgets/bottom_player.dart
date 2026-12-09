@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import '../routes/player_route.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -42,31 +44,11 @@ class PrismCapsuleProgressPainter extends CustomPainter {
 
     final progressPath = metric.extractPath(0, drawLength);
 
-    final glowPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [
-          ZypAuroraColors.cyan,
-          ZypAuroraColors.pink,
-          ZypAuroraColors.peach,
-        ],
-      ).createShader(rect)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    canvas.drawPath(progressPath, glowPaint);
-
     final ringPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
+      ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        colors: [
-          ZypAuroraColors.cyan,
-          ZypAuroraColors.pink,
-          ZypAuroraColors.peach,
-        ],
-      ).createShader(rect);
+      ..color = ZypColors.accent;
     canvas.drawPath(progressPath, ringPaint);
   }
 
@@ -190,7 +172,7 @@ class BottomPlayer extends StatelessWidget {
             }
 
             final track = player.currentTrack!;
-            final activeColor = player.dominantColor ?? const Color(0xFFEAB308);
+            final activeColor = player.dominantColor ?? ZypColors.accent;
             final isDesktop = MediaQuery.of(context).size.width >= 800;
 
             Widget playerWidget;
@@ -217,7 +199,7 @@ class BottomPlayer extends StatelessWidget {
                 children: [
                   Container(
                     height: 40,
-                    color: Colors.red.shade900,
+                    color: ZypColors.live,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     alignment: Alignment.center,
                     child: Row(
@@ -269,15 +251,14 @@ class BottomPlayer extends StatelessWidget {
     return Container(
       height: 90,
       decoration: BoxDecoration(
-        color: const Color(0xFF141414).withAlpha(220),
+        color: ZypColors.panel,
         border: const Border(
-          top: BorderSide(color: Color(0xFF2A2A2A), width: 1),
+          top: BorderSide(color: ZypColors.line, width: 1),
         ),
       ),
       child: ClipRRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Column(
+        child: SizedBox(
+ child: Column(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Consumer<SettingsProvider>(
@@ -497,14 +478,24 @@ class BottomPlayer extends StatelessWidget {
     dynamic track,
     Color activeColor,
   ) {
+    void openPlayer() => navigatorKey.currentState?.push(playerRoute());
+    // Swipe left for the next song, right for the previous one, up to open
+    // the full player.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () {
-        if (navigatorKey.currentState != null) {
-          navigatorKey.currentState!.push(
-            MaterialPageRoute(builder: (_) => const PlayingScreen()),
-          );
+      onTap: openPlayer,
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v.abs() < 300) return;
+        HapticFeedback.selectionClick();
+        if (v < 0) {
+          player.next();
+        } else {
+          player.previous();
         }
+      },
+      onVerticalDragEnd: (details) {
+        if ((details.primaryVelocity ?? 0) < -300) openPlayer();
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -524,16 +515,15 @@ class BottomPlayer extends StatelessWidget {
             padding: const EdgeInsets.all(3),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(25),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                child: Container(
+              child: SizedBox(
+ child: Container(
                   height: 70,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: ZypAuroraColors.glass,
+                    color: ZypColors.panel,
                     borderRadius: BorderRadius.circular(25),
                     border: Border.all(
-                      color: ZypAuroraColors.stroke,
+                      color: ZypColors.line,
                       width: 1,
                     ),
                   ),
@@ -565,16 +555,16 @@ class BottomPlayer extends StatelessWidget {
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
-                                color: Colors.white,
+                                color: ZypColors.text,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             if (track.author != null && track.author!.isNotEmpty)
                               Text(
-                                '${track.author!} • 58% prism',
+                                track.author!,
                                 style: TextStyle(
-                                  color: Colors.white.withOpacity(0.62),
+                                  color: ZypColors.text2,
                                   fontSize: 12,
                                 ),
                                 maxLines: 1,
@@ -590,7 +580,7 @@ class BottomPlayer extends StatelessWidget {
                           return IconButton(
                             icon: Icon(
                               isFavorite ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                              color: isFavorite ? ZypAuroraColors.success : Colors.white.withOpacity(0.54),
+                              color: isFavorite ? ZypColors.accent : ZypColors.text2,
                               size: 25,
                             ),
                             onPressed: () {
@@ -613,16 +603,12 @@ class BottomPlayer extends StatelessWidget {
                           height: 44,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(17),
-                            gradient: const LinearGradient(
-                              colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                              begin: Alignment.topLeft,
-                              end: Alignment.bottomRight,
-                            ),
+                            color: ZypColors.accent,
                           ),
                           child: Center(
                             child: Icon(
                               player.isActuallyPlaying ? Icons.pause : Icons.play_arrow,
-                              color: const Color(0xFF07110D),
+                              color: ZypColors.ground,
                               size: 20,
                             ),
                           ),

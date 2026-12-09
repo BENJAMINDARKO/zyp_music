@@ -1,4 +1,3 @@
-import 'dart:math';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
@@ -458,51 +457,20 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
   }
 
   TextStyle _lyricTextStyle(LyricLineVisualState state) {
-    switch (state) {
-      case LyricLineVisualState.played:
-        return TextStyle(
-          color: Colors.white.withOpacity(0.22),
-          fontSize: 24,
-          fontWeight: FontWeight.w900,
-          height: 1.12,
-          letterSpacing: -0.8,
-        );
-      case LyricLineVisualState.active:
-        return TextStyle(
-          color: Colors.white,
-          fontSize: 28,
-          fontWeight: FontWeight.w900,
-          height: 1.12,
-          letterSpacing: -0.9,
-          shadows: const [
-            Shadow(
-              color: ZypAuroraColors.cyan,
-              blurRadius: 26,
-            ),
-            Shadow(
-              color: Colors.black54,
-              blurRadius: 34,
-              offset: Offset(0, 8),
-            ),
-          ],
-        );
-      case LyricLineVisualState.next:
-        return TextStyle(
-          color: Colors.white.withOpacity(0.50),
-          fontSize: 24,
-          fontWeight: FontWeight.w900,
-          height: 1.12,
-          letterSpacing: -0.8,
-        );
-      case LyricLineVisualState.upcoming:
-        return TextStyle(
-          color: Colors.white.withOpacity(0.30),
-          fontSize: 24,
-          fontWeight: FontWeight.w900,
-          height: 1.12,
-          letterSpacing: -0.8,
-        );
-    }
+    // One size for every line so nothing reflows when the active line moves;
+    // only the colour changes.
+    final color = switch (state) {
+      LyricLineVisualState.active => ZypColors.text,
+      LyricLineVisualState.next => ZypColors.text2,
+      LyricLineVisualState.upcoming => ZypColors.text3,
+      LyricLineVisualState.played => ZypColors.controlOff,
+    };
+    return TextStyle(
+      color: color,
+      fontSize: 24,
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+    );
   }
 
   Widget _buildLyricLine(int index) {
@@ -512,18 +480,16 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
 
     if (line.words.isEmpty) return const SizedBox(height: 24);
 
-    final selectionAlpha = isSelected ? 1.0 : 0.35;
 
     Widget textWidget = AnimatedDefaultTextStyle(
       duration: const Duration(milliseconds: 300),
       curve: Curves.easeOut,
       style: widget.selectionMode
           ? TextStyle(
-              color: Colors.white.withOpacity(selectionAlpha),
+              color: isSelected ? ZypColors.text : ZypColors.text3,
               fontSize: 21,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               height: 1.4,
-              letterSpacing: -0.5,
             )
           : _lyricTextStyle(state),
       child: Text(
@@ -533,19 +499,6 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
       ),
     );
 
-    if (state == LyricLineVisualState.active && !widget.selectionMode) {
-      textWidget = BreathingActiveLyric(child: textWidget);
-    }
-
-    if (state == LyricLineVisualState.played && !widget.selectionMode) {
-      textWidget = Opacity(
-        opacity: 0.22,
-        child: ImageFiltered(
-          imageFilter: ImageFilter.blur(sigmaX: 0.15, sigmaY: 0.15),
-          child: textWidget,
-        ),
-      );
-    }
 
     return GestureDetector(
       onTap: () {
@@ -565,11 +518,11 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
         ),
         decoration: BoxDecoration(
           color: isSelected
-              ? Colors.white.withOpacity(0.1)
+              ? ZypColors.raised
               : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: isSelected
-              ? Border.all(color: Colors.white.withOpacity(0.25), width: 1)
+              ? Border.all(color: ZypColors.lineStrong, width: 1)
               : null,
         ),
         child: textWidget,
@@ -590,7 +543,6 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
 
   Widget _buildKaraoke() {
     final lineSet = getKaraokeLines(lines: _lyrics, activeIndex: _currentIndex);
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
 
     return Center(
       child: Padding(
@@ -603,11 +555,10 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
                 lineSet.previous!.words,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: ZypColors.text3,
                   fontSize: 21,
                   height: 1.15,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             if (lineSet.previous != null) const SizedBox(height: 32),
@@ -627,32 +578,16 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
                   ),
                 );
               },
-              child: BreathingKaraokeLine(
+              child: KeyedSubtree(
                 key: ValueKey('karaoke-active-${lineSet.active.time.inMilliseconds}'),
                 child: Text(
                   lineSet.active.words,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: ZypColors.text,
                     fontSize: 34,
                     height: 1.12,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1.0,
-                    shadows: [
-                      Shadow(
-                        color: ZypAuroraColors.cyan,
-                        blurRadius: 32,
-                      ),
-                      Shadow(
-                        color: ZypAuroraColors.pink,
-                        blurRadius: 18,
-                      ),
-                      Shadow(
-                        color: Colors.black,
-                        blurRadius: 34,
-                        offset: Offset(0, 8),
-                      ),
-                    ],
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -663,11 +598,10 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> with TickerProv
                 lineSet.next!.words,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: ZypColors.text2,
                   fontSize: 22,
                   height: 1.15,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.5,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
           ],

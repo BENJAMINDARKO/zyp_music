@@ -1,3 +1,4 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
 class ExplicitIcon extends StatelessWidget {
@@ -14,7 +15,7 @@ class ExplicitIcon extends StatelessWidget {
       ),
       child: const Text(
         'E',
-        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.white70),
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: ZypColors.text2),
       ),
     );
   }

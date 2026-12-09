@@ -78,7 +78,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Sharing via $targetPlatform...'),
-          backgroundColor: ZypAuroraColors.ink2,
+          backgroundColor: ZypColors.panel,
           duration: const Duration(seconds: 1),
         ),
       );
@@ -87,7 +87,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
         ShareParams(
           files: [XFile(file.path, mimeType: 'image/png')],
           text: '${widget.title} — ${widget.artist}\n\n'
-              '"${widget.selectedLines.join('\n')}"\n\nvia Zyp Music',
+              '"${widget.selectedLines.join('\n')}"\n\nvia ZYP Music',
         ),
       );
     } finally {
@@ -102,14 +102,13 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
       child: Padding(
         padding: const EdgeInsets.only(left: 12, right: 12, bottom: 12, top: 20),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(30),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-            child: Container(
+          borderRadius: BorderRadius.circular(ZypRadius.surface),
+          child: SizedBox(
+ child: Container(
               decoration: BoxDecoration(
-                color: ZypAuroraColors.glass,
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: ZypAuroraColors.stroke, width: 1),
+                color: ZypColors.panel,
+                borderRadius: BorderRadius.circular(ZypRadius.surface),
+                border: Border.all(color: ZypColors.line, width: 1),
               ),
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 16),
@@ -122,7 +121,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
                       height: 4,
                       margin: const EdgeInsets.only(bottom: 16),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.3),
+                        color: ZypColors.text3,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -132,7 +131,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                        color: ZypColors.text,
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -207,9 +206,9 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
       padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color: ZypColors.raised,
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withOpacity(0.08)),
+          border: Border.all(color: ZypColors.line),
         ),
         padding: const EdgeInsets.all(4),
         child: Row(
@@ -234,7 +233,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
           borderRadius: BorderRadius.circular(999),
           gradient: isSelected
               ? const LinearGradient(
-                  colors: [ZypAuroraColors.cyan, ZypAuroraColors.peach],
+                  colors: [ZypColors.accent, ZypColors.accent],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 )
@@ -245,8 +244,8 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
             label,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w900,
-              color: isSelected ? Colors.black : Colors.white70,
+              fontWeight: FontWeight.w700,
+              color: isSelected ? Colors.black : ZypColors.text2,
             ),
           ),
         ),
@@ -259,28 +258,28 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
       {
         'id': 'aurora',
         'title': 'Aurora',
-        'grad': const LinearGradient(colors: [ZypAuroraColors.cyan, ZypAuroraColors.pink, ZypAuroraColors.peach]),
+        'grad': const LinearGradient(colors: [ZypColors.accent, ZypColors.accent, ZypColors.accent]),
       },
       {
         'id': 'obsidian',
         'title': 'Obsidian',
-        'color': ZypAuroraColors.ink2,
-        'border': Border.all(color: Colors.white.withOpacity(0.4), width: 1),
+        'color': ZypColors.panel,
+        'border': Border.all(color: ZypColors.text3, width: 1),
       },
       {
         'id': 'emerald',
         'title': 'Emerald',
-        'grad': const LinearGradient(colors: [Color(0xFF059669), Color(0xFF10B981)]),
+        'grad': const LinearGradient(colors: [ZypColors.ok, ZypColors.ok]),
       },
       {
         'id': 'lavender',
         'title': 'Lavender',
-        'grad': const LinearGradient(colors: [Color(0xFF7C3AED), Color(0xFFA78BFA)]),
+        'grad': const LinearGradient(colors: [ZypColors.accent, ZypColors.accent]),
       },
       {
         'id': 'sunrise',
         'title': 'Sunrise',
-        'grad': const LinearGradient(colors: [Color(0xFFEA580C), Color(0xFFF97316)]),
+        'grad': const LinearGradient(colors: [ZypColors.warn, ZypColors.warn]),
       },
     ];
 
@@ -304,8 +303,8 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
               gradient: grad,
               color: color,
               border: isSelected
-                  ? Border.all(color: Colors.white, width: 3)
-                  : (border ?? Border.all(color: Colors.white.withOpacity(0.12), width: 1)),
+                  ? Border.all(color: ZypColors.text, width: 3)
+                  : (border ?? Border.all(color: ZypColors.line, width: 1)),
             ),
             child: isSelected
                 ? Center(
@@ -331,11 +330,7 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
-            gradient: const LinearGradient(
-              colors: [ZypAuroraColors.cyan, ZypAuroraColors.peach],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
+            color: ZypColors.accent,
           ),
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
@@ -361,12 +356,11 @@ class _LyricsShareBottomSheetState extends State<LyricsShareBottomSheet> {
                     size: 20,
                   ),
             label: Text(
-              _isSharing ? 'PREPARING...' : 'SHARE',
+              _isSharing ? 'PREPARING...' : 'Share',
               style: const TextStyle(
                 fontSize: 14,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w700,
                 color: Colors.black,
-                letterSpacing: 1.2,
               ),
             ),
           ),

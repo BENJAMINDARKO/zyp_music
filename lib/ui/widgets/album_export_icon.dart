@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -63,13 +64,13 @@ class _AlbumExportIconState extends State<AlbumExportIcon> {
             height: widget.size,
             child: const CircularProgressIndicator(
               strokeWidth: 2,
-              color: Colors.green,
+              color: ZypColors.ok,
             ),
           );
         } else if (isExported) {
           icon = Icon(
             PhosphorIconsFill.thumbsUp,
-            color: Colors.green,
+            color: ZypColors.ok,
             size: widget.size,
           );
         } else {

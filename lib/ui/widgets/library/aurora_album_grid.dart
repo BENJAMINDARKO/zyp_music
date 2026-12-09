@@ -26,7 +26,7 @@ class AuroraAlbumGrid extends StatelessWidget {
           padding: const EdgeInsets.all(32.0),
           child: Text(
             "No liked albums yet.",
-            style: TextStyle(color: Colors.white.withOpacity(0.54), fontSize: 16),
+            style: TextStyle(color: ZypColors.text2, fontSize: 16),
           ),
         ),
       );
@@ -74,7 +74,7 @@ class AuroraAlbumCard extends StatelessWidget {
         );
       },
       child: AuroraGlass(
-        borderRadius: 20,
+        borderRadius: ZypRadius.surface,
         padding: const EdgeInsets.all(6),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -106,7 +106,7 @@ class AuroraAlbumCard extends StatelessWidget {
                           ),
                           child: const Icon(
                             PhosphorIconsFill.heart,
-                            color: ZypAuroraColors.pink,
+                            color: ZypColors.accent,
                             size: 14,
                           ),
                         ),
@@ -120,13 +120,6 @@ class AuroraAlbumCard extends StatelessWidget {
                         height: 40,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: ZypAuroraColors.cyan.withOpacity(0.4),
-                              blurRadius: 15,
-                              spreadRadius: 4,
-                            ),
-                          ],
                         ),
                       ),
                     ),
@@ -141,9 +134,9 @@ class AuroraAlbumCard extends StatelessWidget {
               child: Text(
                 album.title,
                 style: const TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 12,
                   fontWeight: FontWeight.bold,
-                  color: Colors.white,
+                  color: ZypColors.text,
                   height: 1.1,
                 ),
                 maxLines: 1,
@@ -157,8 +150,8 @@ class AuroraAlbumCard extends StatelessWidget {
               child: Text(
                 album.artistName ?? 'Unknown',
                 style: TextStyle(
-                  fontSize: 9.5,
-                  color: Colors.white.withOpacity(0.58),
+                  fontSize: 12,
+                  color: ZypColors.text2,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -173,8 +166,8 @@ class AuroraAlbumCard extends StatelessWidget {
 
   Widget _fallbackCover() {
     return Container(
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white30, size: 24),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 24),
     );
   }
 }

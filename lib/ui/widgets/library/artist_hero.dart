@@ -28,56 +28,18 @@ class ArtistHero extends StatelessWidget {
     final isFollowed = playlists.isArtistFavorite(artist.id);
 
     return AuroraGlass(
-      borderRadius: 32,
+      borderRadius: ZypRadius.surface,
       padding: EdgeInsets.zero,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Container(
         height: 290,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(ZypRadius.surface),
         ),
         child: Stack(
           fit: StackFit.expand,
           children: [
             // 1. Aurora Background Orbs
-            Positioned(
-              top: -40,
-              left: -40,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ZypAuroraColors.violet.withOpacity(0.24),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ZypAuroraColors.violet.withOpacity(0.25),
-                      blurRadius: 50,
-                      spreadRadius: 20,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -40,
-              right: -40,
-              child: Container(
-                width: 140,
-                height: 140,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ZypAuroraColors.cyan.withOpacity(0.18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ZypAuroraColors.cyan.withOpacity(0.25),
-                      blurRadius: 50,
-                      spreadRadius: 20,
-                    ),
-                  ],
-                ),
-              ),
-            ),
 
             // 2. Navigation bar on top
             Positioned(
@@ -94,18 +56,17 @@ class ArtistHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text, size: 20),
                     ),
                   ),
                   const Text(
-                    'ARTIST PROFILE',
+                    'Artist',
                     style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: ZypColors.text2,
                     ),
                   ),
                   GestureDetector(
@@ -115,9 +76,9 @@ class ArtistHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: ZypColors.text, size: 20),
                     ),
                   ),
                 ],
@@ -137,14 +98,7 @@ class ArtistHero extends StatelessWidget {
                     height: 90,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: ZypAuroraColors.violet.withOpacity(0.4),
-                          blurRadius: 24,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                      border: Border.all(color: Colors.white24, width: 2),
+                      border: Border.all(color: ZypColors.line, width: 2),
                     ),
                     child: ClipOval(
                       child: (artist.thumbnailUrl?.isNotEmpty ?? false)
@@ -164,9 +118,8 @@ class ArtistHero extends StatelessWidget {
                       artist.name,
                       style: const TextStyle(
                         fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: -0.5,
+                        fontWeight: FontWeight.w700,
+                        color: ZypColors.text,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -177,8 +130,8 @@ class ArtistHero extends StatelessWidget {
                   Text(
                     '${artist.albums.length} Albums • ${artist.topTracks.length} tracks',
                     style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.white.withOpacity(0.58),
+                      fontSize: 12,
+                      color: ZypColors.text2,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -196,17 +149,16 @@ class ArtistHero extends StatelessWidget {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
                             border: Border.all(
-                              color: isFollowed ? Colors.transparent : Colors.white.withOpacity(0.15),
+                              color: isFollowed ? Colors.transparent : ZypColors.lineStrong,
                             ),
-                            color: isFollowed ? ZypAuroraColors.pink.withOpacity(0.18) : Colors.white.withOpacity(0.06),
+                            color: isFollowed ? ZypColors.accent.withOpacity(0.18) : ZypColors.raised,
                           ),
                           child: Text(
-                            isFollowed ? 'FOLLOWING' : 'FOLLOW',
+                            isFollowed ? 'Following' : 'Follow',
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              color: isFollowed ? ZypAuroraColors.pink : Colors.white70,
-                              letterSpacing: 0.8,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: isFollowed ? ZypColors.accent : ZypColors.text2,
                             ),
                           ),
                         ),
@@ -219,29 +171,19 @@ class ArtistHero extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 11),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            gradient: const LinearGradient(
-                              colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: ZypAuroraColors.cyan.withOpacity(0.35),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+                            color: ZypColors.accent,
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(PhosphorIconsFill.play, color: Color(0xFF05040B), size: 14),
+                              Icon(PhosphorIconsFill.play, color: ZypColors.ground, size: 14),
                               SizedBox(width: 6),
                               Text(
-                                'PLAY SONGS',
+                                'Play songs',
                                 style: TextStyle(
-                                  color: Color(0xFF05040B),
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 11,
-                                  letterSpacing: 0.5,
+                                  color: ZypColors.ground,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
@@ -261,8 +203,8 @@ class ArtistHero extends StatelessWidget {
 
   Widget _fallbackAvatar() {
     return Container(
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.user, color: Colors.white30, size: 36),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.user, color: ZypColors.text3, size: 36),
     );
   }
 }

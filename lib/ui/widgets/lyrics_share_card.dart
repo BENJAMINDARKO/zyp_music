@@ -46,7 +46,7 @@ class LyricsShareCard extends StatelessWidget {
   Decoration _buildDecoration() {
     if (selectedStyle == LyricCardStyle.minimal) {
       return BoxDecoration(
-        color: ZypAuroraColors.ink2.withOpacity(0.85),
+        color: ZypColors.panel.withOpacity(0.85),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: Colors.white.withOpacity(0.08), width: 1),
       );
@@ -57,7 +57,7 @@ class LyricsShareCard extends StatelessWidget {
         return BoxDecoration(
           borderRadius: BorderRadius.circular(24),
           gradient: const LinearGradient(
-            colors: [ZypAuroraColors.cyan, ZypAuroraColors.pink, ZypAuroraColors.peach],
+            colors: [ZypColors.accent, ZypColors.accent, ZypColors.accent],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
@@ -92,7 +92,7 @@ class LyricsShareCard extends StatelessWidget {
       case 'obsidian':
       default:
         return BoxDecoration(
-          color: ZypAuroraColors.ink2,
+          color: ZypColors.panel,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(color: Colors.white.withOpacity(0.2), width: 1),
         );
@@ -440,7 +440,7 @@ class LyricsShareCard extends StatelessWidget {
                 decoration: BoxDecoration(
                   boxShadow: [
                     BoxShadow(
-                      color: ZypAuroraColors.pink.withOpacity(0.4),
+                      color: ZypColors.accent.withOpacity(0.4),
                       blurRadius: 20,
                       spreadRadius: 20,
                     ),
@@ -585,7 +585,7 @@ class LyricsShareCard extends StatelessWidget {
                       decoration: const BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: LinearGradient(
-                          colors: [ZypAuroraColors.cyan, ZypAuroraColors.pink, ZypAuroraColors.peach],
+                          colors: [ZypColors.accent, ZypColors.accent, ZypColors.accent],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                         ),

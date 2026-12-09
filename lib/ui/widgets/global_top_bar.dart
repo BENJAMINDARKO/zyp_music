@@ -1,4 +1,6 @@
+import '../../core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
@@ -15,9 +17,9 @@ class GlobalTopBar extends StatelessWidget implements PreferredSizeWidget {
       elevation: 0,
       leading: Padding(
         padding: const EdgeInsets.all(8.0),
-        child: Image.asset('assets/logo.png', height: 36),
+        child: SvgPicture.asset('assets/branding/zyp-music-mark.svg', height: 20, semanticsLabel: 'ZYP Music'),
       ),
-      leadingWidth: 52,
+      leadingWidth: 64,
       title: GestureDetector(
         onTap: () {
           Navigator.of(context).push(
@@ -27,7 +29,7 @@ class GlobalTopBar extends StatelessWidget implements PreferredSizeWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white10,
+            color: ZypColors.line,
             borderRadius: BorderRadius.circular(20),
           ),
           child: Row(

@@ -1,15 +1,15 @@
 {
   "Adadamu": {
     "neighbors": {
-      "Kpanlogo": 0.88,
-      "Adowa": 0.75
+      "Adowa": 0.75,
+      "Kpanlogo": 0.88
     }
   },
   "Adowa": {
     "neighbors": {
-      "Kete": 0.85,
+      "Adadamu": 0.75,
       "Fontomfrom": 0.8,
-      "Adadamu": 0.75
+      "Kete": 0.85
     }
   },
   "Afro-Fusion": {
@@ -17,101 +17,101 @@
       "Afrobeats": 0.8,
       "Afroswing": 0.78,
       "Amapiano": 0.75,
-      "Highlife": 0.72,
-      "Hiplife": 0.72,
       "Asakaa": 0.65,
       "Azonto": 0.68,
+      "Benga": 0.6,
+      "Bikutsi": 0.44,
       "Bongo Flava": 0.65,
-      "Gqom": 0.65,
       "Coupé-Décalé": 0.62,
+      "Dancehall": 0.52,
+      "Deep House": 0.52,
+      "Ethio-Jazz": 0.4,
+      "Gqom": 0.65,
+      "Highlife": 0.72,
+      "Hip-Hop": 0.45,
+      "Hiplife": 0.72,
+      "House": 0.5,
+      "Jit": 0.55,
       "Kuduro": 0.62,
-      "Soukous": 0.6,
       "Makossa": 0.58,
       "Mbalax": 0.58,
-      "House": 0.5,
+      "Ndombolo": 0.72,
       "R&B": 0.48,
-      "Dancehall": 0.52,
-      "Hip-Hop": 0.45,
-      "Ethio-Jazz": 0.4,
+      "Rai": 0.4,
       "Reggae": 0.45,
       "Soca": 0.45,
-      "Deep House": 0.52,
-      "Rai": 0.4,
-      "Ndombolo": 0.72,
-      "Bikutsi": 0.44,
-      "Benga": 0.6,
-      "Taarab": 0.34,
-      "Jit": 0.55
+      "Soukous": 0.6,
+      "Taarab": 0.34
     }
   },
   "Afrobeat (Fela)": {
     "neighbors": {
-      "Highlife": 0.6,
       "Funk": 0.82,
+      "Highlife": 0.6,
       "Nigerian Afrobeats": 0.4
     }
   },
   "Afrobeats": {
     "neighbors": {
-      "Amapiano": 0.72,
-      "Afroswing": 0.82,
       "Afro-Fusion": 0.8,
-      "Highlife": 0.78,
-      "Hiplife": 0.75,
+      "Afroswing": 0.82,
+      "Amapiano": 0.72,
       "Asakaa": 0.65,
       "Azonto": 0.72,
       "Bongo Flava": 0.65,
-      "Gqom": 0.55,
+      "Christian R&B": 0.35,
+      "Conscious Hip-Hop": 0.38,
+      "Contemporary Gospel": 0.38,
       "Coupé-Décalé": 0.58,
-      "Kuduro": 0.5,
-      "Dancehall": 0.52,
-      "Reggae": 0.45,
-      "R&B": 0.48,
-      "Hip-Hop": 0.42,
-      "Pop": 0.48,
       "Dance Pop": 0.45,
-      "Soca": 0.45,
-      "Soukous": 0.58,
+      "Dancehall": 0.52,
+      "Disco": 0.4,
+      "Drill": 0.42,
+      "Ethio-Jazz": 0.42,
+      "Funk": 0.42,
+      "Gospel": 0.35,
+      "Gqom": 0.55,
+      "Highlife": 0.78,
+      "Hip-Hop": 0.42,
+      "Hiplife": 0.75,
+      "Kuduro": 0.5,
+      "Latin Pop": 0.35,
       "Makossa": 0.55,
       "Mbalax": 0.55,
-      "Latin Pop": 0.35,
-      "Funk": 0.42,
-      "Trap": 0.45,
-      "Drill": 0.42,
-      "Conscious Hip-Hop": 0.38,
-      "Roots Reggae": 0.42,
-      "Reggaeton": 0.4,
-      "Soul": 0.42,
       "Neo-Soul": 0.4,
-      "Disco": 0.4,
-      "Gospel": 0.35,
-      "Contemporary Gospel": 0.38,
-      "Christian R&B": 0.35,
-      "Ethio-Jazz": 0.42,
-      "World Folk": 0.3,
+      "Nigerian Afrobeats": 0.94,
+      "Pop": 0.48,
+      "R&B": 0.48,
       "Rai": 0.42,
-      "Nigerian Afrobeats": 0.94
+      "Reggae": 0.45,
+      "Reggaeton": 0.4,
+      "Roots Reggae": 0.42,
+      "Soca": 0.45,
+      "Soukous": 0.58,
+      "Soul": 0.42,
+      "Trap": 0.45,
+      "World Folk": 0.3
     }
   },
   "Afroswing": {
     "neighbors": {
-      "Afrobeats": 0.82,
       "Afro-Fusion": 0.78,
-      "Hiplife": 0.65,
-      "Highlife": 0.65,
+      "Afrobeats": 0.82,
+      "Amapiano": 0.62,
       "Asakaa": 0.62,
       "Azonto": 0.6,
+      "Bongo Flava": 0.58,
       "Dancehall": 0.65,
-      "R&B": 0.65,
-      "UK Garage": 0.62,
-      "Hip-Hop": 0.55,
-      "Trap": 0.52,
       "Gqom": 0.5,
-      "Soul": 0.52,
+      "Highlife": 0.65,
+      "Hip-Hop": 0.55,
+      "Hiplife": 0.65,
       "Neo-Soul": 0.52,
       "Pop": 0.45,
-      "Amapiano": 0.62,
-      "Bongo Flava": 0.58
+      "R&B": 0.65,
+      "Soul": 0.52,
+      "Trap": 0.52,
+      "UK Garage": 0.62
     }
   },
   "Agbadza": {
@@ -126,181 +126,190 @@
       "Palmwine Highlife": 0.75
     }
   },
+  "Alternative Metal": {
+    "neighbors": {}
+  },
   "Alternative Rock": {
     "neighbors": {
-      "Rock": 0.85,
-      "Indie Rock": 0.88,
-      "Post-Punk": 0.75,
-      "Punk": 0.68,
-      "Pop Rock": 0.72,
-      "Classic Rock": 0.68,
-      "Hard Rock": 0.65,
-      "Shoegaze": 0.68,
-      "Post-Rock": 0.65,
-      "Garage Rock": 0.68,
-      "Progressive Rock": 0.6,
-      "Folk Rock": 0.6,
-      "Pop Punk": 0.65,
-      "Hardcore Punk": 0.55,
-      "Dream Pop": 0.58,
-      "Indie Pop": 0.68,
-      "Singer-Songwriter": 0.48,
-      "K-Indie": 0.68,
-      "Ska": 0.35,
-      "Pop": 0.48,
-      "Psychedelic Rock": 0.6,
-      "Surf Rock": 0.5,
-      "Nu Metal": 0.6,
-      "Metalcore": 0.55,
-      "Christian Rock": 0.62,
-      "Folk": 0.48,
       "Americana": 0.48,
-      "Indie Folk": 0.52,
-      "Slowcore": 0.52,
+      "Christian Rock": 0.62,
+      "Classic Rock": 0.68,
+      "Dream Pop": 0.58,
       "Emo": 0.6,
+      "Folk": 0.48,
+      "Folk Rock": 0.6,
+      "Garage Rock": 0.68,
+      "Hard Rock": 0.65,
+      "Hardcore Punk": 0.55,
+      "Indie Folk": 0.52,
+      "Indie Pop": 0.68,
+      "Indie Rock": 0.88,
+      "J-Rock": 0.6,
+      "K-Indie": 0.68,
+      "Metalcore": 0.55,
       "Midwest Emo": 0.62,
-      "J-Rock": 0.6
+      "Nu Metal": 0.6,
+      "Pop": 0.48,
+      "Pop Punk": 0.65,
+      "Pop Rock": 0.72,
+      "Post-Punk": 0.75,
+      "Post-Rock": 0.65,
+      "Progressive Rock": 0.6,
+      "Psychedelic Rock": 0.6,
+      "Punk": 0.68,
+      "Rock": 0.85,
+      "Shoegaze": 0.68,
+      "Singer-Songwriter": 0.48,
+      "Ska": 0.35,
+      "Slowcore": 0.52,
+      "Surf Rock": 0.5
     }
   },
   "Amapiano": {
     "neighbors": {
-      "Afrobeats": 0.72,
       "Afro-Fusion": 0.75,
-      "Gqom": 0.72,
-      "House": 0.68,
-      "Deep House": 0.65,
-      "Hiplife": 0.55,
+      "Afrobeats": 0.72,
       "Afroswing": 0.62,
-      "Highlife": 0.55,
-      "Dancehall": 0.45,
-      "EDM": 0.4,
-      "Techno": 0.35,
       "Asakaa": 0.48,
+      "Bacardi": 0.9,
+      "Dancehall": 0.45,
+      "Deep House": 0.65,
+      "EDM": 0.4,
+      "Gqom": 0.72,
+      "Highlife": 0.55,
+      "Hiplife": 0.55,
+      "House": 0.68,
+      "Kizomba": 0.52,
       "Kuduro": 0.5,
-      "UK Garage": 0.42,
+      "Kwaito": 0.84,
       "Lo-Fi": 0.35,
       "Nigerian Afrobeats": 0.68,
-      "Kizomba": 0.52,
-      "Bacardi": 0.9,
-      "Kwaito": 0.84,
       "Private School Piano": 0.88,
-      "Sgija": 0.82
+      "Sgija": 0.82,
+      "Techno": 0.35,
+      "UK Garage": 0.42
     }
   },
   "Ambient": {
     "neighbors": {
+      "Black Metal": 0.38,
+      "Bossa Nova": 0.32,
       "Chillout": 0.78,
-      "Lo-Fi": 0.65,
-      "IDM": 0.68,
+      "Classical": 0.5,
+      "Cloud Rap": 0.42,
+      "Cool Jazz": 0.4,
+      "Deep House": 0.52,
+      "Doom Metal": 0.42,
       "Dream Pop": 0.65,
-      "Shoegaze": 0.58,
-      "Post-Rock": 0.6,
-      "Slowcore": 0.58,
+      "Dub": 0.5,
+      "Film Score": 0.5,
+      "Free Jazz": 0.4,
+      "IDM": 0.68,
+      "Instrumental": 0.58,
+      "Jazz": 0.38,
+      "Lo-Fi": 0.65,
       "Minimalism": 0.7,
       "Modern Classical": 0.55,
-      "Soundtrack": 0.52,
-      "Film Score": 0.5,
-      "Vaporwave": 0.6,
-      "Synthwave": 0.52,
-      "Dub": 0.5,
-      "Instrumental": 0.58,
-      "Cloud Rap": 0.42,
-      "Bossa Nova": 0.32,
-      "Psychedelic Rock": 0.42,
-      "Black Metal": 0.38,
-      "Doom Metal": 0.42,
-      "Deep House": 0.52,
+      "Post-Rock": 0.6,
       "Progressive House": 0.45,
+      "Psychedelic Rock": 0.42,
+      "Shoegaze": 0.58,
+      "Slowcore": 0.58,
+      "Smooth Jazz": 0.45,
+      "Soundtrack": 0.52,
+      "Synthwave": 0.52,
       "Techno": 0.45,
       "Trance": 0.55,
-      "Jazz": 0.38,
-      "Smooth Jazz": 0.45,
-      "Cool Jazz": 0.4,
-      "Free Jazz": 0.4,
       "Tuvan Throat Singing": 0.42,
-      "Classical": 0.5
+      "Vaporwave": 0.6
     }
   },
   "Americana": {
     "neighbors": {
-      "Country": 0.82,
+      "Alternative Rock": 0.48,
       "Bluegrass": 0.78,
+      "Blues": 0.55,
+      "Celtic": 0.48,
+      "Classic Rock": 0.5,
+      "Country": 0.82,
+      "Delta Blues": 0.62,
+      "Desert Blues": 0.5,
+      "Electric Blues": 0.55,
       "Folk": 0.72,
       "Folk Rock": 0.7,
-      "Singer-Songwriter": 0.7,
-      "Indie Folk": 0.65,
-      "Blues": 0.55,
-      "Delta Blues": 0.62,
-      "Rock": 0.48,
-      "Classic Rock": 0.5,
-      "Celtic": 0.48,
-      "Alternative Rock": 0.48,
       "Gospel": 0.4,
-      "Electric Blues": 0.55,
-      "Desert Blues": 0.5
+      "Indie Folk": 0.65,
+      "Rock": 0.48,
+      "Singer-Songwriter": 0.7
     }
   },
   "Anime OST": {
     "neighbors": {
-      "J-Pop": 0.72,
-      "Soundtrack": 0.72,
-      "Film Score": 0.68,
-      "J-Rock": 0.65,
       "Bollywood": 0.42,
-      "Filmi": 0.4,
       "Classical": 0.4,
+      "Film Score": 0.68,
+      "Filmi": 0.4,
+      "Instrumental": 0.55,
+      "J-Pop": 0.72,
+      "J-Rock": 0.65,
       "K-Pop": 0.5,
       "Pop": 0.45,
-      "Instrumental": 0.55
+      "Soundtrack": 0.72
     }
+  },
+  "Apala": {
+    "neighbors": {}
   },
   "Arabic Classical": {
     "neighbors": {
       "Taarab": 0.82
     }
   },
+  "Art Rock": {
+    "neighbors": {}
+  },
   "Asakaa": {
     "neighbors": {
-      "Hiplife": 0.8,
-      "Drill": 0.85,
-      "Hip-Hop": 0.65,
-      "Afrobeats": 0.65,
       "Afro-Fusion": 0.65,
-      "Trap": 0.7,
-      "UK Garage": 0.52,
-      "Highlife": 0.58,
+      "Afrobeats": 0.65,
+      "Afroswing": 0.62,
+      "Amapiano": 0.48,
+      "Asorkpor": 0.55,
       "Azonto": 0.68,
-      "Gqom": 0.5,
       "Bongo Flava": 0.48,
       "Dancehall": 0.45,
-      "Amapiano": 0.48,
+      "Drill": 0.85,
+      "Gqom": 0.5,
+      "Highlife": 0.58,
+      "Hip-Hop": 0.65,
+      "Hiplife": 0.8,
       "R&B": 0.42,
-      "Afroswing": 0.62,
-      "Asorkpor": 0.55
+      "Trap": 0.7,
+      "UK Garage": 0.52
     }
   },
   "Asorkpor": {
     "neighbors": {
-      "Azonto": 0.88,
-      "Hiplife": 0.75,
-      "Highlife": 0.7,
       "Asakaa": 0.55,
-      "Gqom": 0.6
+      "Azonto": 0.88,
+      "Gqom": 0.6,
+      "Highlife": 0.7,
+      "Hiplife": 0.75
     }
   },
   "Azonto": {
     "neighbors": {
-      "Hiplife": 0.78,
-      "Afrobeats": 0.72,
-      "Highlife": 0.65,
-      "Asakaa": 0.68,
       "Afro-Fusion": 0.68,
+      "Afrobeats": 0.72,
       "Afroswing": 0.6,
-      "Dancehall": 0.52,
-      "Gqom": 0.45,
+      "Asakaa": 0.68,
+      "Asorkpor": 0.88,
       "Bongo Flava": 0.5,
       "Dance Pop": 0.4,
-      "Asorkpor": 0.88
+      "Dancehall": 0.52,
+      "Gqom": 0.45,
+      "Highlife": 0.65,
+      "Hiplife": 0.78
     }
   },
   "Bacardi": {
@@ -311,202 +320,205 @@
   },
   "Bachata": {
     "neighbors": {
-      "Merengue": 0.78,
-      "Salsa": 0.68,
-      "Latin Pop": 0.72,
-      "Cumbia": 0.62,
       "Bolero": 0.65,
-      "Reggaeton": 0.55,
       "Bossa Nova": 0.55,
+      "Cumbia": 0.62,
       "Latin Jazz": 0.58,
+      "Latin Pop": 0.72,
+      "Merengue": 0.78,
+      "Pop": 0.45,
       "R&B": 0.42,
-      "Pop": 0.45
+      "Reggaeton": 0.55,
+      "Salsa": 0.68
     }
+  },
+  "Ballad": {
+    "neighbors": {}
   },
   "Baroque": {
     "neighbors": {
       "Classical": 0.88,
-      "Romantic Era Classical": 0.8,
-      "Modern Classical": 0.65,
-      "Minimalism": 0.6,
-      "Instrumental": 0.6,
       "Film Score": 0.52,
-      "Jazz": 0.35
+      "Instrumental": 0.6,
+      "Jazz": 0.35,
+      "Minimalism": 0.6,
+      "Modern Classical": 0.65,
+      "Romantic Era Classical": 0.8
     }
   },
   "Bebop": {
     "neighbors": {
-      "Jazz": 0.85,
+      "Blues": 0.55,
+      "Bossa Nova": 0.62,
       "Cool Jazz": 0.8,
       "Free Jazz": 0.72,
-      "Latin Jazz": 0.6,
+      "Jazz": 0.85,
       "Jazz Fusion": 0.68,
+      "Jazz-Hop": 0.6,
+      "Latin Jazz": 0.6,
       "Smooth Jazz": 0.65,
-      "Blues": 0.55,
-      "Soul": 0.52,
-      "Bossa Nova": 0.62,
-      "Jazz-Hop": 0.6
+      "Soul": 0.52
     }
   },
   "Benga": {
     "neighbors": {
+      "Afro-Fusion": 0.6,
       "Highlife": 0.52,
       "Soukous": 0.7,
-      "Afro-Fusion": 0.6,
       "Sungura": 0.65
     }
   },
   "Bikutsi": {
     "neighbors": {
+      "Afro-Fusion": 0.44,
       "Makossa": 0.74,
-      "Traditional Fang": 0.88,
-      "Afro-Fusion": 0.44
+      "Traditional Fang": 0.88
     }
   },
   "Black Metal": {
     "neighbors": {
-      "Heavy Metal": 0.72,
-      "Death Metal": 0.78,
-      "Thrash Metal": 0.72,
-      "Doom Metal": 0.68,
-      "Post-Rock": 0.45,
       "Ambient": 0.38,
+      "Death Metal": 0.78,
+      "Doom Metal": 0.68,
+      "Hardcore Punk": 0.5,
+      "Heavy Metal": 0.72,
       "Metalcore": 0.62,
+      "Post-Rock": 0.45,
       "Power Metal": 0.58,
       "Progressive Rock": 0.42,
-      "Hardcore Punk": 0.5,
-      "Screamo": 0.45
+      "Screamo": 0.45,
+      "Thrash Metal": 0.72
     }
   },
   "Bluegrass": {
     "neighbors": {
-      "Country": 0.78,
       "Americana": 0.78,
-      "Folk": 0.68,
-      "Celtic": 0.65,
-      "Folk Rock": 0.62,
-      "Singer-Songwriter": 0.58,
-      "Delta Blues": 0.52,
       "Blues": 0.5,
-      "World Folk": 0.5,
+      "Celtic": 0.65,
+      "Country": 0.78,
+      "Delta Blues": 0.52,
+      "Folk": 0.68,
+      "Folk Rock": 0.62,
       "Indie Folk": 0.55,
-      "Traditional Gospel": 0.42
+      "Singer-Songwriter": 0.58,
+      "Traditional Gospel": 0.42,
+      "World Folk": 0.5
     }
   },
   "Blues": {
     "neighbors": {
-      "Delta Blues": 0.88,
-      "Electric Blues": 0.85,
-      "Jazz": 0.68,
-      "Soul": 0.65,
-      "Rock": 0.52,
-      "Classic Rock": 0.65,
-      "Hard Rock": 0.6,
-      "Folk": 0.52,
-      "Country": 0.52,
-      "Funk": 0.55,
-      "R&B": 0.55,
-      "Gospel": 0.52,
       "Americana": 0.55,
+      "Bebop": 0.55,
+      "Bluegrass": 0.5,
+      "Blues Rock": 0.7,
+      "Classic Rock": 0.65,
+      "Cool Jazz": 0.52,
+      "Country": 0.52,
+      "Delta Blues": 0.88,
+      "Desert Blues": 0.8,
+      "Electric Blues": 0.85,
+      "Ethio-Jazz": 0.42,
+      "Fado": 0.38,
+      "Folk": 0.52,
+      "Funk": 0.55,
+      "Garage Rock": 0.52,
+      "Gospel": 0.52,
+      "Hard Rock": 0.6,
+      "Instrumental": 0.45,
+      "Jazz": 0.68,
       "Jazz Fusion": 0.55,
       "Motown": 0.52,
-      "Blues Rock": 0.7,
-      "Roots Reggae": 0.35,
-      "Garage Rock": 0.52,
       "Neo-Soul": 0.55,
-      "Traditional Gospel": 0.55,
-      "Bebop": 0.55,
-      "Cool Jazz": 0.52,
-      "Ethio-Jazz": 0.42,
-      "Bluegrass": 0.5,
+      "R&B": 0.55,
+      "Rock": 0.52,
+      "Roots Reggae": 0.35,
       "Singer-Songwriter": 0.48,
-      "Fado": 0.38,
-      "Instrumental": 0.45,
-      "Desert Blues": 0.8
+      "Soul": 0.65,
+      "Traditional Gospel": 0.55
     }
   },
   "Blues Rock": {
     "neighbors": {
-      "Rock": 0.72,
-      "Hard Rock": 0.72,
-      "Classic Rock": 0.7,
-      "Electric Blues": 0.78,
       "Blues": 0.7,
+      "Classic Rock": 0.7,
       "Delta Blues": 0.55,
-      "Psychedelic Rock": 0.58
+      "Electric Blues": 0.78,
+      "Hard Rock": 0.72,
+      "Psychedelic Rock": 0.58,
+      "Rock": 0.72
     }
   },
   "Bolero": {
     "neighbors": {
-      "Salsa": 0.62,
       "Bachata": 0.65,
-      "Merengue": 0.58,
-      "Latin Pop": 0.6,
-      "Latin Jazz": 0.58,
       "Bossa Nova": 0.6,
-      "Mariachi": 0.52,
-      "Jazz": 0.48,
-      "Soul": 0.42,
-      "Folk": 0.35,
       "Cumbia": 0.52,
       "Fado": 0.48,
-      "Flamenco": 0.45
+      "Flamenco": 0.45,
+      "Folk": 0.35,
+      "Jazz": 0.48,
+      "Latin Jazz": 0.58,
+      "Latin Pop": 0.6,
+      "Mariachi": 0.52,
+      "Merengue": 0.58,
+      "Salsa": 0.62,
+      "Soul": 0.42
     }
   },
   "Bollywood": {
     "neighbors": {
-      "Filmi": 0.82,
       "Anime OST": 0.42,
-      "Latin Pop": 0.35,
-      "Pop": 0.45,
-      "Dance Pop": 0.42,
-      "Folk": 0.38,
-      "Classical": 0.38,
-      "World Folk": 0.35,
-      "R&B": 0.3,
       "C-Pop": 0.35,
-      "Mandopop": 0.38
+      "Classical": 0.38,
+      "Dance Pop": 0.42,
+      "Filmi": 0.82,
+      "Folk": 0.38,
+      "Latin Pop": 0.35,
+      "Mandopop": 0.38,
+      "Pop": 0.45,
+      "R&B": 0.3,
+      "World Folk": 0.35
     }
   },
   "Bongo Flava": {
     "neighbors": {
-      "Afrobeats": 0.65,
-      "Hiplife": 0.55,
-      "Highlife": 0.6,
       "Afro-Fusion": 0.65,
+      "Afrobeats": 0.65,
       "Afroswing": 0.58,
-      "Dancehall": 0.58,
-      "Reggae": 0.52,
-      "Gqom": 0.45,
-      "Soukous": 0.55,
-      "Makossa": 0.52,
       "Asakaa": 0.48,
-      "Pop": 0.4,
-      "R&B": 0.42,
-      "Hip-Hop": 0.4,
       "Azonto": 0.5,
       "Coupé-Décalé": 0.5,
+      "Dancehall": 0.58,
+      "Gqom": 0.45,
+      "Highlife": 0.6,
+      "Hip-Hop": 0.4,
+      "Hiplife": 0.55,
+      "Makossa": 0.52,
+      "Pop": 0.4,
+      "R&B": 0.42,
+      "Reggae": 0.52,
+      "Singeli": 0.5,
       "Soca": 0.42,
-      "Singeli": 0.5
+      "Soukous": 0.55
     }
   },
   "Boom Bap": {
     "neighbors": {
-      "Hip-Hop": 0.9,
-      "Trap": 0.7,
-      "Drill": 0.68,
-      "Gangsta Rap": 0.78,
-      "Conscious Hip-Hop": 0.88,
-      "Underground Hip-Hop": 0.88,
-      "Jazz-Hop": 0.75,
-      "Cloud Rap": 0.65,
       "Christian Hip-Hop": 0.72,
-      "Soul": 0.52,
+      "Cloud Rap": 0.65,
+      "Conscious Hip-Hop": 0.88,
+      "Drill": 0.68,
       "Funk": 0.48,
+      "Gangsta Rap": 0.78,
+      "Hip-Hop": 0.9,
       "Jazz": 0.45,
-      "R&B": 0.52,
+      "Jazz-Hop": 0.75,
+      "Lo-Fi": 0.55,
       "Neo-Soul": 0.5,
-      "Lo-Fi": 0.55
+      "R&B": 0.52,
+      "Soul": 0.52,
+      "Trap": 0.7,
+      "Underground Hip-Hop": 0.88
     }
   },
   "Borborbor": {
@@ -518,936 +530,963 @@
   },
   "Bossa Nova": {
     "neighbors": {
-      "Latin Jazz": 0.75,
-      "Jazz": 0.72,
-      "Salsa": 0.6,
+      "Ambient": 0.32,
+      "Bachata": 0.55,
+      "Bebop": 0.62,
       "Bolero": 0.6,
       "Cool Jazz": 0.65,
-      "Jazz Fusion": 0.6,
-      "Latin Pop": 0.55,
-      "Bachata": 0.55,
       "Folk": 0.45,
-      "Soul": 0.45,
+      "Jazz": 0.72,
+      "Jazz Fusion": 0.6,
+      "Latin Jazz": 0.75,
+      "Latin Pop": 0.55,
+      "Salsa": 0.6,
       "Smooth Jazz": 0.58,
-      "Ambient": 0.32,
-      "Bebop": 0.62
+      "Soul": 0.45
     }
+  },
+  "Britpop": {
+    "neighbors": {}
+  },
+  "Broken Beat": {
+    "neighbors": {}
   },
   "Bubblegum Pop": {
     "neighbors": {
-      "Teen Pop": 0.88,
-      "Pop": 0.75,
       "Dance Pop": 0.68,
-      "K-Pop": 0.65,
       "Indie Pop": 0.52,
-      "Pop Rock": 0.55
+      "K-Pop": 0.65,
+      "Pop": 0.75,
+      "Pop Rock": 0.55,
+      "Teen Pop": 0.88
     }
   },
   "Burger Highlife": {
     "neighbors": {
-      "Modern Highlife": 0.94,
       "Dance Band Highlife": 0.9,
-      "Hiplife": 0.72,
-      "Gospel Highlife": 0.76,
-      "Highlife": 0.85,
-      "Palmwine Highlife": 0.82,
       "Early Highlife": 0.86,
+      "Gospel Highlife": 0.76,
       "Guitar Band Highlife": 0.76,
+      "Highlife": 0.85,
+      "Hiplife": 0.72,
+      "Modern Highlife": 0.94,
+      "Palmwine Highlife": 0.82,
       "Praise Gospel Ghana": 0.76
     }
   },
   "C-Pop": {
     "neighbors": {
-      "Mandopop": 0.85,
+      "Bollywood": 0.35,
       "Cantopop": 0.82,
-      "K-Pop": 0.68,
-      "J-Pop": 0.65,
-      "Pop": 0.6,
       "Dance Pop": 0.55,
-      "Bollywood": 0.35
+      "J-Pop": 0.65,
+      "K-Pop": 0.68,
+      "Mandopop": 0.85,
+      "Pop": 0.6
     }
   },
   "CCM": {
     "neighbors": {
-      "Contemporary Worship": 0.82,
-      "Gospel": 0.68,
-      "Contemporary Gospel": 0.68,
-      "Christian Rock": 0.75,
-      "Christian Metal": 0.52,
       "Christian Hip-Hop": 0.65,
+      "Christian Metal": 0.52,
       "Christian R&B": 0.65,
-      "Pop": 0.42,
-      "Traditional Gospel": 0.55,
+      "Christian Rock": 0.75,
+      "Contemporary Gospel": 0.68,
+      "Contemporary Worship": 0.82,
       "Folk": 0.4,
+      "Gospel": 0.68,
       "Indie Pop": 0.42,
-      "Rock": 0.45
+      "Pop": 0.42,
+      "Rock": 0.45,
+      "Traditional Gospel": 0.55
     }
   },
   "Cantopop": {
     "neighbors": {
       "C-Pop": 0.82,
-      "Mandopop": 0.8,
-      "K-Pop": 0.62,
       "J-Pop": 0.6,
+      "K-Pop": 0.62,
+      "Mandopop": 0.8,
       "Pop": 0.58
     }
   },
   "Celtic": {
     "neighbors": {
-      "Folk": 0.68,
-      "World Folk": 0.68,
-      "Bluegrass": 0.65,
-      "Folk Rock": 0.58,
       "Americana": 0.48,
-      "Country": 0.4,
+      "Bluegrass": 0.65,
       "Classical": 0.38,
+      "Country": 0.4,
+      "Fado": 0.4,
+      "Flamenco": 0.38,
+      "Folk": 0.68,
+      "Folk Rock": 0.58,
       "Indie Folk": 0.52,
       "Klezmer": 0.45,
-      "Fado": 0.4,
-      "Flamenco": 0.38
+      "World Folk": 0.68
     }
   },
   "Chillout": {
     "neighbors": {
-      "Lo-Fi": 0.8,
       "Ambient": 0.78,
-      "IDM": 0.62,
-      "Vaporwave": 0.65,
-      "Synthwave": 0.58,
-      "Dream Pop": 0.6,
-      "Shoegaze": 0.52,
-      "Deep House": 0.62,
-      "Jazz": 0.48,
-      "Soul": 0.48,
-      "Neo-Soul": 0.52,
-      "Jazz-Hop": 0.6,
-      "Post-Rock": 0.55,
-      "Slowcore": 0.55,
-      "Dub": 0.45,
-      "R&B": 0.42,
       "Cloud Rap": 0.58,
+      "Deep House": 0.62,
+      "Dream Pop": 0.6,
+      "Dub": 0.45,
       "Dubstep": 0.48,
+      "IDM": 0.62,
+      "Jazz": 0.48,
+      "Jazz-Hop": 0.6,
+      "Lo-Fi": 0.8,
+      "Minimalism": 0.52,
+      "Neo-Soul": 0.52,
+      "Post-Rock": 0.55,
+      "R&B": 0.42,
+      "Shoegaze": 0.52,
+      "Slowcore": 0.55,
       "Smooth Jazz": 0.5,
-      "Minimalism": 0.52
+      "Soul": 0.48,
+      "Synthwave": 0.58,
+      "Vaporwave": 0.65
     }
   },
   "Chimurenga": {
     "neighbors": {
-      "Sungura": 0.75,
       "Jit": 0.7,
+      "Sungura": 0.75,
       "Traditional Shona": 0.88
     }
   },
+  "Choral": {
+    "neighbors": {}
+  },
   "Christian Hip-Hop": {
     "neighbors": {
-      "Hip-Hop": 0.75,
       "Boom Bap": 0.72,
-      "Conscious Hip-Hop": 0.72,
-      "Underground Hip-Hop": 0.68,
-      "Trap": 0.68,
-      "Drill": 0.6,
+      "CCM": 0.65,
+      "Christian Metal": 0.4,
+      "Christian R&B": 0.72,
+      "Christian Rock": 0.45,
       "Cloud Rap": 0.6,
+      "Conscious Hip-Hop": 0.72,
+      "Contemporary Gospel": 0.72,
+      "Contemporary Worship": 0.58,
+      "Drill": 0.6,
       "Gangsta Rap": 0.5,
       "Gospel": 0.8,
-      "Contemporary Gospel": 0.72,
-      "Traditional Gospel": 0.65,
-      "CCM": 0.65,
-      "Contemporary Worship": 0.58,
-      "Christian R&B": 0.72,
+      "Hip-Hop": 0.75,
       "R&B": 0.55,
       "Soul": 0.52,
-      "Christian Metal": 0.4,
-      "Christian Rock": 0.45
+      "Traditional Gospel": 0.65,
+      "Trap": 0.68,
+      "Underground Hip-Hop": 0.68
     }
   },
   "Christian Metal": {
     "neighbors": {
+      "CCM": 0.52,
+      "Christian Hip-Hop": 0.4,
+      "Christian Rock": 0.72,
+      "Hard Rock": 0.62,
       "Heavy Metal": 0.72,
       "Metalcore": 0.68,
-      "Thrash Metal": 0.6,
-      "Power Metal": 0.62,
-      "Christian Rock": 0.72,
-      "CCM": 0.52,
-      "Hard Rock": 0.62,
       "Nu Metal": 0.6,
-      "Christian Hip-Hop": 0.4
+      "Power Metal": 0.62,
+      "Thrash Metal": 0.6
     }
   },
   "Christian R&B": {
     "neighbors": {
-      "Gospel": 0.78,
+      "Afrobeats": 0.35,
+      "CCM": 0.65,
+      "Christian Hip-Hop": 0.72,
       "Contemporary Gospel": 0.78,
+      "Contemporary Worship": 0.6,
+      "Gospel": 0.78,
+      "Neo-Soul": 0.62,
+      "Pop": 0.52,
       "R&B": 0.75,
       "Soul": 0.65,
-      "Neo-Soul": 0.62,
-      "Christian Hip-Hop": 0.72,
-      "CCM": 0.65,
-      "Contemporary Worship": 0.6,
-      "Traditional Gospel": 0.6,
-      "Pop": 0.52,
-      "Afrobeats": 0.35
+      "Traditional Gospel": 0.6
     }
   },
   "Christian Rock": {
     "neighbors": {
-      "CCM": 0.75,
-      "Contemporary Worship": 0.7,
-      "Christian Metal": 0.72,
-      "Rock": 0.68,
       "Alternative Rock": 0.62,
-      "Pop Rock": 0.62,
-      "Hard Rock": 0.58,
-      "Gospel": 0.55,
-      "Contemporary Gospel": 0.5,
+      "CCM": 0.75,
       "Christian Hip-Hop": 0.45,
-      "Indie Rock": 0.55
+      "Christian Metal": 0.72,
+      "Contemporary Gospel": 0.5,
+      "Contemporary Worship": 0.7,
+      "Gospel": 0.55,
+      "Hard Rock": 0.58,
+      "Indie Rock": 0.55,
+      "Pop Rock": 0.62,
+      "Rock": 0.68
     }
   },
   "Classic Rock": {
     "neighbors": {
-      "Rock": 0.85,
-      "Hard Rock": 0.8,
-      "Progressive Rock": 0.75,
-      "Blues": 0.65,
-      "Folk Rock": 0.62,
-      "Psychedelic Rock": 0.72,
-      "Pop Rock": 0.65,
-      "Punk": 0.55,
       "Alternative Rock": 0.68,
-      "Garage Rock": 0.68,
-      "Surf Rock": 0.62,
-      "Heavy Metal": 0.6,
+      "Americana": 0.5,
+      "Blues": 0.65,
       "Blues Rock": 0.7,
-      "Power Metal": 0.52,
-      "Jazz": 0.35,
-      "Electric Blues": 0.65,
       "Country": 0.52,
-      "Americana": 0.5
+      "Electric Blues": 0.65,
+      "Folk Rock": 0.62,
+      "Garage Rock": 0.68,
+      "Hard Rock": 0.8,
+      "Heavy Metal": 0.6,
+      "Jazz": 0.35,
+      "Pop Rock": 0.65,
+      "Power Metal": 0.52,
+      "Progressive Rock": 0.75,
+      "Psychedelic Rock": 0.72,
+      "Punk": 0.55,
+      "Rock": 0.85,
+      "Surf Rock": 0.62
     }
   },
   "Classical": {
     "neighbors": {
-      "Baroque": 0.88,
-      "Romantic Era Classical": 0.88,
-      "Modern Classical": 0.82,
-      "Minimalism": 0.72,
-      "Film Score": 0.65,
-      "Soundtrack": 0.6,
-      "Instrumental": 0.65,
-      "Post-Rock": 0.42,
       "Ambient": 0.5,
-      "Jazz": 0.38,
-      "Folk": 0.32,
-      "Progressive Rock": 0.4,
-      "Celtic": 0.38,
-      "World Folk": 0.35,
-      "Bollywood": 0.38,
-      "Filmi": 0.38,
       "Anime OST": 0.4,
-      "Tuvan Throat Singing": 0.28,
-      "Klezmer": 0.35,
+      "Baroque": 0.88,
+      "Bollywood": 0.38,
+      "Celtic": 0.38,
       "Fado": 0.38,
-      "Flamenco": 0.42
+      "Film Score": 0.65,
+      "Filmi": 0.38,
+      "Flamenco": 0.42,
+      "Folk": 0.32,
+      "Instrumental": 0.65,
+      "Jazz": 0.38,
+      "Klezmer": 0.35,
+      "Minimalism": 0.72,
+      "Modern Classical": 0.82,
+      "Post-Rock": 0.42,
+      "Progressive Rock": 0.4,
+      "Romantic Era Classical": 0.88,
+      "Soundtrack": 0.6,
+      "Tuvan Throat Singing": 0.28,
+      "World Folk": 0.35
     }
   },
   "Cloud Rap": {
     "neighbors": {
-      "Hip-Hop": 0.75,
-      "Trap": 0.72,
-      "Underground Hip-Hop": 0.72,
-      "Boom Bap": 0.65,
-      "Conscious Hip-Hop": 0.68,
-      "Lo-Fi": 0.65,
-      "Chillout": 0.58,
-      "R&B": 0.55,
-      "Neo-Soul": 0.58,
-      "Dream Pop": 0.45,
       "Ambient": 0.42,
-      "Shoegaze": 0.32,
+      "Boom Bap": 0.65,
+      "Chillout": 0.58,
       "Christian Hip-Hop": 0.6,
+      "Conscious Hip-Hop": 0.68,
+      "Dream Pop": 0.45,
       "Drill": 0.6,
-      "Gangsta Rap": 0.55
+      "Gangsta Rap": 0.55,
+      "Hip-Hop": 0.75,
+      "Lo-Fi": 0.65,
+      "Neo-Soul": 0.58,
+      "R&B": 0.55,
+      "Shoegaze": 0.32,
+      "Trap": 0.72,
+      "Underground Hip-Hop": 0.72
     }
   },
   "Coladeira": {
     "neighbors": {
-      "Morna": 0.85,
       "Funaná": 0.75,
+      "Morna": 0.85,
       "Salsa": 0.5
     }
   },
   "Congolese Rumba": {
     "neighbors": {
-      "Soukous": 0.95,
-      "Ndombolo": 0.84,
       "Highlife": 0.74,
-      "Makossa": 0.7
+      "Makossa": 0.7,
+      "Ndombolo": 0.84,
+      "Soukous": 0.95
     }
   },
   "Conscious Hip-Hop": {
     "neighbors": {
-      "Hip-Hop": 0.88,
-      "Boom Bap": 0.88,
-      "Underground Hip-Hop": 0.88,
-      "Jazz-Hop": 0.72,
-      "Christian Hip-Hop": 0.72,
-      "Gangsta Rap": 0.6,
-      "Trap": 0.65,
-      "Drill": 0.6,
-      "Cloud Rap": 0.68,
-      "R&B": 0.55,
-      "Neo-Soul": 0.58,
-      "Soul": 0.52,
       "Afrobeats": 0.38,
-      "Reggae": 0.35
+      "Boom Bap": 0.88,
+      "Christian Hip-Hop": 0.72,
+      "Cloud Rap": 0.68,
+      "Drill": 0.6,
+      "Gangsta Rap": 0.6,
+      "Hip-Hop": 0.88,
+      "Jazz-Hop": 0.72,
+      "Neo-Soul": 0.58,
+      "R&B": 0.55,
+      "Reggae": 0.35,
+      "Soul": 0.52,
+      "Trap": 0.65,
+      "Underground Hip-Hop": 0.88
     }
   },
   "Contemporary Gospel": {
     "neighbors": {
+      "Afrobeats": 0.38,
+      "CCM": 0.68,
+      "Christian Hip-Hop": 0.72,
+      "Christian R&B": 0.78,
+      "Christian Rock": 0.5,
+      "Contemporary Worship": 0.65,
       "Gospel": 0.85,
-      "Traditional Gospel": 0.78,
+      "Hip-Hop": 0.42,
+      "Neo-Soul": 0.58,
+      "Pop": 0.45,
       "R&B": 0.6,
       "Soul": 0.62,
-      "Neo-Soul": 0.58,
-      "Christian Hip-Hop": 0.72,
-      "CCM": 0.68,
-      "Contemporary Worship": 0.65,
-      "Christian R&B": 0.78,
-      "Afrobeats": 0.38,
-      "Pop": 0.45,
-      "Hip-Hop": 0.42,
-      "Christian Rock": 0.5
+      "Traditional Gospel": 0.78
     }
   },
   "Contemporary Worship": {
     "neighbors": {
       "CCM": 0.82,
-      "Gospel": 0.62,
-      "Contemporary Gospel": 0.65,
-      "Christian Rock": 0.7,
       "Christian Hip-Hop": 0.58,
       "Christian R&B": 0.6,
-      "Pop": 0.4,
-      "Traditional Gospel": 0.55,
-      "Indie Pop": 0.45,
+      "Christian Rock": 0.7,
+      "Contemporary Gospel": 0.65,
       "Folk": 0.4,
+      "Gospel": 0.62,
+      "Indie Pop": 0.45,
+      "Pop": 0.4,
+      "R&B": 0.48,
       "Singer-Songwriter": 0.38,
-      "R&B": 0.48
+      "Traditional Gospel": 0.55
     }
   },
   "Cool Jazz": {
     "neighbors": {
-      "Jazz": 0.85,
-      "Bebop": 0.8,
-      "Bossa Nova": 0.65,
-      "Smooth Jazz": 0.75,
-      "Jazz Fusion": 0.72,
-      "Latin Jazz": 0.62,
-      "Free Jazz": 0.65,
-      "Blues": 0.52,
-      "Soul": 0.48,
       "Ambient": 0.4,
-      "Jazz-Hop": 0.6
+      "Bebop": 0.8,
+      "Blues": 0.52,
+      "Bossa Nova": 0.65,
+      "Free Jazz": 0.65,
+      "Jazz": 0.85,
+      "Jazz Fusion": 0.72,
+      "Jazz-Hop": 0.6,
+      "Latin Jazz": 0.62,
+      "Smooth Jazz": 0.75,
+      "Soul": 0.48
     }
   },
   "Country": {
     "neighbors": {
-      "Bluegrass": 0.78,
       "Americana": 0.82,
+      "Bluegrass": 0.78,
+      "Blues": 0.52,
+      "Celtic": 0.4,
+      "Classic Rock": 0.52,
+      "Delta Blues": 0.6,
       "Folk": 0.65,
       "Folk Rock": 0.6,
-      "Singer-Songwriter": 0.62,
-      "Classic Rock": 0.52,
-      "Rock": 0.38,
-      "Blues": 0.52,
-      "Delta Blues": 0.6,
-      "Pop": 0.4,
       "Gospel": 0.45,
-      "Traditional Gospel": 0.42,
-      "Celtic": 0.4,
       "Indie Folk": 0.52,
-      "Mariachi": 0.3
+      "Mariachi": 0.3,
+      "Pop": 0.4,
+      "Rock": 0.38,
+      "Singer-Songwriter": 0.62,
+      "Traditional Gospel": 0.42
     }
   },
   "Coupé-Décalé": {
     "neighbors": {
-      "Afrobeats": 0.58,
       "Afro-Fusion": 0.62,
-      "Soukous": 0.6,
-      "Makossa": 0.58,
-      "Mbalax": 0.55,
+      "Afrobeats": 0.58,
+      "Bongo Flava": 0.5,
+      "Dance Pop": 0.38,
+      "Dancehall": 0.48,
       "Highlife": 0.52,
       "Kuduro": 0.52,
-      "Dancehall": 0.48,
-      "Bongo Flava": 0.5,
-      "Dance Pop": 0.38
+      "Makossa": 0.58,
+      "Mbalax": 0.55,
+      "Soukous": 0.6
     }
   },
   "Cumbia": {
     "neighbors": {
-      "Salsa": 0.68,
-      "Merengue": 0.65,
       "Bachata": 0.62,
-      "Latin Pop": 0.65,
-      "Reggaeton": 0.55,
-      "Mariachi": 0.5,
       "Bolero": 0.52,
-      "Latin Jazz": 0.52,
       "Dance Pop": 0.42,
+      "Latin Jazz": 0.52,
+      "Latin Pop": 0.65,
+      "Mariachi": 0.5,
+      "Merengue": 0.65,
+      "Reggaeton": 0.55,
+      "Salsa": 0.68,
       "Soca": 0.42
     }
   },
   "Dance Band Highlife": {
     "neighbors": {
-      "Early Highlife": 0.96,
       "Burger Highlife": 0.9,
-      "Modern Highlife": 0.91,
+      "Early Highlife": 0.96,
       "Gospel Highlife": 0.82,
+      "Guitar Band Highlife": 0.84,
       "Highlife": 0.8,
-      "Guitar Band Highlife": 0.84
+      "Modern Highlife": 0.91
     }
   },
   "Dance Pop": {
     "neighbors": {
-      "Pop": 0.85,
-      "Electropop": 0.8,
-      "Synthpop": 0.72,
-      "EDM": 0.72,
-      "House": 0.65,
-      "Teen Pop": 0.75,
-      "Bubblegum Pop": 0.68,
-      "Future Bass": 0.62,
-      "K-Pop": 0.68,
-      "Disco": 0.6,
-      "R&B": 0.55,
-      "Indie Pop": 0.6,
-      "Latin Pop": 0.62,
-      "Reggaeton": 0.55,
-      "Trap": 0.35,
       "Afrobeats": 0.45,
       "Azonto": 0.4,
-      "Coupé-Décalé": 0.38,
-      "Soca": 0.4,
-      "Merengue": 0.4,
-      "Cumbia": 0.42,
-      "J-Pop": 0.62,
-      "C-Pop": 0.55,
       "Bollywood": 0.42,
-      "Rai": 0.35
+      "Bubblegum Pop": 0.68,
+      "C-Pop": 0.55,
+      "Coupé-Décalé": 0.38,
+      "Cumbia": 0.42,
+      "Disco": 0.6,
+      "EDM": 0.72,
+      "Electropop": 0.8,
+      "Future Bass": 0.62,
+      "House": 0.65,
+      "Indie Pop": 0.6,
+      "J-Pop": 0.62,
+      "K-Pop": 0.68,
+      "Latin Pop": 0.62,
+      "Merengue": 0.4,
+      "Pop": 0.85,
+      "R&B": 0.55,
+      "Rai": 0.35,
+      "Reggaeton": 0.55,
+      "Soca": 0.4,
+      "Synthpop": 0.72,
+      "Teen Pop": 0.75,
+      "Trap": 0.35
     }
+  },
+  "Dance Punk": {
+    "neighbors": {}
   },
   "Dancehall": {
     "neighbors": {
-      "Reggae": 0.82,
-      "Roots Reggae": 0.72,
-      "Dub": 0.68,
-      "Ska": 0.62,
-      "Soca": 0.6,
-      "Reggaeton": 0.65,
-      "Hip-Hop": 0.42,
-      "Trap": 0.45,
+      "Afro-Fusion": 0.52,
       "Afrobeats": 0.52,
       "Afroswing": 0.65,
-      "Bongo Flava": 0.58,
-      "R&B": 0.45,
-      "Afro-Fusion": 0.52,
-      "Asakaa": 0.45,
-      "UK Garage": 0.42,
       "Amapiano": 0.45,
-      "Hiplife": 0.48,
+      "Asakaa": 0.45,
       "Azonto": 0.52,
+      "Bongo Flava": 0.58,
       "Coupé-Décalé": 0.48,
+      "Dub": 0.68,
+      "Hip-Hop": 0.42,
+      "Hiplife": 0.48,
+      "Jungle": 0.42,
       "Kuduro": 0.48,
       "Latin Pop": 0.4,
-      "Jungle": 0.42,
+      "Makossa": 0.4,
       "Mbalax": 0.38,
-      "Makossa": 0.4
+      "R&B": 0.45,
+      "Reggae": 0.82,
+      "Reggaeton": 0.65,
+      "Roots Reggae": 0.72,
+      "Ska": 0.62,
+      "Soca": 0.6,
+      "Trap": 0.45,
+      "UK Garage": 0.42
     }
   },
   "Death Metal": {
     "neighbors": {
-      "Heavy Metal": 0.78,
-      "Thrash Metal": 0.8,
       "Black Metal": 0.78,
       "Doom Metal": 0.72,
-      "Metalcore": 0.72,
       "Hardcore Punk": 0.52,
+      "Heavy Metal": 0.78,
+      "Metalcore": 0.72,
       "Nu Metal": 0.55,
       "Power Metal": 0.58,
-      "Screamo": 0.48
+      "Screamo": 0.48,
+      "Thrash Metal": 0.8
     }
   },
   "Deep House": {
     "neighbors": {
-      "House": 0.85,
-      "Progressive House": 0.78,
-      "Techno": 0.68,
-      "Amapiano": 0.65,
-      "UK Garage": 0.65,
-      "Chillout": 0.62,
-      "Ambient": 0.52,
-      "Gqom": 0.55,
-      "IDM": 0.5,
-      "Trance": 0.58,
       "Afro-Fusion": 0.52,
+      "Amapiano": 0.65,
+      "Ambient": 0.52,
+      "Chillout": 0.62,
+      "EDM": 0.72,
+      "Gqom": 0.55,
+      "House": 0.85,
+      "IDM": 0.5,
       "Lo-Fi": 0.45,
+      "Progressive House": 0.78,
       "Soul": 0.42,
-      "EDM": 0.72
+      "Techno": 0.68,
+      "Trance": 0.58,
+      "UK Garage": 0.65
     }
   },
   "Delta Blues": {
     "neighbors": {
+      "Americana": 0.62,
+      "Bluegrass": 0.52,
       "Blues": 0.88,
+      "Blues Rock": 0.55,
+      "Country": 0.6,
       "Electric Blues": 0.8,
       "Folk": 0.65,
-      "Country": 0.6,
-      "Americana": 0.62,
-      "Soul": 0.52,
       "Gospel": 0.58,
       "Jazz": 0.58,
-      "Traditional Gospel": 0.55,
-      "Bluegrass": 0.52,
-      "Blues Rock": 0.55
+      "Soul": 0.52,
+      "Traditional Gospel": 0.55
     }
   },
   "Desert Blues": {
     "neighbors": {
-      "Wassoulou": 0.75,
+      "Americana": 0.5,
       "Blues": 0.8,
-      "Americana": 0.5
+      "Wassoulou": 0.75
     }
   },
   "Disco": {
     "neighbors": {
-      "Funk": 0.8,
-      "Soul": 0.68,
-      "R&B": 0.65,
-      "House": 0.65,
-      "Motown": 0.68,
-      "Pop": 0.55,
-      "Dance Pop": 0.6,
-      "Jazz": 0.5,
       "Afrobeats": 0.4,
-      "Vaporwave": 0.42,
+      "Dance Pop": 0.6,
+      "Funk": 0.8,
+      "House": 0.65,
+      "Jazz": 0.5,
+      "Motown": 0.68,
       "Neo-Soul": 0.55,
-      "Salsa": 0.42
+      "Pop": 0.55,
+      "R&B": 0.65,
+      "Salsa": 0.42,
+      "Soul": 0.68,
+      "Vaporwave": 0.42
     }
   },
   "Doom Metal": {
     "neighbors": {
-      "Heavy Metal": 0.72,
-      "Death Metal": 0.72,
-      "Black Metal": 0.68,
-      "Thrash Metal": 0.6,
-      "Post-Rock": 0.55,
       "Ambient": 0.42,
+      "Black Metal": 0.68,
+      "Death Metal": 0.72,
+      "Heavy Metal": 0.72,
+      "Post-Rock": 0.55,
       "Progressive Rock": 0.5,
+      "Psychedelic Rock": 0.48,
       "Shoegaze": 0.45,
       "Slowcore": 0.42,
-      "Psychedelic Rock": 0.48
+      "Thrash Metal": 0.6
     }
+  },
+  "Downtempo": {
+    "neighbors": {}
   },
   "Dream Pop": {
     "neighbors": {
-      "Shoegaze": 0.85,
-      "Indie Pop": 0.75,
-      "Slowcore": 0.72,
-      "Post-Rock": 0.68,
-      "Ambient": 0.65,
-      "Cloud Rap": 0.45,
-      "Indie Rock": 0.68,
-      "Indie Folk": 0.58,
       "Alternative Rock": 0.58,
-      "Electropop": 0.58,
+      "Ambient": 0.65,
       "Chillout": 0.6,
-      "Lo-Fi": 0.55,
-      "Singer-Songwriter": 0.52,
-      "Pop": 0.58,
-      "Synthpop": 0.52,
-      "Psychedelic Rock": 0.58,
-      "Post-Punk": 0.65,
-      "Vaporwave": 0.5,
+      "Cloud Rap": 0.45,
+      "Electropop": 0.58,
       "Folk": 0.45,
-      "K-Indie": 0.55
+      "Indie Folk": 0.58,
+      "Indie Pop": 0.75,
+      "Indie Rock": 0.68,
+      "K-Indie": 0.55,
+      "Lo-Fi": 0.55,
+      "Pop": 0.58,
+      "Post-Punk": 0.65,
+      "Post-Rock": 0.68,
+      "Psychedelic Rock": 0.58,
+      "Shoegaze": 0.85,
+      "Singer-Songwriter": 0.52,
+      "Slowcore": 0.72,
+      "Synthpop": 0.52,
+      "Vaporwave": 0.5
     }
   },
   "Drill": {
     "neighbors": {
-      "Hip-Hop": 0.82,
-      "Trap": 0.82,
-      "Boom Bap": 0.68,
-      "Gangsta Rap": 0.72,
-      "Underground Hip-Hop": 0.7,
-      "Asakaa": 0.85,
-      "UK Garage": 0.6,
       "Afrobeats": 0.42,
+      "Asakaa": 0.85,
+      "Boom Bap": 0.68,
+      "Christian Hip-Hop": 0.6,
       "Cloud Rap": 0.6,
       "Conscious Hip-Hop": 0.6,
-      "Christian Hip-Hop": 0.6,
+      "Gangsta Rap": 0.72,
+      "Hip-Hop": 0.82,
+      "Hiplife": 0.55,
       "R&B": 0.5,
-      "Hiplife": 0.55
+      "Trap": 0.82,
+      "UK Garage": 0.6,
+      "Underground Hip-Hop": 0.7
     }
   },
   "Drum & Bass": {
     "neighbors": {
-      "Jungle": 0.88,
+      "Dub": 0.4,
       "Dubstep": 0.75,
-      "UK Garage": 0.72,
-      "Techno": 0.65,
       "EDM": 0.65,
-      "IDM": 0.6,
-      "House": 0.55,
       "Future Bass": 0.6,
       "Gqom": 0.4,
       "Hip-Hop": 0.38,
-      "Dub": 0.4,
-      "Trance": 0.5
+      "House": 0.55,
+      "IDM": 0.6,
+      "Jungle": 0.88,
+      "Techno": 0.65,
+      "Trance": 0.5,
+      "UK Garage": 0.72
     }
   },
   "Dub": {
     "neighbors": {
+      "Ambient": 0.5,
+      "Chillout": 0.45,
+      "Dancehall": 0.68,
+      "Drum & Bass": 0.4,
+      "IDM": 0.38,
+      "Jungle": 0.45,
       "Reggae": 0.8,
       "Roots Reggae": 0.82,
-      "Dancehall": 0.68,
       "Ska": 0.6,
-      "Ambient": 0.5,
-      "IDM": 0.38,
-      "Drum & Bass": 0.4,
-      "UK Garage": 0.38,
-      "Chillout": 0.45,
-      "Jungle": 0.45
+      "UK Garage": 0.38
     }
   },
   "Dubstep": {
     "neighbors": {
+      "Chillout": 0.48,
       "Drum & Bass": 0.75,
-      "UK Garage": 0.72,
       "EDM": 0.72,
       "Future Bass": 0.72,
-      "Jungle": 0.65,
       "Gqom": 0.5,
-      "IDM": 0.55,
       "House": 0.55,
+      "IDM": 0.55,
+      "Jungle": 0.65,
       "Techno": 0.55,
-      "Chillout": 0.48,
-      "Trance": 0.5
+      "Trance": 0.5,
+      "UK Garage": 0.72
     }
   },
   "EDM": {
     "neighbors": {
+      "Amapiano": 0.4,
+      "Dance Pop": 0.72,
+      "Deep House": 0.72,
+      "Drum & Bass": 0.65,
+      "Dubstep": 0.72,
+      "Electropop": 0.65,
+      "Future Bass": 0.75,
+      "Gqom": 0.38,
       "House": 0.8,
+      "IDM": 0.5,
+      "Jungle": 0.55,
+      "Kuduro": 0.42,
+      "Pop": 0.5,
+      "Progressive House": 0.78,
+      "Reggaeton": 0.38,
+      "Synthpop": 0.55,
+      "Synthwave": 0.55,
       "Techno": 0.72,
       "Trance": 0.78,
-      "Deep House": 0.72,
-      "Progressive House": 0.78,
-      "Dance Pop": 0.72,
-      "Dubstep": 0.72,
-      "Drum & Bass": 0.65,
-      "Future Bass": 0.75,
-      "UK Garage": 0.58,
-      "Jungle": 0.55,
-      "IDM": 0.5,
-      "Pop": 0.5,
-      "Synthwave": 0.55,
-      "Electropop": 0.65,
       "Trap": 0.32,
-      "Amapiano": 0.4,
-      "Gqom": 0.38,
-      "Kuduro": 0.42,
-      "Reggaeton": 0.38,
-      "Synthpop": 0.55
+      "UK Garage": 0.58
     }
   },
   "Early Highlife": {
     "neighbors": {
-      "Palmwine Highlife": 0.98,
-      "Guitar Band Highlife": 0.95,
-      "Dance Band Highlife": 0.96,
       "Burger Highlife": 0.86,
-      "Modern Highlife": 0.89,
+      "Dance Band Highlife": 0.96,
       "Gospel Highlife": 0.86,
-      "Highlife": 0.8
+      "Guitar Band Highlife": 0.95,
+      "Highlife": 0.8,
+      "Modern Highlife": 0.89,
+      "Palmwine Highlife": 0.98
     }
   },
   "Electric Blues": {
     "neighbors": {
+      "Americana": 0.55,
       "Blues": 0.85,
-      "Delta Blues": 0.8,
-      "Hard Rock": 0.65,
+      "Blues Rock": 0.78,
       "Classic Rock": 0.65,
-      "Rock": 0.6,
-      "Soul": 0.6,
+      "Delta Blues": 0.8,
       "Funk": 0.52,
+      "Hard Rock": 0.65,
       "Jazz": 0.58,
       "Jazz Fusion": 0.52,
       "R&B": 0.5,
-      "Americana": 0.55,
-      "Blues Rock": 0.78
+      "Rock": 0.6,
+      "Soul": 0.6
     }
+  },
+  "Electronic": {
+    "neighbors": {}
   },
   "Electropop": {
     "neighbors": {
-      "Pop": 0.78,
       "Dance Pop": 0.8,
-      "Synthpop": 0.82,
+      "Dream Pop": 0.58,
       "EDM": 0.65,
       "Future Bass": 0.65,
-      "K-Pop": 0.65,
-      "Indie Pop": 0.65,
-      "Dream Pop": 0.58,
       "House": 0.58,
-      "Vaporwave": 0.52,
-      "Synthwave": 0.6,
       "IDM": 0.42,
-      "Teen Pop": 0.65,
+      "Indie Pop": 0.65,
       "J-Pop": 0.6,
-      "Trance": 0.48
+      "K-Pop": 0.65,
+      "Pop": 0.78,
+      "Synthpop": 0.82,
+      "Synthwave": 0.6,
+      "Teen Pop": 0.65,
+      "Trance": 0.48,
+      "Vaporwave": 0.52
     }
   },
   "Emo": {
     "neighbors": {
-      "Pop Punk": 0.78,
-      "Midwest Emo": 0.88,
-      "Screamo": 0.8,
-      "Punk": 0.68,
+      "Alternative Rock": 0.6,
       "Hardcore Punk": 0.65,
       "Indie Rock": 0.62,
+      "Metalcore": 0.6,
+      "Midwest Emo": 0.88,
+      "Pop Punk": 0.78,
       "Post-Punk": 0.6,
-      "Shoegaze": 0.58,
-      "Alternative Rock": 0.6,
-      "Slowcore": 0.6,
       "Post-Rock": 0.55,
-      "Metalcore": 0.6
+      "Punk": 0.68,
+      "Screamo": 0.8,
+      "Shoegaze": 0.58,
+      "Slowcore": 0.6
     }
+  },
+  "Emo Pop": {
+    "neighbors": {}
   },
   "Ethio-Jazz": {
     "neighbors": {
-      "Jazz": 0.65,
-      "Jazz Fusion": 0.62,
-      "Latin Jazz": 0.48,
       "Afro-Fusion": 0.4,
       "Afrobeats": 0.42,
+      "Blues": 0.42,
       "Free Jazz": 0.58,
       "Highlife": 0.42,
-      "Blues": 0.42,
+      "Jazz": 0.65,
+      "Jazz Fusion": 0.62,
+      "Klezmer": 0.32,
+      "Latin Jazz": 0.48,
       "Mbalax": 0.4,
-      "World Folk": 0.42,
       "Soul": 0.4,
-      "Klezmer": 0.32
+      "World Folk": 0.42
     }
+  },
+  "Experimental": {
+    "neighbors": {}
+  },
+  "Experimental Rock": {
+    "neighbors": {}
   },
   "Fado": {
     "neighbors": {
-      "World Folk": 0.52,
-      "Folk": 0.55,
-      "Flamenco": 0.6,
-      "Bolero": 0.48,
-      "Classical": 0.38,
-      "Singer-Songwriter": 0.45,
-      "Celtic": 0.4,
       "Blues": 0.38,
-      "Morna": 0.75
+      "Bolero": 0.48,
+      "Celtic": 0.4,
+      "Classical": 0.38,
+      "Flamenco": 0.6,
+      "Folk": 0.55,
+      "Morna": 0.75,
+      "Singer-Songwriter": 0.45,
+      "World Folk": 0.52
     }
   },
   "Film Score": {
     "neighbors": {
-      "Soundtrack": 0.9,
-      "Classical": 0.65,
-      "Modern Classical": 0.68,
-      "Instrumental": 0.7,
-      "Romantic Era Classical": 0.68,
       "Ambient": 0.5,
-      "Minimalism": 0.62,
       "Anime OST": 0.68,
-      "Synthwave": 0.45,
+      "Baroque": 0.52,
+      "Classical": 0.65,
+      "Instrumental": 0.7,
+      "Minimalism": 0.62,
+      "Modern Classical": 0.68,
       "Post-Rock": 0.55,
-      "Baroque": 0.52
+      "Romantic Era Classical": 0.68,
+      "Soundtrack": 0.9,
+      "Synthwave": 0.45
     }
   },
   "Filmi": {
     "neighbors": {
-      "Bollywood": 0.82,
       "Anime OST": 0.4,
-      "Pop": 0.42,
-      "Folk": 0.35,
+      "Bollywood": 0.82,
       "Classical": 0.38,
+      "Folk": 0.35,
+      "Pop": 0.42,
       "World Folk": 0.35
     }
   },
   "Flamenco": {
     "neighbors": {
-      "Fado": 0.6,
-      "Latin Jazz": 0.42,
-      "World Folk": 0.52,
-      "Folk": 0.52,
-      "Classical": 0.42,
-      "Salsa": 0.42,
       "Bolero": 0.45,
       "Celtic": 0.38,
+      "Classical": 0.42,
+      "Fado": 0.6,
+      "Folk": 0.52,
       "Klezmer": 0.38,
-      "Mariachi": 0.38
+      "Latin Jazz": 0.42,
+      "Mariachi": 0.38,
+      "Salsa": 0.42,
+      "World Folk": 0.52
     }
   },
   "Folk": {
     "neighbors": {
+      "Alternative Rock": 0.48,
+      "Americana": 0.72,
+      "Bluegrass": 0.68,
+      "Blues": 0.52,
+      "Bolero": 0.35,
+      "Bollywood": 0.38,
+      "Bossa Nova": 0.45,
+      "CCM": 0.4,
+      "Celtic": 0.68,
+      "Classical": 0.32,
+      "Contemporary Worship": 0.4,
+      "Country": 0.65,
+      "Delta Blues": 0.65,
+      "Dream Pop": 0.45,
+      "Fado": 0.55,
+      "Filmi": 0.35,
+      "Flamenco": 0.52,
       "Folk Rock": 0.82,
       "Indie Folk": 0.8,
-      "Singer-Songwriter": 0.78,
-      "Americana": 0.72,
-      "Country": 0.65,
-      "Bluegrass": 0.68,
-      "Celtic": 0.68,
-      "World Folk": 0.62,
-      "Alternative Rock": 0.48,
-      "Indie Rock": 0.48,
-      "Blues": 0.52,
-      "Delta Blues": 0.65,
-      "Classical": 0.32,
       "Indie Pop": 0.55,
-      "Dream Pop": 0.45,
+      "Indie Rock": 0.48,
+      "Instrumental": 0.45,
+      "Klezmer": 0.55,
+      "Mariachi": 0.42,
+      "Rai": 0.45,
       "Reggae": 0.3,
       "Roots Reggae": 0.35,
-      "Bolero": 0.35,
-      "Mariachi": 0.42,
-      "Bossa Nova": 0.45,
+      "Singer-Songwriter": 0.78,
+      "Slowcore": 0.42,
       "Surf Rock": 0.38,
       "Traditional Gospel": 0.38,
-      "CCM": 0.4,
-      "Contemporary Worship": 0.4,
-      "Bollywood": 0.38,
-      "Filmi": 0.35,
-      "Klezmer": 0.55,
-      "Fado": 0.55,
-      "Flamenco": 0.52,
-      "Rai": 0.45,
-      "Instrumental": 0.45,
-      "Slowcore": 0.42
+      "World Folk": 0.62
     }
   },
   "Folk Rock": {
     "neighbors": {
-      "Folk": 0.82,
-      "Indie Folk": 0.78,
-      "Rock": 0.6,
       "Alternative Rock": 0.6,
-      "Classic Rock": 0.62,
-      "Indie Rock": 0.65,
-      "Singer-Songwriter": 0.68,
-      "Country": 0.6,
       "Americana": 0.7,
       "Bluegrass": 0.62,
       "Celtic": 0.58,
+      "Classic Rock": 0.62,
+      "Country": 0.6,
+      "Folk": 0.82,
+      "Indie Folk": 0.78,
+      "Indie Rock": 0.65,
+      "K-Indie": 0.5,
       "Pop Rock": 0.55,
       "Psychedelic Rock": 0.58,
-      "K-Indie": 0.5
+      "Rock": 0.6,
+      "Singer-Songwriter": 0.68
     }
   },
   "Fontomfrom": {
     "neighbors": {
-      "Kete": 0.9,
-      "Adowa": 0.8
+      "Adowa": 0.8,
+      "Kete": 0.9
     }
   },
   "Free Jazz": {
     "neighbors": {
-      "Jazz": 0.8,
+      "Ambient": 0.4,
       "Bebop": 0.72,
       "Cool Jazz": 0.65,
-      "Jazz Fusion": 0.72,
+      "Ethio-Jazz": 0.58,
       "IDM": 0.42,
-      "Ambient": 0.4,
-      "Shoegaze": 0.38,
-      "Post-Rock": 0.42,
+      "Jazz": 0.8,
+      "Jazz Fusion": 0.72,
       "Latin Jazz": 0.5,
-      "Ethio-Jazz": 0.58
+      "Post-Rock": 0.42,
+      "Shoegaze": 0.38
     }
   },
   "Fuji": {
     "neighbors": {
+      "Islamic Praise": 0.76,
       "Juju": 0.72,
-      "Yoruba Traditional": 0.9,
-      "Islamic Praise": 0.76
+      "Yoruba Traditional": 0.9
     }
   },
   "Funaná": {
     "neighbors": {
-      "Morna": 0.7,
       "Coladeira": 0.75,
-      "Kuduro": 0.55
+      "Kuduro": 0.55,
+      "Morna": 0.7
     }
   },
   "Funk": {
     "neighbors": {
-      "Soul": 0.8,
-      "R&B": 0.72,
+      "Afrobeat (Fela)": 0.82,
+      "Afrobeats": 0.42,
+      "Blues": 0.55,
+      "Boom Bap": 0.48,
       "Disco": 0.8,
+      "Electric Blues": 0.52,
+      "Gangsta Rap": 0.45,
+      "Gospel": 0.52,
+      "Highlife": 0.42,
+      "Hip-Hop": 0.5,
+      "House": 0.52,
+      "Jazz": 0.58,
+      "Jazz Fusion": 0.68,
+      "Jazz-Hop": 0.58,
       "Motown": 0.72,
       "Neo-Soul": 0.72,
-      "Jazz Fusion": 0.68,
-      "Hip-Hop": 0.5,
-      "Blues": 0.55,
-      "Jazz": 0.58,
-      "Electric Blues": 0.52,
-      "Afrobeats": 0.42,
+      "R&B": 0.72,
       "Reggae": 0.4,
-      "Highlife": 0.42,
-      "House": 0.52,
-      "Ska": 0.42,
-      "Boom Bap": 0.48,
-      "Gangsta Rap": 0.45,
       "Salsa": 0.45,
-      "Vaporwave": 0.38,
-      "Gospel": 0.52,
-      "Jazz-Hop": 0.58,
-      "Afrobeat (Fela)": 0.82
+      "Ska": 0.42,
+      "Soul": 0.8,
+      "Vaporwave": 0.38
     }
   },
   "Future Bass": {
     "neighbors": {
+      "Dance Pop": 0.62,
+      "Drum & Bass": 0.6,
+      "Dubstep": 0.72,
       "EDM": 0.75,
       "Electropop": 0.65,
-      "Dubstep": 0.72,
-      "Dance Pop": 0.62,
-      "Progressive House": 0.65,
-      "UK Garage": 0.58,
-      "Synthwave": 0.58,
-      "Pop": 0.5,
-      "Trance": 0.58,
+      "House": 0.6,
       "IDM": 0.52,
-      "Drum & Bass": 0.6,
-      "Trap": 0.38,
       "K-Pop": 0.48,
-      "House": 0.6
+      "Pop": 0.5,
+      "Progressive House": 0.65,
+      "Synthwave": 0.58,
+      "Trance": 0.58,
+      "Trap": 0.38,
+      "UK Garage": 0.58
     }
   },
   "Gangsta Rap": {
     "neighbors": {
-      "Hip-Hop": 0.85,
-      "Trap": 0.8,
-      "Drill": 0.72,
       "Boom Bap": 0.78,
-      "Underground Hip-Hop": 0.75,
-      "Conscious Hip-Hop": 0.6,
+      "Christian Hip-Hop": 0.5,
       "Cloud Rap": 0.55,
-      "R&B": 0.52,
+      "Conscious Hip-Hop": 0.6,
+      "Drill": 0.72,
       "Funk": 0.45,
+      "Hip-Hop": 0.85,
       "Nu Metal": 0.28,
-      "Christian Hip-Hop": 0.5
+      "R&B": 0.52,
+      "Trap": 0.8,
+      "Underground Hip-Hop": 0.75
     }
   },
   "Garage Rock": {
     "neighbors": {
-      "Rock": 0.72,
-      "Punk": 0.75,
       "Alternative Rock": 0.68,
+      "Blues": 0.52,
       "Classic Rock": 0.68,
+      "Hard Rock": 0.62,
+      "Hardcore Punk": 0.58,
       "Indie Rock": 0.72,
       "Post-Punk": 0.65,
-      "Surf Rock": 0.65,
-      "Hard Rock": 0.62,
       "Psychedelic Rock": 0.68,
-      "Hardcore Punk": 0.58,
-      "Blues": 0.52
+      "Punk": 0.75,
+      "Rock": 0.72,
+      "Surf Rock": 0.65
     }
   },
   "Ghana Afrobeats": {
@@ -1455,367 +1494,388 @@
       "Nigerian Afrobeats": 0.76
     }
   },
+  "Ghazal": {
+    "neighbors": {}
+  },
+  "Glam Rock": {
+    "neighbors": {}
+  },
   "Gospel": {
     "neighbors": {
-      "Soul": 0.72,
-      "R&B": 0.65,
-      "Traditional Gospel": 0.88,
-      "Contemporary Gospel": 0.85,
-      "Christian Hip-Hop": 0.8,
-      "CCM": 0.68,
-      "Contemporary Worship": 0.62,
-      "Christian R&B": 0.78,
-      "Neo-Soul": 0.62,
-      "Funk": 0.52,
-      "Blues": 0.52,
-      "Motown": 0.58,
-      "Jazz": 0.48,
-      "Christian Rock": 0.55,
       "Afrobeats": 0.35,
-      "Delta Blues": 0.58,
+      "Americana": 0.4,
+      "Blues": 0.52,
+      "CCM": 0.68,
+      "Christian Hip-Hop": 0.8,
+      "Christian R&B": 0.78,
+      "Christian Rock": 0.55,
+      "Contemporary Gospel": 0.85,
+      "Contemporary Worship": 0.62,
       "Country": 0.45,
-      "Americana": 0.4
+      "Delta Blues": 0.58,
+      "Funk": 0.52,
+      "Jazz": 0.48,
+      "Motown": 0.58,
+      "Neo-Soul": 0.62,
+      "R&B": 0.65,
+      "Soul": 0.72,
+      "Traditional Gospel": 0.88
     }
   },
   "Gospel Highlife": {
     "neighbors": {
-      "Pentecostal Worship Ghana": 0.95,
-      "Modern Highlife": 0.8,
+      "Borborbor": 0.7,
       "Burger Highlife": 0.76,
-      "Early Highlife": 0.86,
-      "Palmwine Highlife": 0.83,
-      "Praise Gospel Ghana": 0.9,
-      "Guitar Band Highlife": 0.82,
       "Dance Band Highlife": 0.82,
-      "Borborbor": 0.7
+      "Early Highlife": 0.86,
+      "Guitar Band Highlife": 0.82,
+      "Modern Highlife": 0.8,
+      "Palmwine Highlife": 0.83,
+      "Pentecostal Worship Ghana": 0.95,
+      "Praise Gospel Ghana": 0.9
     }
+  },
+  "Gothic Rock": {
+    "neighbors": {}
   },
   "Gqom": {
     "neighbors": {
-      "Amapiano": 0.72,
       "Afro-Fusion": 0.65,
       "Afrobeats": 0.55,
-      "House": 0.6,
-      "Deep House": 0.55,
-      "Techno": 0.45,
-      "UK Garage": 0.5,
-      "Drum & Bass": 0.4,
-      "Kuduro": 0.55,
+      "Afroswing": 0.5,
+      "Amapiano": 0.72,
       "Asakaa": 0.5,
-      "Hiplife": 0.45,
-      "EDM": 0.38,
+      "Asorkpor": 0.6,
       "Azonto": 0.45,
       "Bongo Flava": 0.45,
-      "Afroswing": 0.5,
+      "Deep House": 0.55,
+      "Drum & Bass": 0.4,
       "Dubstep": 0.5,
-      "Singeli": 0.54,
+      "EDM": 0.38,
+      "Hiplife": 0.45,
+      "House": 0.6,
+      "Kuduro": 0.55,
       "Kwaito": 0.7,
       "Quantum Sound": 0.7,
-      "Asorkpor": 0.6
+      "Singeli": 0.54,
+      "Techno": 0.45,
+      "UK Garage": 0.5
     }
+  },
+  "Grunge": {
+    "neighbors": {}
   },
   "Guitar Band Highlife": {
     "neighbors": {
-      "Palmwine Highlife": 0.94,
-      "Early Highlife": 0.95,
-      "Dance Band Highlife": 0.84,
       "Burger Highlife": 0.76,
+      "Dance Band Highlife": 0.84,
+      "Early Highlife": 0.95,
       "Gospel Highlife": 0.82,
-      "Hiplife": 0.52,
       "Highlife": 0.8,
-      "Modern Highlife": 0.8
+      "Hiplife": 0.52,
+      "Modern Highlife": 0.8,
+      "Palmwine Highlife": 0.94
     }
   },
   "Hard Rock": {
     "neighbors": {
-      "Rock": 0.8,
-      "Classic Rock": 0.8,
-      "Heavy Metal": 0.8,
       "Alternative Rock": 0.65,
-      "Punk": 0.65,
-      "Progressive Rock": 0.62,
       "Blues": 0.6,
-      "Garage Rock": 0.62,
-      "Nu Metal": 0.65,
-      "Thrash Metal": 0.62,
-      "Psychedelic Rock": 0.58,
-      "Pop Rock": 0.6,
       "Blues Rock": 0.72,
       "Christian Metal": 0.62,
       "Christian Rock": 0.58,
+      "Classic Rock": 0.8,
       "Electric Blues": 0.65,
-      "J-Rock": 0.55
+      "Garage Rock": 0.62,
+      "Heavy Metal": 0.8,
+      "J-Rock": 0.55,
+      "Nu Metal": 0.65,
+      "Pop Rock": 0.6,
+      "Progressive Rock": 0.62,
+      "Psychedelic Rock": 0.58,
+      "Punk": 0.65,
+      "Rock": 0.8,
+      "Thrash Metal": 0.62
     }
+  },
+  "Hardcore Hip-Hop": {
+    "neighbors": {}
   },
   "Hardcore Punk": {
     "neighbors": {
-      "Punk": 0.85,
-      "Heavy Metal": 0.65,
-      "Thrash Metal": 0.68,
-      "Metalcore": 0.8,
-      "Post-Punk": 0.65,
-      "Screamo": 0.72,
-      "Pop Punk": 0.72,
+      "Alternative Rock": 0.55,
+      "Black Metal": 0.5,
+      "Death Metal": 0.52,
       "Emo": 0.65,
       "Garage Rock": 0.58,
-      "Death Metal": 0.52,
-      "Black Metal": 0.5,
-      "Alternative Rock": 0.55,
-      "Rock": 0.55,
+      "Heavy Metal": 0.65,
+      "Metalcore": 0.8,
+      "Midwest Emo": 0.58,
       "Nu Metal": 0.6,
-      "Midwest Emo": 0.58
+      "Pop Punk": 0.72,
+      "Post-Punk": 0.65,
+      "Punk": 0.85,
+      "Rock": 0.55,
+      "Screamo": 0.72,
+      "Thrash Metal": 0.68
     }
+  },
+  "Heartland Rock": {
+    "neighbors": {}
   },
   "Heavy Metal": {
     "neighbors": {
-      "Thrash Metal": 0.85,
-      "Hard Rock": 0.8,
-      "Death Metal": 0.78,
       "Black Metal": 0.72,
-      "Doom Metal": 0.72,
-      "Power Metal": 0.8,
-      "Nu Metal": 0.72,
-      "Metalcore": 0.72,
-      "Classic Rock": 0.6,
-      "Progressive Rock": 0.58,
-      "Hardcore Punk": 0.65,
-      "Rock": 0.65,
       "Christian Metal": 0.72,
-      "J-Rock": 0.5
+      "Classic Rock": 0.6,
+      "Death Metal": 0.78,
+      "Doom Metal": 0.72,
+      "Hard Rock": 0.8,
+      "Hardcore Punk": 0.65,
+      "J-Rock": 0.5,
+      "Metalcore": 0.72,
+      "Nu Metal": 0.72,
+      "Power Metal": 0.8,
+      "Progressive Rock": 0.58,
+      "Rock": 0.65,
+      "Thrash Metal": 0.85
     }
   },
   "Highlife": {
     "neighbors": {
-      "Afrobeats": 0.78,
-      "Hiplife": 0.85,
       "Afro-Fusion": 0.72,
+      "Afrobeat (Fela)": 0.6,
+      "Afrobeats": 0.78,
       "Afroswing": 0.65,
+      "Amapiano": 0.55,
+      "Asakaa": 0.58,
+      "Asorkpor": 0.7,
+      "Azonto": 0.65,
+      "Benga": 0.52,
       "Bongo Flava": 0.6,
-      "Soukous": 0.62,
+      "Burger Highlife": 0.85,
+      "Congolese Rumba": 0.74,
+      "Coupé-Décalé": 0.52,
+      "Dance Band Highlife": 0.8,
+      "Early Highlife": 0.8,
+      "Ethio-Jazz": 0.42,
+      "Funk": 0.42,
+      "Guitar Band Highlife": 0.8,
+      "Hiplife": 0.85,
+      "Jazz Fusion": 0.38,
+      "Juju": 0.74,
       "Makossa": 0.6,
       "Mbalax": 0.58,
-      "Azonto": 0.65,
-      "Asakaa": 0.58,
-      "Reggae": 0.42,
-      "R&B": 0.4,
-      "Jazz Fusion": 0.38,
-      "Funk": 0.42,
-      "Ethio-Jazz": 0.42,
-      "Amapiano": 0.55,
-      "Coupé-Décalé": 0.52,
-      "Palmwine Highlife": 0.8,
-      "Early Highlife": 0.8,
-      "Guitar Band Highlife": 0.8,
-      "Dance Band Highlife": 0.8,
-      "Burger Highlife": 0.85,
       "Modern Highlife": 0.9,
-      "Juju": 0.74,
-      "Afrobeat (Fela)": 0.6,
-      "Congolese Rumba": 0.74,
-      "Benga": 0.52,
-      "Asorkpor": 0.7
+      "Palmwine Highlife": 0.8,
+      "R&B": 0.4,
+      "Reggae": 0.42,
+      "Soukous": 0.62
     }
   },
   "Hip-Hop": {
     "neighbors": {
-      "Trap": 0.88,
-      "Drill": 0.82,
-      "Boom Bap": 0.9,
-      "Gangsta Rap": 0.85,
-      "Conscious Hip-Hop": 0.88,
-      "Underground Hip-Hop": 0.85,
-      "Cloud Rap": 0.75,
-      "Christian Hip-Hop": 0.75,
-      "R&B": 0.65,
-      "Neo-Soul": 0.58,
-      "Jazz-Hop": 0.68,
-      "Lo-Fi": 0.55,
-      "UK Garage": 0.45,
-      "Afrobeats": 0.42,
-      "Hiplife": 0.55,
-      "Asakaa": 0.65,
-      "Funk": 0.5,
-      "Soul": 0.5,
-      "Reggaeton": 0.4,
-      "Dancehall": 0.42,
-      "Pop": 0.45,
-      "Nu Metal": 0.3,
-      "Bongo Flava": 0.4,
-      "Afroswing": 0.55,
       "Afro-Fusion": 0.45,
-      "Reggae": 0.42,
+      "Afrobeats": 0.42,
+      "Afroswing": 0.55,
+      "Asakaa": 0.65,
+      "Bongo Flava": 0.4,
+      "Boom Bap": 0.9,
+      "Christian Hip-Hop": 0.75,
+      "Cloud Rap": 0.75,
+      "Conscious Hip-Hop": 0.88,
+      "Contemporary Gospel": 0.42,
+      "Dancehall": 0.42,
+      "Drill": 0.82,
       "Drum & Bass": 0.38,
+      "Funk": 0.5,
+      "Gangsta Rap": 0.85,
+      "Hiplife": 0.55,
+      "Jazz-Hop": 0.68,
       "Jungle": 0.35,
-      "Contemporary Gospel": 0.42
+      "Lo-Fi": 0.55,
+      "Neo-Soul": 0.58,
+      "Nu Metal": 0.3,
+      "Pop": 0.45,
+      "R&B": 0.65,
+      "Reggae": 0.42,
+      "Reggaeton": 0.4,
+      "Soul": 0.5,
+      "Trap": 0.88,
+      "UK Garage": 0.45,
+      "Underground Hip-Hop": 0.85
     }
   },
   "Hiplife": {
     "neighbors": {
-      "Highlife": 0.85,
-      "Afrobeats": 0.75,
-      "Asakaa": 0.8,
-      "Azonto": 0.78,
       "Afro-Fusion": 0.72,
+      "Afrobeats": 0.75,
       "Afroswing": 0.65,
-      "Hip-Hop": 0.55,
-      "Trap": 0.48,
-      "Drill": 0.55,
-      "Bongo Flava": 0.55,
-      "R&B": 0.45,
-      "Dancehall": 0.48,
-      "Reggae": 0.4,
-      "Gqom": 0.45,
       "Amapiano": 0.55,
-      "Guitar Band Highlife": 0.52,
+      "Asakaa": 0.8,
+      "Asorkpor": 0.75,
+      "Azonto": 0.78,
+      "Bongo Flava": 0.55,
       "Burger Highlife": 0.72,
+      "Dancehall": 0.48,
+      "Drill": 0.55,
+      "Gqom": 0.45,
+      "Guitar Band Highlife": 0.52,
+      "Highlife": 0.85,
+      "Hip-Hop": 0.55,
       "Modern Highlife": 0.74,
-      "Asorkpor": 0.75
+      "R&B": 0.45,
+      "Reggae": 0.4,
+      "Trap": 0.48
     }
   },
   "House": {
     "neighbors": {
-      "EDM": 0.8,
-      "Deep House": 0.85,
-      "Progressive House": 0.82,
-      "Techno": 0.75,
-      "UK Garage": 0.72,
-      "Trance": 0.65,
-      "Disco": 0.65,
-      "Amapiano": 0.68,
-      "Gqom": 0.6,
       "Afro-Fusion": 0.5,
-      "Funk": 0.52,
-      "Soul": 0.45,
-      "Future Bass": 0.6,
+      "Amapiano": 0.68,
       "Dance Pop": 0.65,
-      "Jungle": 0.6,
+      "Deep House": 0.85,
+      "Disco": 0.65,
       "Drum & Bass": 0.55,
-      "IDM": 0.5,
-      "Kuduro": 0.5,
-      "Electropop": 0.58,
       "Dubstep": 0.55,
-      "Kwaito": 0.7
+      "EDM": 0.8,
+      "Electropop": 0.58,
+      "Funk": 0.52,
+      "Future Bass": 0.6,
+      "Gqom": 0.6,
+      "IDM": 0.5,
+      "Jungle": 0.6,
+      "Kuduro": 0.5,
+      "Kwaito": 0.7,
+      "Progressive House": 0.82,
+      "Soul": 0.45,
+      "Techno": 0.75,
+      "Trance": 0.65,
+      "UK Garage": 0.72
     }
   },
   "IDM": {
     "neighbors": {
       "Ambient": 0.68,
-      "Techno": 0.6,
-      "Drum & Bass": 0.6,
       "Chillout": 0.62,
-      "Post-Rock": 0.52,
+      "Deep House": 0.5,
+      "Drum & Bass": 0.6,
+      "Dub": 0.38,
+      "Dubstep": 0.55,
+      "EDM": 0.5,
+      "Electropop": 0.42,
+      "Free Jazz": 0.42,
+      "Future Bass": 0.52,
+      "House": 0.5,
+      "Jungle": 0.55,
+      "Lo-Fi": 0.5,
       "Minimalism": 0.58,
       "Modern Classical": 0.5,
-      "Vaporwave": 0.55,
-      "House": 0.5,
-      "EDM": 0.5,
-      "Dubstep": 0.55,
+      "Post-Rock": 0.52,
       "Progressive House": 0.48,
-      "Lo-Fi": 0.5,
-      "Dub": 0.38,
-      "Electropop": 0.42,
-      "Synthpop": 0.45,
       "Psychedelic Rock": 0.35,
-      "Deep House": 0.5,
-      "Trance": 0.48,
-      "Jungle": 0.55,
-      "Future Bass": 0.52,
+      "Synthpop": 0.45,
       "Synthwave": 0.5,
-      "Free Jazz": 0.42
+      "Techno": 0.6,
+      "Trance": 0.48,
+      "Vaporwave": 0.55
     }
   },
   "Indie Folk": {
     "neighbors": {
-      "Folk": 0.8,
-      "Singer-Songwriter": 0.8,
+      "Alternative Rock": 0.52,
       "Americana": 0.65,
+      "Bluegrass": 0.55,
+      "Celtic": 0.52,
+      "Country": 0.52,
+      "Dream Pop": 0.58,
+      "Folk": 0.8,
       "Folk Rock": 0.78,
       "Indie Pop": 0.68,
       "Indie Rock": 0.62,
-      "Dream Pop": 0.58,
-      "Country": 0.52,
-      "Bluegrass": 0.55,
-      "Celtic": 0.52,
-      "Slowcore": 0.52,
-      "Shoegaze": 0.48,
       "Lo-Fi": 0.45,
-      "Alternative Rock": 0.52,
-      "World Folk": 0.5,
-      "Midwest Emo": 0.55
+      "Midwest Emo": 0.55,
+      "Shoegaze": 0.48,
+      "Singer-Songwriter": 0.8,
+      "Slowcore": 0.52,
+      "World Folk": 0.5
     }
   },
   "Indie Pop": {
     "neighbors": {
-      "Pop": 0.72,
-      "Indie Rock": 0.78,
       "Alternative Rock": 0.68,
-      "Dream Pop": 0.75,
-      "Singer-Songwriter": 0.68,
-      "Indie Folk": 0.68,
-      "Electropop": 0.65,
-      "Shoegaze": 0.65,
-      "Synthpop": 0.62,
-      "Folk": 0.55,
-      "Dance Pop": 0.6,
-      "Teen Pop": 0.58,
-      "K-Indie": 0.72,
-      "Slowcore": 0.52,
-      "K-Pop": 0.55,
-      "J-Pop": 0.52,
       "Bubblegum Pop": 0.52,
-      "Pop Rock": 0.65,
+      "CCM": 0.42,
+      "Contemporary Worship": 0.45,
+      "Dance Pop": 0.6,
+      "Dream Pop": 0.75,
+      "Electropop": 0.65,
+      "Folk": 0.55,
+      "Indie Folk": 0.68,
+      "Indie Rock": 0.78,
+      "J-Pop": 0.52,
+      "K-Indie": 0.72,
+      "K-Pop": 0.55,
       "Lo-Fi": 0.52,
       "Neo-Soul": 0.42,
-      "CCM": 0.42,
-      "Contemporary Worship": 0.45
+      "Pop": 0.72,
+      "Pop Rock": 0.65,
+      "Shoegaze": 0.65,
+      "Singer-Songwriter": 0.68,
+      "Slowcore": 0.52,
+      "Synthpop": 0.62,
+      "Teen Pop": 0.58
     }
   },
   "Indie Rock": {
     "neighbors": {
       "Alternative Rock": 0.88,
-      "Rock": 0.8,
-      "Post-Punk": 0.72,
-      "Indie Pop": 0.78,
-      "Garage Rock": 0.72,
-      "Shoegaze": 0.72,
-      "Folk Rock": 0.65,
-      "Post-Rock": 0.68,
-      "Dream Pop": 0.68,
-      "Singer-Songwriter": 0.58,
-      "Indie Folk": 0.62,
-      "Pop Rock": 0.7,
-      "Punk": 0.6,
-      "Pop Punk": 0.6,
-      "Psychedelic Rock": 0.6,
-      "Progressive Rock": 0.55,
-      "K-Indie": 0.75,
-      "J-Rock": 0.6,
-      "Slowcore": 0.55,
-      "Underground Hip-Hop": 0.28,
-      "Pop": 0.45,
       "Christian Rock": 0.55,
-      "Folk": 0.48,
+      "Dream Pop": 0.68,
       "Emo": 0.62,
-      "Midwest Emo": 0.68
+      "Folk": 0.48,
+      "Folk Rock": 0.65,
+      "Garage Rock": 0.72,
+      "Indie Folk": 0.62,
+      "Indie Pop": 0.78,
+      "J-Rock": 0.6,
+      "K-Indie": 0.75,
+      "Midwest Emo": 0.68,
+      "Pop": 0.45,
+      "Pop Punk": 0.6,
+      "Pop Rock": 0.7,
+      "Post-Punk": 0.72,
+      "Post-Rock": 0.68,
+      "Progressive Rock": 0.55,
+      "Psychedelic Rock": 0.6,
+      "Punk": 0.6,
+      "Rock": 0.8,
+      "Shoegaze": 0.72,
+      "Singer-Songwriter": 0.58,
+      "Slowcore": 0.55,
+      "Underground Hip-Hop": 0.28
     }
+  },
+  "Industrial Rock": {
+    "neighbors": {}
   },
   "Instrumental": {
     "neighbors": {
-      "Post-Rock": 0.72,
       "Ambient": 0.58,
-      "Classical": 0.65,
-      "Film Score": 0.7,
-      "Soundtrack": 0.72,
-      "Modern Classical": 0.65,
-      "Jazz": 0.62,
-      "Jazz Fusion": 0.6,
-      "Progressive Rock": 0.6,
-      "Minimalism": 0.62,
-      "Folk": 0.45,
-      "Blues": 0.45,
       "Anime OST": 0.55,
       "Baroque": 0.6,
-      "Romantic Era Classical": 0.6
+      "Blues": 0.45,
+      "Classical": 0.65,
+      "Film Score": 0.7,
+      "Folk": 0.45,
+      "Jazz": 0.62,
+      "Jazz Fusion": 0.6,
+      "Minimalism": 0.62,
+      "Modern Classical": 0.65,
+      "Post-Rock": 0.72,
+      "Progressive Rock": 0.6,
+      "Romantic Era Classical": 0.6,
+      "Soundtrack": 0.72
     }
   },
   "Islamic Praise": {
@@ -1825,115 +1885,118 @@
   },
   "J-Pop": {
     "neighbors": {
-      "K-Pop": 0.75,
-      "C-Pop": 0.65,
-      "Mandopop": 0.62,
-      "Cantopop": 0.6,
       "Anime OST": 0.72,
-      "Pop": 0.65,
-      "Electropop": 0.6,
-      "J-Rock": 0.68,
-      "Teen Pop": 0.65,
+      "C-Pop": 0.65,
+      "Cantopop": 0.6,
       "Dance Pop": 0.62,
+      "Electropop": 0.6,
       "Indie Pop": 0.52,
+      "J-Rock": 0.68,
+      "K-Pop": 0.75,
+      "Mandopop": 0.62,
+      "Pop": 0.65,
+      "Teen Pop": 0.65,
       "Vaporwave": 0.4
     }
   },
   "J-Rock": {
     "neighbors": {
-      "J-Pop": 0.68,
       "Alternative Rock": 0.6,
-      "Rock": 0.58,
-      "Post-Punk": 0.52,
       "Anime OST": 0.65,
-      "Indie Rock": 0.6,
       "Hard Rock": 0.55,
       "Heavy Metal": 0.5,
-      "Punk": 0.52,
+      "Indie Rock": 0.6,
+      "J-Pop": 0.68,
+      "K-Indie": 0.55,
       "K-Pop": 0.42,
-      "K-Indie": 0.55
+      "Post-Punk": 0.52,
+      "Punk": 0.52,
+      "Rock": 0.58
     }
+  },
+  "Jangle Pop": {
+    "neighbors": {}
   },
   "Jazz": {
     "neighbors": {
-      "Bebop": 0.85,
-      "Cool Jazz": 0.85,
-      "Free Jazz": 0.8,
-      "Jazz Fusion": 0.8,
-      "Smooth Jazz": 0.78,
-      "Bossa Nova": 0.72,
-      "Latin Jazz": 0.78,
-      "Jazz-Hop": 0.72,
-      "Blues": 0.68,
-      "Soul": 0.62,
-      "R&B": 0.55,
-      "Neo-Soul": 0.58,
-      "Ethio-Jazz": 0.65,
-      "Funk": 0.58,
-      "Classic Rock": 0.35,
       "Ambient": 0.38,
-      "Boom Bap": 0.45,
-      "Salsa": 0.52,
-      "Bolero": 0.48,
-      "Lo-Fi": 0.48,
-      "Chillout": 0.48,
-      "Disco": 0.5,
-      "Motown": 0.52,
-      "Gospel": 0.48,
-      "Traditional Gospel": 0.45,
-      "Delta Blues": 0.58,
-      "Electric Blues": 0.58,
-      "Klezmer": 0.5,
-      "Classical": 0.38,
       "Baroque": 0.35,
-      "Instrumental": 0.62
+      "Bebop": 0.85,
+      "Blues": 0.68,
+      "Bolero": 0.48,
+      "Boom Bap": 0.45,
+      "Bossa Nova": 0.72,
+      "Chillout": 0.48,
+      "Classic Rock": 0.35,
+      "Classical": 0.38,
+      "Cool Jazz": 0.85,
+      "Delta Blues": 0.58,
+      "Disco": 0.5,
+      "Electric Blues": 0.58,
+      "Ethio-Jazz": 0.65,
+      "Free Jazz": 0.8,
+      "Funk": 0.58,
+      "Gospel": 0.48,
+      "Instrumental": 0.62,
+      "Jazz Fusion": 0.8,
+      "Jazz-Hop": 0.72,
+      "Klezmer": 0.5,
+      "Latin Jazz": 0.78,
+      "Lo-Fi": 0.48,
+      "Motown": 0.52,
+      "Neo-Soul": 0.58,
+      "R&B": 0.55,
+      "Salsa": 0.52,
+      "Smooth Jazz": 0.78,
+      "Soul": 0.62,
+      "Traditional Gospel": 0.45
     }
   },
   "Jazz Fusion": {
     "neighbors": {
-      "Jazz": 0.8,
-      "Latin Jazz": 0.7,
-      "Smooth Jazz": 0.72,
       "Bebop": 0.68,
-      "Cool Jazz": 0.72,
-      "Free Jazz": 0.72,
-      "Jazz-Hop": 0.68,
-      "Funk": 0.68,
-      "Progressive Rock": 0.58,
-      "Bossa Nova": 0.6,
-      "Ethio-Jazz": 0.62,
-      "Soul": 0.52,
-      "R&B": 0.48,
-      "Highlife": 0.38,
       "Blues": 0.55,
+      "Bossa Nova": 0.6,
+      "Cool Jazz": 0.72,
       "Electric Blues": 0.52,
-      "Instrumental": 0.6
+      "Ethio-Jazz": 0.62,
+      "Free Jazz": 0.72,
+      "Funk": 0.68,
+      "Highlife": 0.38,
+      "Instrumental": 0.6,
+      "Jazz": 0.8,
+      "Jazz-Hop": 0.68,
+      "Latin Jazz": 0.7,
+      "Progressive Rock": 0.58,
+      "R&B": 0.48,
+      "Smooth Jazz": 0.72,
+      "Soul": 0.52
     }
   },
   "Jazz-Hop": {
     "neighbors": {
+      "Bebop": 0.6,
+      "Boom Bap": 0.75,
+      "Chillout": 0.6,
+      "Conscious Hip-Hop": 0.72,
+      "Cool Jazz": 0.6,
+      "Funk": 0.58,
       "Hip-Hop": 0.68,
       "Jazz": 0.72,
-      "Lo-Fi": 0.78,
-      "Boom Bap": 0.75,
-      "Conscious Hip-Hop": 0.72,
-      "Underground Hip-Hop": 0.75,
-      "Neo-Soul": 0.72,
-      "Soul": 0.6,
-      "Chillout": 0.6,
       "Jazz Fusion": 0.68,
-      "Smooth Jazz": 0.6,
+      "Lo-Fi": 0.78,
+      "Neo-Soul": 0.72,
       "R&B": 0.58,
-      "Bebop": 0.6,
-      "Cool Jazz": 0.6,
-      "Funk": 0.58
+      "Smooth Jazz": 0.6,
+      "Soul": 0.6,
+      "Underground Hip-Hop": 0.75
     }
   },
   "Jit": {
     "neighbors": {
+      "Afro-Fusion": 0.55,
       "Chimurenga": 0.7,
-      "Sungura": 0.78,
-      "Afro-Fusion": 0.55
+      "Sungura": 0.78
     }
   },
   "Juju": {
@@ -1945,51 +2008,51 @@
   },
   "Jungle": {
     "neighbors": {
-      "Drum & Bass": 0.88,
-      "UK Garage": 0.72,
-      "Dubstep": 0.65,
-      "Reggae": 0.42,
       "Dancehall": 0.42,
-      "Techno": 0.62,
-      "EDM": 0.55,
-      "IDM": 0.55,
+      "Drum & Bass": 0.88,
       "Dub": 0.45,
+      "Dubstep": 0.65,
+      "EDM": 0.55,
       "Hip-Hop": 0.35,
-      "House": 0.6
+      "House": 0.6,
+      "IDM": 0.55,
+      "Reggae": 0.42,
+      "Techno": 0.62,
+      "UK Garage": 0.72
     }
   },
   "K-Indie": {
     "neighbors": {
-      "K-Pop": 0.72,
-      "Indie Rock": 0.75,
-      "Indie Pop": 0.72,
       "Alternative Rock": 0.68,
-      "J-Rock": 0.55,
-      "Post-Punk": 0.58,
-      "Singer-Songwriter": 0.55,
       "Dream Pop": 0.55,
+      "Folk Rock": 0.5,
+      "Indie Pop": 0.72,
+      "Indie Rock": 0.75,
+      "J-Rock": 0.55,
+      "K-Pop": 0.72,
+      "Post-Punk": 0.58,
       "Shoegaze": 0.5,
-      "Folk Rock": 0.5
+      "Singer-Songwriter": 0.55
     }
   },
   "K-Pop": {
     "neighbors": {
-      "J-Pop": 0.75,
-      "C-Pop": 0.68,
-      "Mandopop": 0.65,
-      "Cantopop": 0.62,
-      "Pop": 0.68,
-      "Dance Pop": 0.68,
-      "Teen Pop": 0.7,
-      "Electropop": 0.65,
-      "Indie Pop": 0.55,
-      "K-Indie": 0.72,
+      "Anime OST": 0.5,
       "Bubblegum Pop": 0.65,
+      "C-Pop": 0.68,
+      "Cantopop": 0.62,
+      "Dance Pop": 0.68,
+      "Electropop": 0.65,
+      "Future Bass": 0.48,
+      "Indie Pop": 0.55,
+      "J-Pop": 0.75,
+      "J-Rock": 0.42,
+      "K-Indie": 0.72,
+      "Mandopop": 0.65,
+      "Pop": 0.68,
       "R&B": 0.5,
       "Synthpop": 0.58,
-      "Future Bass": 0.48,
-      "Anime OST": 0.5,
-      "J-Rock": 0.42
+      "Teen Pop": 0.7
     }
   },
   "Kete": {
@@ -2000,133 +2063,136 @@
   },
   "Kizomba": {
     "neighbors": {
-      "Semba": 0.9,
+      "Amapiano": 0.52,
       "Kuduro": 0.65,
-      "Amapiano": 0.52
+      "Semba": 0.9
     }
   },
   "Klezmer": {
     "neighbors": {
-      "World Folk": 0.55,
-      "Jazz": 0.5,
-      "Folk": 0.55,
       "Celtic": 0.45,
-      "Flamenco": 0.38,
       "Classical": 0.35,
       "Ethio-Jazz": 0.32,
-      "Tuvan Throat Singing": 0.3
+      "Flamenco": 0.38,
+      "Folk": 0.55,
+      "Jazz": 0.5,
+      "Tuvan Throat Singing": 0.3,
+      "World Folk": 0.55
     }
   },
   "Kpanlogo": {
     "neighbors": {
-      "Palmwine Highlife": 0.65,
       "Adadamu": 0.88,
-      "Agbadza": 0.75
+      "Agbadza": 0.75,
+      "Palmwine Highlife": 0.65
     }
+  },
+  "Krautrock": {
+    "neighbors": {}
   },
   "Kuduro": {
     "neighbors": {
       "Afro-Fusion": 0.62,
       "Afrobeats": 0.5,
-      "Gqom": 0.55,
-      "Coupé-Décalé": 0.52,
       "Amapiano": 0.5,
-      "House": 0.5,
-      "EDM": 0.42,
+      "Coupé-Décalé": 0.52,
       "Dancehall": 0.48,
-      "Soukous": 0.5,
-      "UK Garage": 0.4,
-      "Semba": 0.72,
+      "EDM": 0.42,
+      "Funaná": 0.55,
+      "Gqom": 0.55,
+      "House": 0.5,
       "Kizomba": 0.65,
+      "Semba": 0.72,
       "Singeli": 0.6,
-      "Funaná": 0.55
+      "Soukous": 0.5,
+      "UK Garage": 0.4
     }
   },
   "Kwaito": {
     "neighbors": {
       "Amapiano": 0.84,
+      "Bacardi": 0.8,
       "Gqom": 0.7,
-      "House": 0.7,
-      "Bacardi": 0.8
+      "House": 0.7
     }
   },
   "Latin Jazz": {
     "neighbors": {
-      "Jazz": 0.78,
-      "Salsa": 0.78,
+      "Bachata": 0.58,
+      "Bebop": 0.6,
+      "Bolero": 0.58,
       "Bossa Nova": 0.75,
+      "Cool Jazz": 0.62,
+      "Cumbia": 0.52,
+      "Ethio-Jazz": 0.48,
+      "Flamenco": 0.42,
+      "Free Jazz": 0.5,
+      "Jazz": 0.78,
       "Jazz Fusion": 0.7,
       "Latin Pop": 0.6,
       "Merengue": 0.55,
-      "Bachata": 0.58,
-      "Bebop": 0.6,
-      "Cool Jazz": 0.62,
-      "Cumbia": 0.52,
-      "Free Jazz": 0.5,
-      "Ethio-Jazz": 0.48,
-      "Flamenco": 0.42,
-      "Bolero": 0.58,
+      "Salsa": 0.78,
       "Smooth Jazz": 0.65
     }
   },
   "Latin Pop": {
     "neighbors": {
-      "Reggaeton": 0.8,
-      "Bachata": 0.72,
-      "Merengue": 0.68,
-      "Salsa": 0.65,
-      "Cumbia": 0.65,
-      "Bolero": 0.6,
-      "Mariachi": 0.55,
-      "Bossa Nova": 0.55,
-      "Latin Jazz": 0.6,
-      "Pop": 0.68,
-      "Dance Pop": 0.62,
-      "R&B": 0.42,
-      "Dancehall": 0.4,
       "Afrobeats": 0.35,
-      "Reggae": 0.35,
-      "Soca": 0.42,
+      "Bachata": 0.72,
+      "Bolero": 0.6,
       "Bollywood": 0.35,
-      "Rai": 0.35
+      "Bossa Nova": 0.55,
+      "Cumbia": 0.65,
+      "Dance Pop": 0.62,
+      "Dancehall": 0.4,
+      "Latin Jazz": 0.6,
+      "Mariachi": 0.55,
+      "Merengue": 0.68,
+      "Pop": 0.68,
+      "R&B": 0.42,
+      "Rai": 0.35,
+      "Reggae": 0.35,
+      "Reggaeton": 0.8,
+      "Salsa": 0.65,
+      "Soca": 0.42
     }
   },
   "Lo-Fi": {
     "neighbors": {
-      "Chillout": 0.8,
+      "Amapiano": 0.35,
       "Ambient": 0.65,
-      "Jazz-Hop": 0.78,
-      "Hip-Hop": 0.55,
+      "Boom Bap": 0.55,
+      "Chillout": 0.8,
       "Cloud Rap": 0.65,
-      "Soul": 0.5,
-      "Neo-Soul": 0.55,
-      "R&B": 0.48,
-      "Vaporwave": 0.62,
+      "Deep House": 0.45,
       "Dream Pop": 0.55,
+      "Hip-Hop": 0.55,
+      "IDM": 0.5,
+      "Indie Folk": 0.45,
       "Indie Pop": 0.52,
       "Jazz": 0.48,
-      "Boom Bap": 0.55,
-      "Indie Folk": 0.45,
+      "Jazz-Hop": 0.78,
+      "Neo-Soul": 0.55,
+      "R&B": 0.48,
+      "Smooth Jazz": 0.42,
+      "Soul": 0.5,
       "Underground Hip-Hop": 0.5,
-      "Amapiano": 0.35,
-      "Deep House": 0.45,
-      "IDM": 0.5,
-      "Smooth Jazz": 0.42
+      "Vaporwave": 0.62
     }
   },
   "Makossa": {
     "neighbors": {
-      "Soukous": 0.7,
-      "Mbalax": 0.6,
-      "Afrobeats": 0.55,
-      "Coupé-Décalé": 0.58,
       "Afro-Fusion": 0.58,
-      "Highlife": 0.6,
-      "Bongo Flava": 0.52,
-      "Dancehall": 0.4,
-      "World Folk": 0.38,
+      "Afrobeats": 0.55,
       "Bikutsi": 0.74,
-      "Congolese Rumba": 0.7
+      "Bongo Flava": 0.52,
+      "Congolese Rumba": 0.7,
+      "Coupé-Décalé": 0.58,
+      "Dancehall": 0.4,
+      "Highlife": 0.6,
+      "Mbalax": 0.6,
+      "Soukous": 0.7,
+      "World Folk": 0.38
     }
   },
   "Manding Griot": {
@@ -2136,130 +2202,139 @@
   },
   "Mandopop": {
     "neighbors": {
+      "Bollywood": 0.38,
       "C-Pop": 0.85,
       "Cantopop": 0.8,
-      "K-Pop": 0.65,
       "J-Pop": 0.62,
-      "Bollywood": 0.38,
+      "K-Pop": 0.65,
       "Pop": 0.6
     }
   },
   "Mariachi": {
     "neighbors": {
-      "Latin Pop": 0.55,
-      "Cumbia": 0.5,
       "Bolero": 0.52,
-      "Salsa": 0.55,
-      "Merengue": 0.45,
-      "Folk": 0.42,
+      "Country": 0.3,
+      "Cumbia": 0.5,
       "Flamenco": 0.38,
-      "Country": 0.3
+      "Folk": 0.42,
+      "Latin Pop": 0.55,
+      "Merengue": 0.45,
+      "Salsa": 0.55
     }
+  },
+  "Math Rock": {
+    "neighbors": {}
   },
   "Mbalax": {
     "neighbors": {
-      "Afrobeats": 0.55,
-      "Soukous": 0.65,
       "Afro-Fusion": 0.58,
-      "Makossa": 0.6,
-      "Highlife": 0.58,
-      "World Folk": 0.42,
+      "Afrobeats": 0.55,
       "Coupé-Décalé": 0.55,
+      "Dancehall": 0.38,
       "Ethio-Jazz": 0.4,
+      "Highlife": 0.58,
+      "Makossa": 0.6,
       "Rai": 0.48,
-      "Dancehall": 0.38
+      "Soukous": 0.65,
+      "World Folk": 0.42
     }
+  },
+  "Mbaqanga": {
+    "neighbors": {}
   },
   "Merengue": {
     "neighbors": {
       "Bachata": 0.78,
-      "Salsa": 0.72,
-      "Latin Pop": 0.68,
-      "Cumbia": 0.65,
-      "Reggaeton": 0.52,
       "Bolero": 0.58,
-      "Latin Jazz": 0.55,
-      "Soca": 0.42,
+      "Cumbia": 0.65,
       "Dance Pop": 0.4,
-      "Mariachi": 0.45
+      "Latin Jazz": 0.55,
+      "Latin Pop": 0.68,
+      "Mariachi": 0.45,
+      "Reggaeton": 0.52,
+      "Salsa": 0.72,
+      "Soca": 0.42
     }
   },
   "Metalcore": {
     "neighbors": {
-      "Heavy Metal": 0.72,
-      "Thrash Metal": 0.75,
-      "Death Metal": 0.72,
-      "Hardcore Punk": 0.8,
-      "Nu Metal": 0.7,
-      "Post-Punk": 0.5,
       "Alternative Rock": 0.55,
-      "Screamo": 0.65,
-      "Emo": 0.6,
-      "Power Metal": 0.6,
       "Black Metal": 0.62,
+      "Christian Metal": 0.68,
+      "Death Metal": 0.72,
+      "Emo": 0.6,
+      "Hardcore Punk": 0.8,
+      "Heavy Metal": 0.72,
+      "Nu Metal": 0.7,
       "Pop Punk": 0.52,
-      "Christian Metal": 0.68
+      "Post-Punk": 0.5,
+      "Power Metal": 0.6,
+      "Screamo": 0.65,
+      "Thrash Metal": 0.75
     }
   },
   "Midwest Emo": {
     "neighbors": {
-      "Emo": 0.88,
-      "Screamo": 0.72,
-      "Pop Punk": 0.72,
-      "Indie Rock": 0.68,
-      "Indie Folk": 0.55,
-      "Punk": 0.62,
-      "Shoegaze": 0.55,
-      "Slowcore": 0.58,
       "Alternative Rock": 0.62,
+      "Emo": 0.88,
+      "Hardcore Punk": 0.58,
+      "Indie Folk": 0.55,
+      "Indie Rock": 0.68,
+      "Pop Punk": 0.72,
       "Post-Rock": 0.58,
+      "Punk": 0.62,
+      "Screamo": 0.72,
+      "Shoegaze": 0.55,
       "Singer-Songwriter": 0.48,
-      "Hardcore Punk": 0.58
+      "Slowcore": 0.58
     }
   },
   "Minimalism": {
     "neighbors": {
-      "Modern Classical": 0.78,
-      "Classical": 0.72,
       "Ambient": 0.7,
-      "IDM": 0.58,
-      "Post-Rock": 0.58,
-      "Film Score": 0.62,
-      "Instrumental": 0.62,
       "Baroque": 0.6,
       "Chillout": 0.52,
+      "Classical": 0.72,
+      "Film Score": 0.62,
+      "IDM": 0.58,
+      "Instrumental": 0.62,
+      "Modern Classical": 0.78,
+      "Post-Rock": 0.58,
+      "Romantic Era Classical": 0.6,
       "Shoegaze": 0.45,
       "Slowcore": 0.45,
-      "Tuvan Throat Singing": 0.38,
-      "Romantic Era Classical": 0.6,
-      "Soundtrack": 0.55
+      "Soundtrack": 0.55,
+      "Tuvan Throat Singing": 0.38
     }
+  },
+  "Mix": {
+    "neighbors": {}
   },
   "Modern Classical": {
     "neighbors": {
-      "Classical": 0.82,
-      "Romantic Era Classical": 0.78,
-      "Baroque": 0.65,
-      "Minimalism": 0.78,
-      "Film Score": 0.68,
       "Ambient": 0.55,
+      "Baroque": 0.65,
+      "Classical": 0.82,
+      "Film Score": 0.68,
       "IDM": 0.5,
-      "Post-Rock": 0.52,
       "Instrumental": 0.65,
-      "Soundtrack": 0.62,
-      "Progressive Rock": 0.38
+      "Minimalism": 0.78,
+      "Post-Rock": 0.52,
+      "Progressive Rock": 0.38,
+      "Romantic Era Classical": 0.78,
+      "Soundtrack": 0.62
     }
   },
   "Modern Highlife": {
     "neighbors": {
       "Burger Highlife": 0.94,
       "Dance Band Highlife": 0.91,
-      "Guitar Band Highlife": 0.8,
-      "Hiplife": 0.74,
-      "Gospel Highlife": 0.8,
-      "Highlife": 0.9,
-      "Palmwine Highlife": 0.85,
       "Early Highlife": 0.89,
+      "Gospel Highlife": 0.8,
+      "Guitar Band Highlife": 0.8,
+      "Highlife": 0.9,
+      "Hiplife": 0.74,
+      "Palmwine Highlife": 0.85,
       "Pentecostal Worship Ghana": 0.7,
       "Praise Gospel Ghana": 0.8
     }
@@ -2267,256 +2342,277 @@
   "Morna": {
     "neighbors": {
       "Coladeira": 0.85,
-      "Funaná": 0.7,
-      "Fado": 0.75
+      "Fado": 0.75,
+      "Funaná": 0.7
     }
   },
   "Motown": {
     "neighbors": {
-      "Soul": 0.82,
-      "R&B": 0.75,
-      "Funk": 0.72,
-      "Disco": 0.68,
-      "Neo-Soul": 0.7,
-      "Gospel": 0.58,
       "Blues": 0.52,
+      "Disco": 0.68,
+      "Funk": 0.72,
+      "Gospel": 0.58,
       "Jazz": 0.52,
+      "Neo-Soul": 0.7,
       "Pop": 0.5,
+      "R&B": 0.75,
+      "Soul": 0.82,
       "Traditional Gospel": 0.52
     }
   },
   "Ndombolo": {
     "neighbors": {
-      "Soukous": 0.91,
+      "Afro-Fusion": 0.72,
       "Congolese Rumba": 0.84,
-      "Afro-Fusion": 0.72
+      "Soukous": 0.91
     }
   },
   "Neo-Soul": {
     "neighbors": {
-      "Soul": 0.85,
-      "R&B": 0.88,
-      "Funk": 0.72,
-      "Jazz-Hop": 0.72,
-      "Hip-Hop": 0.58,
-      "Motown": 0.7,
-      "Gospel": 0.62,
-      "Contemporary Gospel": 0.58,
-      "Blues": 0.55,
-      "Lo-Fi": 0.55,
-      "Jazz": 0.58,
-      "Pop": 0.5,
       "Afrobeats": 0.4,
-      "Singer-Songwriter": 0.45,
-      "Indie Pop": 0.42,
-      "Boom Bap": 0.5,
-      "Conscious Hip-Hop": 0.58,
-      "Underground Hip-Hop": 0.52,
-      "Cloud Rap": 0.58,
       "Afroswing": 0.52,
+      "Blues": 0.55,
+      "Boom Bap": 0.5,
       "Chillout": 0.52,
-      "Disco": 0.55,
       "Christian R&B": 0.62,
-      "Smooth Jazz": 0.52
+      "Cloud Rap": 0.58,
+      "Conscious Hip-Hop": 0.58,
+      "Contemporary Gospel": 0.58,
+      "Disco": 0.55,
+      "Funk": 0.72,
+      "Gospel": 0.62,
+      "Hip-Hop": 0.58,
+      "Indie Pop": 0.42,
+      "Jazz": 0.58,
+      "Jazz-Hop": 0.72,
+      "Lo-Fi": 0.55,
+      "Motown": 0.7,
+      "Pop": 0.5,
+      "R&B": 0.88,
+      "Singer-Songwriter": 0.45,
+      "Smooth Jazz": 0.52,
+      "Soul": 0.85,
+      "Underground Hip-Hop": 0.52
     }
+  },
+  "New Jack Swing": {
+    "neighbors": {}
+  },
+  "New Wave": {
+    "neighbors": {}
   },
   "Nigerian Afrobeats": {
     "neighbors": {
+      "Afrobeat (Fela)": 0.4,
       "Afrobeats": 0.94,
-      "Ghana Afrobeats": 0.76,
       "Amapiano": 0.68,
-      "Afrobeat (Fela)": 0.4
+      "Ghana Afrobeats": 0.76
     }
+  },
+  "No Wave": {
+    "neighbors": {}
   },
   "Nu Metal": {
     "neighbors": {
-      "Heavy Metal": 0.72,
-      "Metalcore": 0.7,
-      "Hardcore Punk": 0.6,
-      "Hip-Hop": 0.3,
-      "Thrash Metal": 0.6,
-      "Hard Rock": 0.65,
       "Alternative Rock": 0.6,
+      "Christian Metal": 0.6,
       "Death Metal": 0.55,
+      "Gangsta Rap": 0.28,
+      "Hard Rock": 0.65,
+      "Hardcore Punk": 0.6,
+      "Heavy Metal": 0.72,
+      "Hip-Hop": 0.3,
+      "Metalcore": 0.7,
       "Power Metal": 0.58,
       "Rock": 0.55,
-      "Gangsta Rap": 0.28,
-      "Christian Metal": 0.6
+      "Thrash Metal": 0.6
     }
   },
   "Palmwine Highlife": {
     "neighbors": {
-      "Early Highlife": 0.98,
+      "Akpese": 0.75,
       "Burger Highlife": 0.82,
-      "Modern Highlife": 0.85,
-      "Guitar Band Highlife": 0.94,
+      "Early Highlife": 0.98,
       "Gospel Highlife": 0.83,
+      "Guitar Band Highlife": 0.94,
       "Highlife": 0.8,
-      "Pentecostal Worship Ghana": 0.52,
-      "Praise Gospel Ghana": 0.83,
       "Juju": 0.58,
       "Kpanlogo": 0.65,
-      "Akpese": 0.75
+      "Modern Highlife": 0.85,
+      "Pentecostal Worship Ghana": 0.52,
+      "Praise Gospel Ghana": 0.83
     }
   },
   "Pentecostal Worship Ghana": {
     "neighbors": {
       "Gospel Highlife": 0.95,
-      "Praise Gospel Ghana": 0.85,
       "Modern Highlife": 0.7,
-      "Palmwine Highlife": 0.52
+      "Palmwine Highlife": 0.52,
+      "Praise Gospel Ghana": 0.85
     }
+  },
+  "Percussion": {
+    "neighbors": {}
   },
   "Pop": {
     "neighbors": {
-      "Dance Pop": 0.85,
-      "Electropop": 0.78,
-      "Synthpop": 0.72,
-      "Indie Pop": 0.72,
-      "Teen Pop": 0.8,
-      "Bubblegum Pop": 0.75,
-      "Pop Rock": 0.78,
-      "K-Pop": 0.68,
-      "J-Pop": 0.65,
-      "Latin Pop": 0.68,
-      "R&B": 0.6,
-      "Soul": 0.52,
-      "Dream Pop": 0.58,
-      "Rock": 0.5,
-      "Indie Rock": 0.45,
-      "Alternative Rock": 0.48,
       "Afrobeats": 0.48,
-      "Hip-Hop": 0.45,
-      "Country": 0.4,
-      "CCM": 0.42,
-      "Contemporary Worship": 0.4,
-      "Trap": 0.4,
-      "Bongo Flava": 0.4,
       "Afroswing": 0.45,
-      "Bachata": 0.45,
-      "C-Pop": 0.6,
-      "Mandopop": 0.6,
-      "Cantopop": 0.58,
-      "EDM": 0.5,
-      "Future Bass": 0.5,
-      "Neo-Soul": 0.5,
-      "Disco": 0.55,
-      "Motown": 0.5,
-      "Contemporary Gospel": 0.45,
-      "Christian R&B": 0.52,
-      "Singer-Songwriter": 0.5,
-      "Bollywood": 0.45,
-      "Filmi": 0.42,
+      "Alternative Rock": 0.48,
       "Anime OST": 0.45,
-      "Rai": 0.42
+      "Bachata": 0.45,
+      "Bollywood": 0.45,
+      "Bongo Flava": 0.4,
+      "Bubblegum Pop": 0.75,
+      "C-Pop": 0.6,
+      "CCM": 0.42,
+      "Cantopop": 0.58,
+      "Christian R&B": 0.52,
+      "Contemporary Gospel": 0.45,
+      "Contemporary Worship": 0.4,
+      "Country": 0.4,
+      "Dance Pop": 0.85,
+      "Disco": 0.55,
+      "Dream Pop": 0.58,
+      "EDM": 0.5,
+      "Electropop": 0.78,
+      "Filmi": 0.42,
+      "Future Bass": 0.5,
+      "Hip-Hop": 0.45,
+      "Indie Pop": 0.72,
+      "Indie Rock": 0.45,
+      "J-Pop": 0.65,
+      "K-Pop": 0.68,
+      "Latin Pop": 0.68,
+      "Mandopop": 0.6,
+      "Motown": 0.5,
+      "Neo-Soul": 0.5,
+      "Pop Rock": 0.78,
+      "R&B": 0.6,
+      "Rai": 0.42,
+      "Rock": 0.5,
+      "Singer-Songwriter": 0.5,
+      "Soul": 0.52,
+      "Synthpop": 0.72,
+      "Teen Pop": 0.8,
+      "Trap": 0.4
     }
   },
   "Pop Punk": {
     "neighbors": {
+      "Alternative Rock": 0.65,
+      "Emo": 0.78,
+      "Hardcore Punk": 0.72,
+      "Indie Rock": 0.6,
+      "Metalcore": 0.52,
+      "Midwest Emo": 0.72,
+      "Pop Rock": 0.65,
+      "Post-Punk": 0.62,
       "Punk": 0.82,
       "Rock": 0.65,
-      "Alternative Rock": 0.65,
-      "Hardcore Punk": 0.72,
-      "Emo": 0.78,
-      "Midwest Emo": 0.72,
-      "Post-Punk": 0.62,
-      "Indie Rock": 0.6,
-      "Pop Rock": 0.65,
       "Screamo": 0.58,
-      "Ska": 0.52,
-      "Metalcore": 0.52
+      "Ska": 0.52
     }
   },
   "Pop Rock": {
     "neighbors": {
-      "Pop": 0.78,
-      "Rock": 0.78,
       "Alternative Rock": 0.72,
-      "Indie Rock": 0.7,
+      "Bubblegum Pop": 0.55,
+      "Christian Rock": 0.62,
       "Classic Rock": 0.65,
+      "Folk Rock": 0.55,
       "Hard Rock": 0.6,
       "Indie Pop": 0.65,
-      "Teen Pop": 0.6,
-      "Post-Punk": 0.55,
-      "Folk Rock": 0.55,
-      "Punk": 0.5,
-      "Bubblegum Pop": 0.55,
-      "Surf Rock": 0.55,
+      "Indie Rock": 0.7,
+      "Pop": 0.78,
       "Pop Punk": 0.65,
-      "Christian Rock": 0.62
+      "Post-Punk": 0.55,
+      "Punk": 0.5,
+      "Rock": 0.78,
+      "Surf Rock": 0.55,
+      "Teen Pop": 0.6
     }
+  },
+  "Post-Grunge": {
+    "neighbors": {}
+  },
+  "Post-Hardcore": {
+    "neighbors": {}
   },
   "Post-Punk": {
     "neighbors": {
-      "Punk": 0.8,
       "Alternative Rock": 0.75,
-      "Indie Rock": 0.72,
-      "Garage Rock": 0.65,
-      "Post-Rock": 0.65,
-      "Shoegaze": 0.68,
-      "Synthpop": 0.78,
       "Dream Pop": 0.65,
-      "Rock": 0.6,
-      "Hardcore Punk": 0.65,
-      "Pop Punk": 0.62,
-      "Slowcore": 0.6,
       "Emo": 0.6,
-      "Pop Rock": 0.55,
-      "Metalcore": 0.5,
-      "Synthwave": 0.58,
-      "Screamo": 0.55,
+      "Garage Rock": 0.65,
+      "Hardcore Punk": 0.65,
+      "Indie Rock": 0.72,
       "J-Rock": 0.52,
-      "K-Indie": 0.58
+      "K-Indie": 0.58,
+      "Metalcore": 0.5,
+      "Pop Punk": 0.62,
+      "Pop Rock": 0.55,
+      "Post-Rock": 0.65,
+      "Punk": 0.8,
+      "Rock": 0.6,
+      "Screamo": 0.55,
+      "Shoegaze": 0.68,
+      "Slowcore": 0.6,
+      "Synthpop": 0.78,
+      "Synthwave": 0.58
     }
   },
   "Post-Rock": {
     "neighbors": {
-      "Shoegaze": 0.78,
-      "Dream Pop": 0.68,
-      "Slowcore": 0.72,
-      "Ambient": 0.6,
-      "Instrumental": 0.72,
-      "Progressive Rock": 0.72,
       "Alternative Rock": 0.65,
-      "Indie Rock": 0.68,
-      "Emo": 0.55,
-      "Minimalism": 0.58,
-      "Modern Classical": 0.52,
-      "IDM": 0.52,
-      "Psychedelic Rock": 0.62,
-      "Doom Metal": 0.55,
-      "Rock": 0.58,
-      "Post-Punk": 0.65,
+      "Ambient": 0.6,
       "Black Metal": 0.45,
       "Chillout": 0.55,
-      "Free Jazz": 0.42,
       "Classical": 0.42,
-      "Romantic Era Classical": 0.42,
-      "Soundtrack": 0.55,
+      "Doom Metal": 0.55,
+      "Dream Pop": 0.68,
+      "Emo": 0.55,
       "Film Score": 0.55,
-      "Midwest Emo": 0.58
+      "Free Jazz": 0.42,
+      "IDM": 0.52,
+      "Indie Rock": 0.68,
+      "Instrumental": 0.72,
+      "Midwest Emo": 0.58,
+      "Minimalism": 0.58,
+      "Modern Classical": 0.52,
+      "Post-Punk": 0.65,
+      "Progressive Rock": 0.72,
+      "Psychedelic Rock": 0.62,
+      "Rock": 0.58,
+      "Romantic Era Classical": 0.42,
+      "Shoegaze": 0.78,
+      "Slowcore": 0.72,
+      "Soundtrack": 0.55
     }
   },
   "Power Metal": {
     "neighbors": {
-      "Heavy Metal": 0.8,
-      "Thrash Metal": 0.68,
-      "Death Metal": 0.58,
       "Black Metal": 0.58,
-      "Progressive Rock": 0.62,
+      "Christian Metal": 0.62,
+      "Classic Rock": 0.52,
+      "Death Metal": 0.58,
+      "Heavy Metal": 0.8,
       "Metalcore": 0.6,
       "Nu Metal": 0.58,
-      "Classic Rock": 0.52,
-      "Christian Metal": 0.62
+      "Progressive Rock": 0.62,
+      "Thrash Metal": 0.68
     }
+  },
+  "Power Pop": {
+    "neighbors": {}
   },
   "Praise Gospel Ghana": {
     "neighbors": {
-      "Gospel Highlife": 0.9,
-      "Pentecostal Worship Ghana": 0.85,
-      "Modern Highlife": 0.8,
       "Burger Highlife": 0.76,
-      "Palmwine Highlife": 0.83
+      "Gospel Highlife": 0.9,
+      "Modern Highlife": 0.8,
+      "Palmwine Highlife": 0.83,
+      "Pentecostal Worship Ghana": 0.85
     }
   },
   "Private School Piano": {
@@ -2527,274 +2623,298 @@
   },
   "Progressive House": {
     "neighbors": {
-      "House": 0.82,
+      "Ambient": 0.45,
       "Deep House": 0.78,
       "EDM": 0.78,
-      "Trance": 0.78,
-      "Techno": 0.65,
       "Future Bass": 0.65,
-      "UK Garage": 0.58,
-      "Ambient": 0.45,
-      "IDM": 0.48
+      "House": 0.82,
+      "IDM": 0.48,
+      "Techno": 0.65,
+      "Trance": 0.78,
+      "UK Garage": 0.58
     }
   },
   "Progressive Rock": {
     "neighbors": {
-      "Rock": 0.72,
-      "Classic Rock": 0.75,
-      "Psychedelic Rock": 0.75,
-      "Post-Rock": 0.72,
-      "Hard Rock": 0.62,
       "Alternative Rock": 0.6,
-      "Heavy Metal": 0.58,
-      "Power Metal": 0.62,
-      "Jazz Fusion": 0.58,
-      "Instrumental": 0.6,
-      "Classical": 0.4,
-      "Shoegaze": 0.52,
-      "Modern Classical": 0.38,
-      "Indie Rock": 0.55,
       "Black Metal": 0.42,
-      "Doom Metal": 0.5
+      "Classic Rock": 0.75,
+      "Classical": 0.4,
+      "Doom Metal": 0.5,
+      "Hard Rock": 0.62,
+      "Heavy Metal": 0.58,
+      "Indie Rock": 0.55,
+      "Instrumental": 0.6,
+      "Jazz Fusion": 0.58,
+      "Modern Classical": 0.38,
+      "Post-Rock": 0.72,
+      "Power Metal": 0.62,
+      "Psychedelic Rock": 0.75,
+      "Rock": 0.72,
+      "Shoegaze": 0.52
     }
+  },
+  "Psychedelic Pop": {
+    "neighbors": {}
   },
   "Psychedelic Rock": {
     "neighbors": {
-      "Rock": 0.72,
-      "Classic Rock": 0.72,
-      "Progressive Rock": 0.75,
-      "Garage Rock": 0.68,
       "Alternative Rock": 0.6,
-      "Post-Rock": 0.62,
-      "Shoegaze": 0.65,
+      "Ambient": 0.42,
+      "Blues Rock": 0.58,
+      "Classic Rock": 0.72,
+      "Doom Metal": 0.48,
       "Dream Pop": 0.58,
       "Folk Rock": 0.58,
-      "Indie Rock": 0.6,
-      "Ambient": 0.42,
-      "IDM": 0.35,
-      "Blues Rock": 0.58,
+      "Garage Rock": 0.68,
       "Hard Rock": 0.58,
-      "Doom Metal": 0.48
+      "IDM": 0.35,
+      "Indie Rock": 0.6,
+      "Post-Rock": 0.62,
+      "Progressive Rock": 0.75,
+      "Rock": 0.72,
+      "Shoegaze": 0.65
     }
   },
   "Punk": {
     "neighbors": {
-      "Rock": 0.72,
-      "Hardcore Punk": 0.85,
-      "Pop Punk": 0.82,
-      "Post-Punk": 0.8,
-      "Garage Rock": 0.75,
       "Alternative Rock": 0.68,
-      "Ska": 0.58,
-      "Emo": 0.68,
-      "Screamo": 0.6,
       "Classic Rock": 0.55,
+      "Emo": 0.68,
+      "Garage Rock": 0.75,
       "Hard Rock": 0.65,
+      "Hardcore Punk": 0.85,
       "Indie Rock": 0.6,
-      "Pop Rock": 0.5,
-      "Surf Rock": 0.52,
-      "Thrash Metal": 0.55,
+      "J-Rock": 0.52,
       "Midwest Emo": 0.62,
-      "J-Rock": 0.52
+      "Pop Punk": 0.82,
+      "Pop Rock": 0.5,
+      "Post-Punk": 0.8,
+      "Rock": 0.72,
+      "Screamo": 0.6,
+      "Ska": 0.58,
+      "Surf Rock": 0.52,
+      "Thrash Metal": 0.55
     }
+  },
+  "Qawwali": {
+    "neighbors": {}
   },
   "Quantum Sound": {
     "neighbors": {
-      "Sgija": 0.75,
-      "Gqom": 0.7
+      "Gqom": 0.7,
+      "Sgija": 0.75
     }
   },
   "R&B": {
     "neighbors": {
-      "Soul": 0.88,
-      "Neo-Soul": 0.88,
-      "Hip-Hop": 0.65,
-      "Funk": 0.72,
-      "Gospel": 0.65,
-      "Motown": 0.75,
-      "Disco": 0.65,
-      "Pop": 0.6,
-      "Dance Pop": 0.55,
-      "Jazz-Hop": 0.58,
-      "Lo-Fi": 0.48,
-      "Trap": 0.6,
-      "Contemporary Gospel": 0.6,
-      "Christian R&B": 0.75,
-      "Afroswing": 0.65,
-      "Afrobeats": 0.48,
-      "Contemporary Worship": 0.48,
-      "Blues": 0.55,
-      "Electric Blues": 0.5,
-      "Smooth Jazz": 0.55,
-      "UK Garage": 0.52,
-      "Drill": 0.5,
-      "Boom Bap": 0.52,
-      "Gangsta Rap": 0.52,
-      "Conscious Hip-Hop": 0.55,
-      "Underground Hip-Hop": 0.5,
-      "Cloud Rap": 0.55,
-      "Christian Hip-Hop": 0.55,
-      "Highlife": 0.4,
-      "Hiplife": 0.45,
-      "Asakaa": 0.42,
-      "Bongo Flava": 0.42,
       "Afro-Fusion": 0.48,
-      "Reggae": 0.42,
-      "Dancehall": 0.45,
-      "Soca": 0.38,
-      "Reggaeton": 0.48,
-      "Latin Pop": 0.42,
-      "Salsa": 0.38,
+      "Afrobeats": 0.48,
+      "Afroswing": 0.65,
+      "Asakaa": 0.42,
       "Bachata": 0.42,
-      "K-Pop": 0.5,
+      "Blues": 0.55,
+      "Bollywood": 0.3,
+      "Bongo Flava": 0.42,
+      "Boom Bap": 0.52,
       "Chillout": 0.42,
-      "Traditional Gospel": 0.58,
+      "Christian Hip-Hop": 0.55,
+      "Christian R&B": 0.75,
+      "Cloud Rap": 0.55,
+      "Conscious Hip-Hop": 0.55,
+      "Contemporary Gospel": 0.6,
+      "Contemporary Worship": 0.48,
+      "Dance Pop": 0.55,
+      "Dancehall": 0.45,
+      "Disco": 0.65,
+      "Drill": 0.5,
+      "Electric Blues": 0.5,
+      "Funk": 0.72,
+      "Gangsta Rap": 0.52,
+      "Gospel": 0.65,
+      "Highlife": 0.4,
+      "Hip-Hop": 0.65,
+      "Hiplife": 0.45,
       "Jazz": 0.55,
       "Jazz Fusion": 0.48,
-      "Bollywood": 0.3
+      "Jazz-Hop": 0.58,
+      "K-Pop": 0.5,
+      "Latin Pop": 0.42,
+      "Lo-Fi": 0.48,
+      "Motown": 0.75,
+      "Neo-Soul": 0.88,
+      "Pop": 0.6,
+      "Reggae": 0.42,
+      "Reggaeton": 0.48,
+      "Salsa": 0.38,
+      "Smooth Jazz": 0.55,
+      "Soca": 0.38,
+      "Soul": 0.88,
+      "Traditional Gospel": 0.58,
+      "Trap": 0.6,
+      "UK Garage": 0.52,
+      "Underground Hip-Hop": 0.5
     }
   },
   "Rai": {
     "neighbors": {
-      "World Folk": 0.52,
-      "Folk": 0.45,
-      "Pop": 0.42,
-      "Mbalax": 0.48,
-      "Afrobeats": 0.42,
       "Afro-Fusion": 0.4,
+      "Afrobeats": 0.42,
+      "Dance Pop": 0.35,
+      "Folk": 0.45,
       "Latin Pop": 0.35,
-      "Dance Pop": 0.35
+      "Mbalax": 0.48,
+      "Pop": 0.42,
+      "World Folk": 0.52
     }
+  },
+  "Rap Rock": {
+    "neighbors": {}
   },
   "Reggae": {
     "neighbors": {
-      "Roots Reggae": 0.9,
+      "Afro-Fusion": 0.45,
+      "Afrobeats": 0.45,
+      "Bongo Flava": 0.52,
+      "Conscious Hip-Hop": 0.35,
       "Dancehall": 0.82,
       "Dub": 0.8,
+      "Folk": 0.3,
+      "Funk": 0.4,
+      "Highlife": 0.42,
+      "Hip-Hop": 0.42,
+      "Hiplife": 0.4,
+      "Jungle": 0.42,
+      "Latin Pop": 0.35,
+      "R&B": 0.42,
+      "Reggaeton": 0.52,
+      "Roots Reggae": 0.9,
       "Ska": 0.75,
       "Soca": 0.55,
-      "Afrobeats": 0.45,
-      "R&B": 0.42,
-      "Soul": 0.45,
-      "Hip-Hop": 0.42,
-      "Latin Pop": 0.35,
-      "Bongo Flava": 0.52,
-      "Folk": 0.3,
-      "Afro-Fusion": 0.45,
-      "Conscious Hip-Hop": 0.35,
-      "Highlife": 0.42,
-      "Hiplife": 0.4,
-      "Reggaeton": 0.52,
-      "Jungle": 0.42,
-      "Funk": 0.4,
-      "Soukous": 0.38
+      "Soukous": 0.38,
+      "Soul": 0.45
     }
   },
   "Reggaeton": {
     "neighbors": {
-      "Latin Pop": 0.8,
-      "Dancehall": 0.65,
-      "Reggae": 0.52,
-      "Trap": 0.45,
-      "Hip-Hop": 0.4,
-      "Cumbia": 0.55,
+      "Afrobeats": 0.4,
       "Bachata": 0.55,
-      "Merengue": 0.52,
-      "Salsa": 0.42,
+      "Cumbia": 0.55,
       "Dance Pop": 0.55,
-      "R&B": 0.48,
+      "Dancehall": 0.65,
       "EDM": 0.38,
+      "Hip-Hop": 0.4,
+      "Latin Pop": 0.8,
+      "Merengue": 0.52,
+      "R&B": 0.48,
+      "Reggae": 0.52,
+      "Salsa": 0.42,
       "Soca": 0.42,
-      "Afrobeats": 0.4
+      "Trap": 0.45
     }
+  },
+  "Retro Pop": {
+    "neighbors": {}
   },
   "Rock": {
     "neighbors": {
       "Alternative Rock": 0.85,
-      "Indie Rock": 0.8,
-      "Classic Rock": 0.85,
-      "Hard Rock": 0.8,
-      "Pop Rock": 0.78,
-      "Punk": 0.72,
-      "Progressive Rock": 0.72,
-      "Psychedelic Rock": 0.72,
-      "Garage Rock": 0.72,
-      "Surf Rock": 0.6,
+      "Americana": 0.48,
       "Blues": 0.52,
-      "Folk Rock": 0.6,
-      "Post-Punk": 0.6,
-      "Pop Punk": 0.65,
-      "Hardcore Punk": 0.55,
-      "Heavy Metal": 0.65,
-      "Post-Rock": 0.58,
-      "Nu Metal": 0.55,
-      "Shoegaze": 0.5,
-      "Country": 0.38,
-      "Singer-Songwriter": 0.4,
       "Blues Rock": 0.72,
-      "Pop": 0.5,
       "CCM": 0.45,
       "Christian Rock": 0.68,
+      "Classic Rock": 0.85,
+      "Country": 0.38,
       "Electric Blues": 0.6,
-      "Americana": 0.48,
-      "J-Rock": 0.58
+      "Folk Rock": 0.6,
+      "Garage Rock": 0.72,
+      "Hard Rock": 0.8,
+      "Hardcore Punk": 0.55,
+      "Heavy Metal": 0.65,
+      "Indie Rock": 0.8,
+      "J-Rock": 0.58,
+      "Nu Metal": 0.55,
+      "Pop": 0.5,
+      "Pop Punk": 0.65,
+      "Pop Rock": 0.78,
+      "Post-Punk": 0.6,
+      "Post-Rock": 0.58,
+      "Progressive Rock": 0.72,
+      "Psychedelic Rock": 0.72,
+      "Punk": 0.72,
+      "Shoegaze": 0.5,
+      "Singer-Songwriter": 0.4,
+      "Surf Rock": 0.6
     }
+  },
+  "Rockabilly": {
+    "neighbors": {}
   },
   "Romantic Era Classical": {
     "neighbors": {
-      "Classical": 0.88,
       "Baroque": 0.8,
-      "Modern Classical": 0.78,
+      "Classical": 0.88,
       "Film Score": 0.68,
-      "Soundtrack": 0.62,
-      "Minimalism": 0.6,
       "Instrumental": 0.6,
-      "Post-Rock": 0.42
+      "Minimalism": 0.6,
+      "Modern Classical": 0.78,
+      "Post-Rock": 0.42,
+      "Soundtrack": 0.62
     }
   },
   "Roots Reggae": {
     "neighbors": {
-      "Reggae": 0.9,
-      "Dub": 0.82,
-      "Dancehall": 0.72,
-      "Ska": 0.72,
-      "Soca": 0.45,
-      "Folk": 0.35,
       "Afrobeats": 0.42,
       "Blues": 0.35,
+      "Dancehall": 0.72,
+      "Dub": 0.82,
+      "Folk": 0.35,
+      "Reggae": 0.9,
+      "Ska": 0.72,
+      "Soca": 0.45,
       "Soul": 0.4
     }
   },
+  "Roots Rock": {
+    "neighbors": {}
+  },
+  "Rumba": {
+    "neighbors": {}
+  },
+  "Sakara": {
+    "neighbors": {}
+  },
   "Salsa": {
     "neighbors": {
-      "Latin Jazz": 0.78,
-      "Merengue": 0.72,
       "Bachata": 0.68,
-      "Cumbia": 0.68,
-      "Latin Pop": 0.65,
-      "Bossa Nova": 0.6,
       "Bolero": 0.62,
-      "Mariachi": 0.55,
-      "Jazz": 0.52,
-      "Funk": 0.45,
+      "Bossa Nova": 0.6,
+      "Coladeira": 0.5,
+      "Cumbia": 0.68,
       "Disco": 0.42,
-      "R&B": 0.38,
-      "Reggaeton": 0.42,
       "Flamenco": 0.42,
-      "Coladeira": 0.5
+      "Funk": 0.45,
+      "Jazz": 0.52,
+      "Latin Jazz": 0.78,
+      "Latin Pop": 0.65,
+      "Mariachi": 0.55,
+      "Merengue": 0.72,
+      "R&B": 0.38,
+      "Reggaeton": 0.42
     }
   },
   "Screamo": {
     "neighbors": {
+      "Black Metal": 0.45,
+      "Death Metal": 0.48,
       "Emo": 0.8,
       "Hardcore Punk": 0.72,
       "Metalcore": 0.65,
-      "Post-Punk": 0.55,
-      "Punk": 0.6,
       "Midwest Emo": 0.72,
       "Pop Punk": 0.58,
-      "Death Metal": 0.48,
-      "Black Metal": 0.45
+      "Post-Punk": 0.55,
+      "Punk": 0.6
     }
   },
   "Semba": {
@@ -2812,210 +2932,225 @@
   },
   "Shoegaze": {
     "neighbors": {
-      "Dream Pop": 0.85,
-      "Post-Rock": 0.78,
-      "Slowcore": 0.72,
-      "Indie Rock": 0.72,
       "Alternative Rock": 0.68,
-      "Indie Pop": 0.65,
       "Ambient": 0.58,
-      "Post-Punk": 0.68,
-      "Psychedelic Rock": 0.65,
-      "Emo": 0.58,
-      "Midwest Emo": 0.55,
-      "Doom Metal": 0.45,
-      "Cloud Rap": 0.32,
-      "Rock": 0.5,
-      "Progressive Rock": 0.52,
       "Chillout": 0.52,
+      "Cloud Rap": 0.32,
+      "Doom Metal": 0.45,
+      "Dream Pop": 0.85,
+      "Emo": 0.58,
       "Free Jazz": 0.38,
       "Indie Folk": 0.48,
+      "Indie Pop": 0.65,
+      "Indie Rock": 0.72,
+      "K-Indie": 0.5,
+      "Midwest Emo": 0.55,
       "Minimalism": 0.45,
-      "K-Indie": 0.5
+      "Post-Punk": 0.68,
+      "Post-Rock": 0.78,
+      "Progressive Rock": 0.52,
+      "Psychedelic Rock": 0.65,
+      "Rock": 0.5,
+      "Slowcore": 0.72
     }
   },
   "Singeli": {
     "neighbors": {
-      "Kuduro": 0.6,
+      "Bongo Flava": 0.5,
       "Gqom": 0.54,
-      "Bongo Flava": 0.5
+      "Kuduro": 0.6
     }
   },
   "Singer-Songwriter": {
     "neighbors": {
-      "Folk": 0.78,
-      "Indie Folk": 0.8,
+      "Alternative Rock": 0.48,
       "Americana": 0.7,
+      "Bluegrass": 0.58,
+      "Blues": 0.48,
+      "Contemporary Worship": 0.38,
+      "Country": 0.62,
+      "Dream Pop": 0.52,
+      "Fado": 0.45,
+      "Folk": 0.78,
       "Folk Rock": 0.68,
+      "Indie Folk": 0.8,
       "Indie Pop": 0.68,
       "Indie Rock": 0.58,
-      "Alternative Rock": 0.48,
-      "Country": 0.62,
-      "Blues": 0.48,
-      "Dream Pop": 0.52,
-      "Slowcore": 0.52,
+      "K-Indie": 0.55,
+      "Midwest Emo": 0.48,
       "Neo-Soul": 0.45,
       "Pop": 0.5,
-      "Bluegrass": 0.58,
       "Rock": 0.4,
-      "Contemporary Worship": 0.38,
-      "Fado": 0.45,
-      "Midwest Emo": 0.48,
-      "K-Indie": 0.55
+      "Slowcore": 0.52
     }
   },
   "Ska": {
     "neighbors": {
-      "Reggae": 0.75,
-      "Roots Reggae": 0.72,
+      "Alternative Rock": 0.35,
       "Dancehall": 0.62,
       "Dub": 0.6,
-      "Punk": 0.58,
+      "Funk": 0.42,
       "Pop Punk": 0.52,
-      "Soca": 0.48,
-      "Alternative Rock": 0.35,
-      "Funk": 0.42
+      "Punk": 0.58,
+      "Reggae": 0.75,
+      "Roots Reggae": 0.72,
+      "Soca": 0.48
     }
   },
   "Slowcore": {
     "neighbors": {
-      "Shoegaze": 0.72,
-      "Dream Pop": 0.72,
-      "Post-Rock": 0.72,
-      "Indie Folk": 0.52,
-      "Indie Rock": 0.55,
-      "Ambient": 0.58,
-      "Emo": 0.6,
-      "Midwest Emo": 0.58,
-      "Folk": 0.42,
       "Alternative Rock": 0.52,
+      "Ambient": 0.58,
       "Chillout": 0.55,
-      "Singer-Songwriter": 0.52,
-      "Indie Pop": 0.52,
-      "Post-Punk": 0.6,
       "Doom Metal": 0.42,
-      "Minimalism": 0.45
+      "Dream Pop": 0.72,
+      "Emo": 0.6,
+      "Folk": 0.42,
+      "Indie Folk": 0.52,
+      "Indie Pop": 0.52,
+      "Indie Rock": 0.55,
+      "Midwest Emo": 0.58,
+      "Minimalism": 0.45,
+      "Post-Punk": 0.6,
+      "Post-Rock": 0.72,
+      "Shoegaze": 0.72,
+      "Singer-Songwriter": 0.52
     }
   },
   "Smooth Jazz": {
     "neighbors": {
-      "Jazz": 0.78,
-      "Jazz Fusion": 0.72,
-      "Cool Jazz": 0.75,
+      "Ambient": 0.45,
       "Bebop": 0.65,
       "Bossa Nova": 0.58,
-      "Soul": 0.55,
-      "R&B": 0.55,
-      "Neo-Soul": 0.52,
-      "Ambient": 0.45,
       "Chillout": 0.5,
+      "Cool Jazz": 0.75,
+      "Jazz": 0.78,
+      "Jazz Fusion": 0.72,
+      "Jazz-Hop": 0.6,
       "Latin Jazz": 0.65,
       "Lo-Fi": 0.42,
-      "Jazz-Hop": 0.6
+      "Neo-Soul": 0.52,
+      "R&B": 0.55,
+      "Soul": 0.55
     }
   },
   "Soca": {
     "neighbors": {
-      "Reggae": 0.55,
-      "Dancehall": 0.6,
-      "Roots Reggae": 0.45,
-      "Ska": 0.48,
-      "Afrobeats": 0.45,
-      "Cumbia": 0.42,
-      "Latin Pop": 0.42,
-      "R&B": 0.38,
-      "Dance Pop": 0.4,
       "Afro-Fusion": 0.45,
+      "Afrobeats": 0.45,
       "Bongo Flava": 0.42,
+      "Cumbia": 0.42,
+      "Dance Pop": 0.4,
+      "Dancehall": 0.6,
+      "Latin Pop": 0.42,
+      "Merengue": 0.42,
+      "R&B": 0.38,
+      "Reggae": 0.55,
       "Reggaeton": 0.42,
-      "Merengue": 0.42
+      "Roots Reggae": 0.45,
+      "Ska": 0.48
     }
   },
   "Soukous": {
     "neighbors": {
+      "Afro-Fusion": 0.6,
       "Afrobeats": 0.58,
-      "Mbalax": 0.65,
-      "Makossa": 0.7,
+      "Benga": 0.7,
+      "Bongo Flava": 0.55,
+      "Congolese Rumba": 0.95,
       "Coupé-Décalé": 0.6,
       "Highlife": 0.62,
-      "Afro-Fusion": 0.6,
-      "Bongo Flava": 0.55,
-      "World Folk": 0.4,
       "Kuduro": 0.5,
-      "Reggae": 0.38,
-      "Congolese Rumba": 0.95,
+      "Makossa": 0.7,
+      "Mbalax": 0.65,
       "Ndombolo": 0.91,
-      "Benga": 0.7
+      "Reggae": 0.38,
+      "World Folk": 0.4
     }
   },
   "Soul": {
     "neighbors": {
-      "R&B": 0.88,
-      "Neo-Soul": 0.85,
-      "Funk": 0.8,
-      "Motown": 0.82,
-      "Gospel": 0.72,
-      "Disco": 0.68,
-      "Blues": 0.65,
-      "Jazz": 0.62,
-      "Hip-Hop": 0.5,
-      "Contemporary Gospel": 0.62,
-      "Traditional Gospel": 0.6,
-      "Christian R&B": 0.65,
-      "Pop": 0.52,
-      "Smooth Jazz": 0.55,
-      "Electric Blues": 0.6,
-      "Delta Blues": 0.52,
       "Afrobeats": 0.42,
-      "Boom Bap": 0.52,
-      "Conscious Hip-Hop": 0.52,
-      "Christian Hip-Hop": 0.52,
       "Afroswing": 0.52,
-      "Reggae": 0.45,
-      "Roots Reggae": 0.4,
-      "Bolero": 0.42,
-      "Bossa Nova": 0.45,
-      "House": 0.45,
-      "Deep House": 0.42,
-      "Lo-Fi": 0.5,
-      "Chillout": 0.48,
       "Bebop": 0.52,
+      "Blues": 0.65,
+      "Bolero": 0.42,
+      "Boom Bap": 0.52,
+      "Bossa Nova": 0.45,
+      "Chillout": 0.48,
+      "Christian Hip-Hop": 0.52,
+      "Christian R&B": 0.65,
+      "Conscious Hip-Hop": 0.52,
+      "Contemporary Gospel": 0.62,
       "Cool Jazz": 0.48,
+      "Deep House": 0.42,
+      "Delta Blues": 0.52,
+      "Disco": 0.68,
+      "Electric Blues": 0.6,
+      "Ethio-Jazz": 0.4,
+      "Funk": 0.8,
+      "Gospel": 0.72,
+      "Hip-Hop": 0.5,
+      "House": 0.45,
+      "Jazz": 0.62,
       "Jazz Fusion": 0.52,
       "Jazz-Hop": 0.6,
-      "Ethio-Jazz": 0.4
+      "Lo-Fi": 0.5,
+      "Motown": 0.82,
+      "Neo-Soul": 0.85,
+      "Pop": 0.52,
+      "R&B": 0.88,
+      "Reggae": 0.45,
+      "Roots Reggae": 0.4,
+      "Smooth Jazz": 0.55,
+      "Traditional Gospel": 0.6
     }
   },
   "Soundtrack": {
     "neighbors": {
-      "Film Score": 0.9,
-      "Classical": 0.6,
-      "Instrumental": 0.72,
-      "Modern Classical": 0.62,
-      "Anime OST": 0.72,
       "Ambient": 0.52,
+      "Anime OST": 0.72,
+      "Classical": 0.6,
+      "Film Score": 0.9,
+      "Instrumental": 0.72,
       "Minimalism": 0.55,
+      "Modern Classical": 0.62,
       "Post-Rock": 0.55,
-      "Synthwave": 0.42,
-      "Romantic Era Classical": 0.62
+      "Romantic Era Classical": 0.62,
+      "Synthwave": 0.42
     }
+  },
+  "Southern Rock": {
+    "neighbors": {}
+  },
+  "Space Rock": {
+    "neighbors": {}
+  },
+  "Speed Metal": {
+    "neighbors": {}
+  },
+  "Spiritual": {
+    "neighbors": {}
+  },
+  "Street Pop": {
+    "neighbors": {}
   },
   "Sungura": {
     "neighbors": {
+      "Benga": 0.65,
       "Chimurenga": 0.75,
-      "Jit": 0.78,
-      "Benga": 0.65
+      "Jit": 0.78
     }
   },
   "Surf Rock": {
     "neighbors": {
-      "Garage Rock": 0.65,
-      "Rock": 0.6,
+      "Alternative Rock": 0.5,
       "Classic Rock": 0.62,
-      "Punk": 0.52,
-      "Pop Rock": 0.55,
       "Folk": 0.38,
-      "Alternative Rock": 0.5
+      "Garage Rock": 0.65,
+      "Pop Rock": 0.55,
+      "Punk": 0.52,
+      "Rock": 0.6
     }
   },
   "Swahili Traditional": {
@@ -3023,86 +3158,92 @@
       "Taarab": 0.88
     }
   },
+  "Symphonic Rock": {
+    "neighbors": {}
+  },
   "Synthpop": {
     "neighbors": {
-      "Pop": 0.72,
-      "Electropop": 0.82,
       "Dance Pop": 0.72,
+      "Dream Pop": 0.52,
+      "EDM": 0.55,
+      "Electropop": 0.82,
+      "IDM": 0.45,
+      "Indie Pop": 0.62,
+      "K-Pop": 0.58,
+      "Pop": 0.72,
       "Post-Punk": 0.78,
       "Synthwave": 0.72,
-      "Indie Pop": 0.62,
-      "Vaporwave": 0.6,
-      "EDM": 0.55,
-      "IDM": 0.45,
-      "Dream Pop": 0.52,
-      "K-Pop": 0.58
+      "Vaporwave": 0.6
     }
   },
   "Synthwave": {
     "neighbors": {
-      "Synthpop": 0.72,
-      "Vaporwave": 0.72,
-      "Electropop": 0.6,
-      "Post-Punk": 0.58,
-      "IDM": 0.5,
-      "Chillout": 0.58,
       "Ambient": 0.52,
+      "Chillout": 0.58,
       "EDM": 0.55,
-      "Future Bass": 0.58,
-      "Trance": 0.5,
+      "Electropop": 0.6,
       "Film Score": 0.45,
-      "Soundtrack": 0.42
+      "Future Bass": 0.58,
+      "IDM": 0.5,
+      "Post-Punk": 0.58,
+      "Soundtrack": 0.42,
+      "Synthpop": 0.72,
+      "Trance": 0.5,
+      "Vaporwave": 0.72
     }
   },
   "Taarab": {
     "neighbors": {
+      "Afro-Fusion": 0.34,
       "Arabic Classical": 0.82,
-      "Swahili Traditional": 0.88,
-      "Afro-Fusion": 0.34
+      "Swahili Traditional": 0.88
     }
   },
   "Techno": {
     "neighbors": {
-      "House": 0.75,
-      "EDM": 0.72,
-      "Progressive House": 0.65,
+      "Amapiano": 0.35,
+      "Ambient": 0.45,
       "Deep House": 0.68,
       "Drum & Bass": 0.65,
-      "Trance": 0.65,
-      "IDM": 0.6,
-      "Ambient": 0.45,
-      "Jungle": 0.62,
-      "UK Garage": 0.52,
+      "Dubstep": 0.55,
+      "EDM": 0.72,
       "Gqom": 0.45,
-      "Amapiano": 0.35,
-      "Dubstep": 0.55
+      "House": 0.75,
+      "IDM": 0.6,
+      "Jungle": 0.62,
+      "Progressive House": 0.65,
+      "Trance": 0.65,
+      "UK Garage": 0.52
     }
   },
   "Teen Pop": {
     "neighbors": {
-      "Pop": 0.8,
       "Bubblegum Pop": 0.88,
       "Dance Pop": 0.75,
-      "K-Pop": 0.7,
-      "Indie Pop": 0.58,
-      "Pop Rock": 0.6,
       "Electropop": 0.65,
-      "J-Pop": 0.65
+      "Indie Pop": 0.58,
+      "J-Pop": 0.65,
+      "K-Pop": 0.7,
+      "Pop": 0.8,
+      "Pop Rock": 0.6
     }
+  },
+  "Tejano": {
+    "neighbors": {}
   },
   "Thrash Metal": {
     "neighbors": {
-      "Heavy Metal": 0.85,
-      "Death Metal": 0.8,
       "Black Metal": 0.72,
-      "Metalcore": 0.75,
-      "Hardcore Punk": 0.68,
-      "Power Metal": 0.68,
+      "Christian Metal": 0.6,
+      "Death Metal": 0.8,
       "Doom Metal": 0.6,
-      "Nu Metal": 0.6,
       "Hard Rock": 0.62,
-      "Punk": 0.55,
-      "Christian Metal": 0.6
+      "Hardcore Punk": 0.68,
+      "Heavy Metal": 0.85,
+      "Metalcore": 0.75,
+      "Nu Metal": 0.6,
+      "Power Metal": 0.68,
+      "Punk": 0.55
     }
   },
   "Traditional Fang": {
@@ -3112,21 +3253,21 @@
   },
   "Traditional Gospel": {
     "neighbors": {
-      "Gospel": 0.88,
-      "Contemporary Gospel": 0.78,
-      "Soul": 0.6,
-      "Christian Hip-Hop": 0.65,
-      "CCM": 0.55,
-      "Contemporary Worship": 0.55,
-      "Christian R&B": 0.6,
+      "Bluegrass": 0.42,
       "Blues": 0.55,
-      "Motown": 0.52,
-      "Jazz": 0.45,
-      "R&B": 0.58,
-      "Folk": 0.38,
-      "Delta Blues": 0.55,
+      "CCM": 0.55,
+      "Christian Hip-Hop": 0.65,
+      "Christian R&B": 0.6,
+      "Contemporary Gospel": 0.78,
+      "Contemporary Worship": 0.55,
       "Country": 0.42,
-      "Bluegrass": 0.42
+      "Delta Blues": 0.55,
+      "Folk": 0.38,
+      "Gospel": 0.88,
+      "Jazz": 0.45,
+      "Motown": 0.52,
+      "R&B": 0.58,
+      "Soul": 0.6
     }
   },
   "Traditional Shona": {
@@ -3136,107 +3277,110 @@
   },
   "Trance": {
     "neighbors": {
-      "EDM": 0.78,
-      "Progressive House": 0.78,
-      "House": 0.65,
-      "Techno": 0.65,
       "Ambient": 0.55,
-      "IDM": 0.48,
-      "Future Bass": 0.58,
-      "Electropop": 0.48,
-      "Synthwave": 0.5,
       "Deep House": 0.58,
       "Drum & Bass": 0.5,
-      "Dubstep": 0.5
+      "Dubstep": 0.5,
+      "EDM": 0.78,
+      "Electropop": 0.48,
+      "Future Bass": 0.58,
+      "House": 0.65,
+      "IDM": 0.48,
+      "Progressive House": 0.78,
+      "Synthwave": 0.5,
+      "Techno": 0.65
     }
   },
   "Trap": {
     "neighbors": {
-      "Hip-Hop": 0.88,
-      "Drill": 0.82,
-      "Gangsta Rap": 0.8,
-      "Cloud Rap": 0.72,
-      "Boom Bap": 0.7,
-      "Underground Hip-Hop": 0.72,
-      "Conscious Hip-Hop": 0.65,
-      "Christian Hip-Hop": 0.68,
-      "R&B": 0.6,
       "Afrobeats": 0.45,
+      "Afroswing": 0.52,
       "Asakaa": 0.7,
+      "Boom Bap": 0.7,
+      "Christian Hip-Hop": 0.68,
+      "Cloud Rap": 0.72,
+      "Conscious Hip-Hop": 0.65,
+      "Dance Pop": 0.35,
+      "Dancehall": 0.45,
+      "Drill": 0.82,
+      "EDM": 0.32,
+      "Future Bass": 0.38,
+      "Gangsta Rap": 0.8,
+      "Hip-Hop": 0.88,
       "Hiplife": 0.48,
+      "Pop": 0.4,
+      "R&B": 0.6,
       "Reggaeton": 0.45,
       "UK Garage": 0.42,
-      "Future Bass": 0.38,
-      "EDM": 0.32,
-      "Dance Pop": 0.35,
-      "Pop": 0.4,
-      "Afroswing": 0.52,
-      "Dancehall": 0.45
+      "Underground Hip-Hop": 0.72
     }
   },
   "Tuvan Throat Singing": {
     "neighbors": {
-      "World Folk": 0.55,
       "Ambient": 0.42,
-      "Minimalism": 0.38,
+      "Classical": 0.28,
       "Klezmer": 0.3,
-      "Classical": 0.28
+      "Minimalism": 0.38,
+      "World Folk": 0.55
     }
   },
   "UK Garage": {
     "neighbors": {
-      "Drum & Bass": 0.72,
-      "Jungle": 0.72,
-      "Dubstep": 0.72,
-      "House": 0.72,
-      "Deep House": 0.65,
       "Afroswing": 0.62,
-      "Hip-Hop": 0.45,
-      "R&B": 0.52,
-      "Dancehall": 0.42,
-      "Gqom": 0.5,
-      "Future Bass": 0.58,
-      "Techno": 0.52,
-      "EDM": 0.58,
-      "Asakaa": 0.52,
-      "Trap": 0.42,
-      "Drill": 0.6,
       "Amapiano": 0.42,
-      "Kuduro": 0.4,
+      "Asakaa": 0.52,
+      "Dancehall": 0.42,
+      "Deep House": 0.65,
+      "Drill": 0.6,
+      "Drum & Bass": 0.72,
       "Dub": 0.38,
-      "Progressive House": 0.58
+      "Dubstep": 0.72,
+      "EDM": 0.58,
+      "Future Bass": 0.58,
+      "Gqom": 0.5,
+      "Hip-Hop": 0.45,
+      "House": 0.72,
+      "Jungle": 0.72,
+      "Kuduro": 0.4,
+      "Progressive House": 0.58,
+      "R&B": 0.52,
+      "Techno": 0.52,
+      "Trap": 0.42
     }
   },
   "Underground Hip-Hop": {
     "neighbors": {
-      "Hip-Hop": 0.85,
       "Boom Bap": 0.88,
-      "Conscious Hip-Hop": 0.88,
-      "Jazz-Hop": 0.75,
-      "Cloud Rap": 0.72,
-      "Gangsta Rap": 0.75,
-      "Trap": 0.72,
-      "Drill": 0.7,
       "Christian Hip-Hop": 0.68,
-      "R&B": 0.5,
-      "Neo-Soul": 0.52,
+      "Cloud Rap": 0.72,
+      "Conscious Hip-Hop": 0.88,
+      "Drill": 0.7,
+      "Gangsta Rap": 0.75,
+      "Hip-Hop": 0.85,
+      "Indie Rock": 0.28,
+      "Jazz-Hop": 0.75,
       "Lo-Fi": 0.5,
-      "Indie Rock": 0.28
+      "Neo-Soul": 0.52,
+      "R&B": 0.5,
+      "Trap": 0.72
     }
+  },
+  "Vallenato": {
+    "neighbors": {}
   },
   "Vaporwave": {
     "neighbors": {
-      "Synthwave": 0.72,
-      "Synthpop": 0.6,
-      "Chillout": 0.65,
-      "Lo-Fi": 0.62,
       "Ambient": 0.6,
-      "IDM": 0.55,
-      "Electropop": 0.52,
-      "Dream Pop": 0.5,
-      "J-Pop": 0.4,
+      "Chillout": 0.65,
       "Disco": 0.42,
-      "Funk": 0.38
+      "Dream Pop": 0.5,
+      "Electropop": 0.52,
+      "Funk": 0.38,
+      "IDM": 0.55,
+      "J-Pop": 0.4,
+      "Lo-Fi": 0.62,
+      "Synthpop": 0.6,
+      "Synthwave": 0.72
     }
   },
   "Wassoulou": {
@@ -3247,28 +3391,31 @@
   },
   "World Folk": {
     "neighbors": {
-      "Folk": 0.62,
-      "Celtic": 0.68,
-      "Bluegrass": 0.5,
-      "Indie Folk": 0.5,
-      "Flamenco": 0.52,
-      "Fado": 0.52,
-      "Klezmer": 0.55,
-      "Mbalax": 0.42,
-      "Soukous": 0.4,
-      "Ethio-Jazz": 0.42,
-      "Tuvan Throat Singing": 0.55,
-      "Bollywood": 0.35,
-      "Classical": 0.35,
       "Afrobeats": 0.3,
+      "Bluegrass": 0.5,
+      "Bollywood": 0.35,
+      "Celtic": 0.68,
+      "Classical": 0.35,
+      "Ethio-Jazz": 0.42,
+      "Fado": 0.52,
       "Filmi": 0.35,
+      "Flamenco": 0.52,
+      "Folk": 0.62,
+      "Indie Folk": 0.5,
+      "Klezmer": 0.55,
+      "Makossa": 0.38,
+      "Mbalax": 0.42,
       "Rai": 0.52,
-      "Makossa": 0.38
+      "Soukous": 0.4,
+      "Tuvan Throat Singing": 0.55
     }
   },
   "Yoruba Traditional": {
     "neighbors": {
       "Fuji": 0.9
     }
+  },
+  "Zouk": {
+    "neighbors": {}
   }
 }

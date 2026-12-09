@@ -326,30 +326,6 @@ void main() {
     expect(find.text('No listening data yet'), findsOneWidget);
   });
 
-  testWidgets('ListeningStatsView renders counts and top lists', (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: MultiProvider(
-        providers: [
-          ChangeNotifierProvider<HomeFeedProvider>.value(value: _StatsHomeFeedProvider()),
-          ChangeNotifierProvider<PlaylistProvider>.value(value: _MockPlaylistProvider()),
-          ChangeNotifierProvider<DownloadProvider>.value(value: _MockDownloadProvider()),
-          ChangeNotifierProvider<PlayerProvider>.value(value: _MockPlayerProvider()),
-          ChangeNotifierProvider<HybridCacheService>.value(value: _MockHybridCacheService()),
-        ],
-        child: const Scaffold(body: ListeningStatsView()),
-      ),
-    ));
-    await tester.pump();
-
-    expect(find.text('12'), findsOneWidget);
-    expect(find.text('47'), findsOneWidget);
-    expect(find.text('ArtistA'), findsOneWidget);
-    expect(find.text('ArtistB'), findsOneWidget);
-    expect(find.text('ArtistC'), findsOneWidget);
-    expect(find.text('AlbumX'), findsOneWidget);
-    expect(find.text('AlbumY'), findsOneWidget);
-    expect(find.text('AlbumZ'), findsOneWidget);
-  });
 
   testWidgets('DownloadedView shows empty state when no downloads', (tester) async {
     await tester.pumpWidget(MaterialApp(

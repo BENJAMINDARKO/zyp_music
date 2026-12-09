@@ -1,14 +1,16 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../core/theme/app_theme.dart';
 
+/// A flat panel: one step above the ground, set apart by a 1px line.
+/// [blur] is accepted for call-site compatibility and has no effect.
 class AuroraGlass extends StatelessWidget {
   const AuroraGlass({
     super.key,
     required this.child,
-    this.borderRadius = 28,
+    this.borderRadius = ZypRadius.surface,
     this.padding,
     this.margin,
-    this.blur = 28,
+    this.blur = 0,
   });
 
   final Widget child;
@@ -19,40 +21,17 @@ class AuroraGlass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = borderRadius > ZypRadius.sheet ? ZypRadius.sheet : borderRadius;
     return Container(
       margin: margin,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(.15),
-                width: 1,
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withOpacity(.14),
-                  Colors.white.withOpacity(.045),
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(.35),
-                  blurRadius: 60,
-                  offset: const Offset(0, 22),
-                ),
-              ],
-            ),
-            child: child,
-          ),
-        ),
+      padding: padding,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: ZypColors.panel,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: ZypColors.line),
       ),
+      child: child,
     );
   }
 }

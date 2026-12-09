@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -26,6 +27,10 @@ class AutoDJModePicker {
           AutoDJMode.similarSongs,
           AutoDJMode.sameGenre,
           AutoDJMode.sameArtist,
+          AutoDJMode.timeTravel,
+          AutoDJMode.countryTour,
+          AutoDJMode.deepCuts,
+          AutoDJMode.smartDj,
         ];
         return AppleMusicSheet(
           title: 'Autoplay Mode',
@@ -113,10 +118,9 @@ class AutoDJModePicker {
         final smartModes = [
           AutoDJMode.off,
           AutoDJMode.smartDj,
-          AutoDJMode.vibeMatch,
         ];
         return AppleMusicSheet(
-          title: 'Smart DJ / Vibe Mode',
+          title: 'Smart DJ Mode',
           child: SafeArea(
             child: SingleChildScrollView(
               child: Column(
@@ -257,22 +261,26 @@ class AutoDJModePicker {
 String _snackbarFor(AutoDJMode mode, ColdStartResult result) {
   switch (result) {
     case ColdStartResult.startedWithTrack:
-      return switch (mode) {
-        AutoDJMode.off => 'Auto DJ off',
-        AutoDJMode.shuffleLibrary =>
-          'Shuffle Library armed — 20-track rolling window',
-        AutoDJMode.similarSongs =>
-          'Similar Songs armed — similarity scoring on',
-        AutoDJMode.sameGenre =>
-          'Same Genre armed — proximity-graph traversal',
-        AutoDJMode.sameArtist =>
-          'Same Artist armed — artist filter on',
-        AutoDJMode.smartDj =>
-          'Smart DJ armed — crossfade engine + Markov chain',
-        AutoDJMode.vibeMatch =>
-          'Vibe Match armed — seamless tempo & energy matching',
-      };
-    case ColdStartResult.noLibraryOffline:
+return switch (mode) {
+          AutoDJMode.off => 'Auto DJ off',
+          AutoDJMode.shuffleLibrary =>
+            'Shuffle Library armed — 20-track rolling window',
+          AutoDJMode.similarSongs =>
+            'Similar Songs armed — similarity scoring on',
+          AutoDJMode.sameGenre =>
+            'Same Genre v2 armed — rotation-set traversal',
+          AutoDJMode.sameArtist =>
+            'Same Artist armed — artist filter on',
+          AutoDJMode.smartDj =>
+            'Smart DJ armed — crossfade engine + Markov chain',
+          AutoDJMode.timeTravel =>
+            'Time Travel armed — era-locked across genres',
+          AutoDJMode.countryTour =>
+            'Country Tour armed — region-locked across genres',
+          AutoDJMode.deepCuts =>
+            'Deep Cuts armed — long-tail discovery within taste',
+        };
+      case ColdStartResult.noLibraryOffline:
       return switch (mode) {
         AutoDJMode.off => 'Auto DJ off',
         _ =>
@@ -285,22 +293,26 @@ String _snackbarFor(AutoDJMode mode, ColdStartResult result) {
           'Couldn\'t find a track to start. Try again in a moment or pick a song manually.',
       };
     case ColdStartResult.skipped:
-      return switch (mode) {
-        AutoDJMode.off => 'Auto DJ off',
-        AutoDJMode.shuffleLibrary =>
-          'Shuffle Library armed — 20-track rolling window',
-        AutoDJMode.similarSongs =>
-          'Similar Songs armed — similarity scoring on',
-        AutoDJMode.sameGenre =>
-          'Same Genre armed — proximity-graph traversal',
-        AutoDJMode.sameArtist =>
-          'Same Artist armed — artist filter on',
-        AutoDJMode.smartDj =>
-          'Smart DJ armed — crossfade engine + Markov chain',
-        AutoDJMode.vibeMatch =>
-          'Vibe Match armed — seamless tempo & energy matching',
-      };
-  }
+return switch (mode) {
+          AutoDJMode.off => 'Auto DJ off',
+          AutoDJMode.shuffleLibrary =>
+            'Shuffle Library armed — 20-track rolling window',
+          AutoDJMode.similarSongs =>
+            'Similar Songs armed — similarity scoring on',
+          AutoDJMode.sameGenre =>
+            'Same Genre v2 armed — rotation-set traversal',
+          AutoDJMode.sameArtist =>
+            'Same Artist armed — artist filter on',
+          AutoDJMode.smartDj =>
+            'Smart DJ armed — crossfade engine + Markov chain',
+          AutoDJMode.timeTravel =>
+            'Time Travel armed — era-locked across genres',
+          AutoDJMode.countryTour =>
+            'Country Tour armed — region-locked across genres',
+          AutoDJMode.deepCuts =>
+            'Deep Cuts armed — long-tail discovery within taste',
+        };
+    }
 }
 
 class _ModeTile extends StatelessWidget {
@@ -317,7 +329,7 @@ class _ModeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final iconColor = isCurrentMode
-        ? const Color(0xFFEAB308)
+        ? ZypColors.accent
         : Theme.of(context).colorScheme.onSurface;
     return ListTile(
       leading: mode.iconBuilder(color: iconColor),
@@ -332,7 +344,7 @@ class _ModeTile extends StatelessWidget {
         style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54), fontSize: 12),
       ),
       trailing: isCurrentMode
-          ? const Icon(PhosphorIconsFill.checkCircle, color: Color(0xFFEAB308), size: 18)
+          ? const Icon(PhosphorIconsFill.checkCircle, color: ZypColors.accent, size: 18)
           : Icon(PhosphorIconsRegular.circle, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.24), size: 18),
       onTap: onPick,
     );
@@ -412,7 +424,7 @@ class _ShuffleLibraryFilterContentState
                     child: Center(
                       child: CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          Color(0xFFEAB308),
+                          ZypColors.accent,
                         ),
                       ),
                     ),

@@ -18,7 +18,7 @@ class LyricsTimingSlider extends StatelessWidget {
               Text(
                 'Sync',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
                 ),
               ),
@@ -52,7 +52,7 @@ class LyricsTimingSlider extends StatelessWidget {
                 child: Text(
                   '${offsetSec >= 0 ? '+' : ''}${offsetSec.toStringAsFixed(1)}s',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 12,
                     color: Theme.of(context).colorScheme.onSurface.withOpacity(0.70),
                   ),
                   textAlign: TextAlign.right,

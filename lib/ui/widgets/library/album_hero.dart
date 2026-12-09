@@ -31,56 +31,18 @@ class AlbumHero extends StatelessWidget {
     final isLiked = playlists.isAlbumFavorite(album.id);
 
     return AuroraGlass(
-      borderRadius: 32,
+      borderRadius: ZypRadius.surface,
       padding: EdgeInsets.zero,
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Container(
         height: 310,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(32),
+          borderRadius: BorderRadius.circular(ZypRadius.surface),
         ),
         child: Stack(
           fit: StackFit.expand,
           children: [
             // 1. Aurora Background Glow (Cyan and Pink Orbs)
-            Positioned(
-              top: -20,
-              right: -20,
-              child: Container(
-                width: 130,
-                height: 130,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ZypAuroraColors.pink.withOpacity(0.12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ZypAuroraColors.pink.withOpacity(0.2),
-                      blurRadius: 40,
-                      spreadRadius: 15,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -20,
-              left: -20,
-              child: Container(
-                width: 130,
-                height: 130,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: ZypAuroraColors.cyan.withOpacity(0.12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: ZypAuroraColors.cyan.withOpacity(0.2),
-                      blurRadius: 40,
-                      spreadRadius: 15,
-                    ),
-                  ],
-                ),
-              ),
-            ),
 
             // 2. Navigation bar on top
             Positioned(
@@ -97,18 +59,17 @@ class AlbumHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text, size: 20),
                     ),
                   ),
                   const Text(
-                    'ALBUM DETAILS',
+                    'Album',
                     style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2,
-                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: ZypColors.text2,
                     ),
                   ),
                   GestureDetector(
@@ -118,9 +79,9 @@ class AlbumHero extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: Colors.black38,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white12),
+                        border: Border.all(color: ZypColors.line),
                       ),
-                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: Colors.white, size: 20),
+                      child: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: ZypColors.text, size: 20),
                     ),
                   ),
                 ],
@@ -140,18 +101,6 @@ class AlbumHero extends StatelessWidget {
                     height: 100,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: ZypAuroraColors.cyan.withOpacity(0.35),
-                          blurRadius: 20,
-                          offset: const Offset(0, 4),
-                        ),
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.4),
-                          blurRadius: 10,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
@@ -172,9 +121,8 @@ class AlbumHero extends StatelessWidget {
                       album.title,
                       style: const TextStyle(
                         fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                        letterSpacing: -0.5,
+                        fontWeight: FontWeight.w700,
+                        color: ZypColors.text,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -187,7 +135,7 @@ class AlbumHero extends StatelessWidget {
                     '${album.artistName ?? "Unknown Artist"} • ${album.year ?? "Unknown"}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.58),
+                      color: ZypColors.text2,
                     ),
                   ),
                   const SizedBox(height: 18),
@@ -199,7 +147,7 @@ class AlbumHero extends StatelessWidget {
                       IconButton(
                         icon: Icon(
                           isLiked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
-                          color: isLiked ? ZypAuroraColors.pink : Colors.white.withOpacity(0.54),
+                          color: isLiked ? ZypColors.accent : ZypColors.text2,
                           size: 24,
                         ),
                         onPressed: () {
@@ -214,29 +162,19 @@ class AlbumHero extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(999),
-                            gradient: const LinearGradient(
-                              colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: ZypAuroraColors.cyan.withOpacity(0.35),
-                                blurRadius: 16,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
+                            color: ZypColors.accent,
                           ),
                           child: const Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(PhosphorIconsFill.play, color: Color(0xFF05040B), size: 16),
+                              Icon(PhosphorIconsFill.play, color: ZypColors.ground, size: 16),
                               SizedBox(width: 8),
                               Text(
-                                'PLAY ALL',
+                                'Play all',
                                 style: TextStyle(
-                                  color: Color(0xFF05040B),
-                                  fontWeight: FontWeight.w900,
+                                  color: ZypColors.ground,
+                                  fontWeight: FontWeight.w700,
                                   fontSize: 12,
-                                  letterSpacing: 1.0,
                                 ),
                               ),
                             ],
@@ -259,8 +197,8 @@ class AlbumHero extends StatelessWidget {
 
   Widget _fallbackCover() {
     return Container(
-      color: Colors.white.withOpacity(0.08),
-      child: const Icon(PhosphorIconsRegular.discoBall, color: Colors.white30, size: 36),
+      color: ZypColors.raised,
+      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 36),
     );
   }
 }

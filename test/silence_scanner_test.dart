@@ -28,16 +28,15 @@ void main() {
   });
 
   group('SilenceScanner.compressed-format heuristic', () {
-    test('returns a finite millisecond value for non-WAV bytes', () async {
+    test('returns null for non-WAV bytes (no decoder available)', () async {
       // The test VM has no audio codec, so a 1-byte file is
-      // treated as "compressed" and the heuristic fires.
+      // treated as "compressed". Without a real decoder the
+      // heuristic returns null so the mixer falls back to its
+      // `duration - 5s` crossfade threshold instead of guessing
+      // a static value that might overrun the track.
       final file = File('${tempDir.path}/small.bin')..writeAsBytesSync([1]);
       final ms = await SilenceScanner.scan(file.path);
-      expect(ms, isNotNull);
-      expect(ms, greaterThan(0));
-      // The heuristic is anchored at 92% of an estimated
-      // 210,000ms duration = 193,200ms.
-      expect(ms, 193200);
+      expect(ms, isNull);
     });
 
     test('returns null when the file does not exist', () async {

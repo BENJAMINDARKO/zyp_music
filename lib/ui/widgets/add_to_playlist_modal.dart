@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -84,12 +85,11 @@ class AddToPlaylistModal extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: Text(
-                        'RECENT',
+                        'Recent',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurface.withOpacity(0.38),
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
                         ),
                       ),
                     ),
@@ -101,12 +101,11 @@ class AddToPlaylistModal extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                       child: Text(
-                        'ALL PLAYLISTS',
+                        'All playlists',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.onSurface.withOpacity(0.38),
-                          fontSize: 11,
+                          fontSize: 12,
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
                         ),
                       ),
                     ),
@@ -137,7 +136,7 @@ class AddToPlaylistModal extends StatelessWidget {
         width: 48,
         height: 48,
         decoration: BoxDecoration(
-          color: Colors.white12,
+          color: ZypColors.line,
           borderRadius: BorderRadius.circular(8),
         ),
         child: playlist.thumbnailUrl != null
@@ -165,7 +164,7 @@ class AddToPlaylistModal extends StatelessWidget {
           Navigator.pop(context);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              backgroundColor: const Color(0xFF1E1E1E),
+              backgroundColor: ZypColors.raised,
               content: Text(
                 'Added to ${playlist.title} successfully',
               ),
@@ -181,7 +180,7 @@ class AddToPlaylistModal extends StatelessWidget {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E1E),
+        backgroundColor: ZypColors.raised,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text('New Playlist', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         content: TextField(
@@ -190,14 +189,14 @@ class AddToPlaylistModal extends StatelessWidget {
             hintText: 'Playlist Title',
             hintStyle: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.38)),
             enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.24))),
-            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFEAB308))),
+            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: ZypColors.accent)),
           ),
           autofocus: true,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: Text('CANCEL', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))),
+            child: Text('Cancel', style: TextStyle(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54))),
           ),
           TextButton(
             onPressed: () async {
@@ -211,14 +210,14 @@ class AddToPlaylistModal extends StatelessWidget {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      backgroundColor: const Color(0xFF1E1E1E),
+                      backgroundColor: ZypColors.raised,
                       content: Text('Created playlist "$title"'),
                     ),
                   );
                 }
               }
             },
-            child: const Text('CREATE', style: TextStyle(color: Color(0xFFEAB308), fontWeight: FontWeight.bold)),
+            child: const Text('Create', style: TextStyle(color: ZypColors.accent, fontWeight: FontWeight.bold)),
           ),
         ],
       ),

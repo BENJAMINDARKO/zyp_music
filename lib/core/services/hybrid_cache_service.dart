@@ -643,7 +643,9 @@ class HybridCacheService extends ChangeNotifier {
           .where((f) => f.path.split('/').last.startsWith('$trackId.'))) {
         try {
           if (f.existsSync()) await f.delete();
-        } catch (_) {}
+        } catch (e) {
+          AppLogger.log('Ignored error at hybrid_cache_service:646: $e', name: 'Ignored');
+        }
       }
     } catch (e) {
       AppLogger.log('deleteLocalAudioFile failed for $trackId: $e',

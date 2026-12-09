@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -92,7 +93,7 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
           if (!_isImporting)
             TextButton(
               onPressed: _selectedIndices.isEmpty ? null : _startImport,
-              child: const Text('Import', style: TextStyle(color: Color(0xFFEAB308), fontWeight: FontWeight.bold)),
+              child: const Text('Import', style: TextStyle(color: ZypColors.accent, fontWeight: FontWeight.bold)),
             )
         ],
       ),
@@ -112,17 +113,17 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const CircularProgressIndicator(color: Color(0xFFEAB308)),
+            const CircularProgressIndicator(color: ZypColors.accent),
             const SizedBox(height: 32),
             Text(
               'Importing $_importProgress / $total',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: ZypColors.text),
             ),
             const SizedBox(height: 16),
             LinearProgressIndicator(
               value: progress,
-              backgroundColor: Colors.white24,
-              valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFFEAB308)),
+              backgroundColor: ZypColors.line,
+              valueColor: const AlwaysStoppedAnimation<Color>(ZypColors.accent),
             ),
           ],
         ),
@@ -140,7 +141,7 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
         return ListTile(
           leading: Checkbox(
             value: isSelected,
-            activeColor: const Color(0xFFEAB308),
+            activeColor: ZypColors.accent,
             onChanged: (val) {
               setState(() {
                 if (val == true) {
@@ -151,8 +152,8 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
               });
             },
           ),
-          title: Text(track['title'] ?? 'Unknown', style: const TextStyle(color: Colors.white), maxLines: 1),
-          subtitle: Text(track['artist'] ?? 'Unknown', style: const TextStyle(color: Colors.white54), maxLines: 1),
+          title: Text(track['title'] ?? 'Unknown', style: const TextStyle(color: ZypColors.text), maxLines: 1),
+          subtitle: Text(track['artist'] ?? 'Unknown', style: const TextStyle(color: ZypColors.text2), maxLines: 1),
           trailing: track['albumArt']?.isNotEmpty == true
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(4),
@@ -163,7 +164,7 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
                     fit: BoxFit.cover,
                   ),
                 )
-              : const SizedBox(width: 48, height: 48, child: Icon(PhosphorIconsRegular.musicNote, color: Colors.white24)),
+              : const SizedBox(width: 48, height: 48, child: Icon(PhosphorIconsRegular.musicNote, color: ZypColors.line)),
         );
       },
     );

@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -247,14 +248,13 @@ class UpdateService {
       barrierDismissible: false,
       barrierColor: Colors.black.withOpacity(0.5),
       builder: (BuildContext dialogContext) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: AlertDialog(
+        return SizedBox(
+ child: AlertDialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
               side: BorderSide(color: Colors.white.withOpacity(0.08), width: 0.5),
             ),
-            backgroundColor: const Color(0xFF161616).withOpacity(0.85),
+            backgroundColor: ZypColors.panel,
             title: Text(
               'Update Available ($latestVersion)',
               style: const TextStyle(fontWeight: FontWeight.bold),
@@ -265,7 +265,7 @@ class UpdateService {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    'A new version of Zyp Music is available. Would you like to download and install it now?',
+                    'A new version of ZYP Music is available. Would you like to download and install it now?',
                     style: TextStyle(fontSize: 14),
                   ),
                   if (changelog != null && changelog.trim().isNotEmpty) ...[
@@ -321,7 +321,7 @@ class UpdateService {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'Please enable "Install unknown apps" permission for Zyp Music in system settings to perform the update.',
+                              'Please enable "Install unknown apps" permission for ZYP Music in system settings to perform the update.',
                             ),
                             duration: Duration(seconds: 5),
                           ),
@@ -361,16 +361,15 @@ class UpdateService {
       barrierDismissible: false,
       barrierColor: Colors.black.withOpacity(0.5),
       builder: (BuildContext progressContext) {
-        return BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: PopScope(
+        return SizedBox(
+ child: PopScope(
             canPop: false,
             child: AlertDialog(
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
                 side: BorderSide(color: Colors.white.withOpacity(0.08), width: 0.5),
               ),
-              backgroundColor: const Color(0xFF161616).withOpacity(0.85),
+              backgroundColor: ZypColors.panel,
               title: const Text(
                 'Downloading Update',
                 style: TextStyle(fontWeight: FontWeight.bold),
@@ -434,7 +433,9 @@ class UpdateService {
               Future.delayed(const Duration(seconds: 1), () {
                 try {
                   navigator.pop();
-                } catch (_) {}
+                } catch (e) {
+                  AppLogger.log('Ignored error at update_service:436: $e', name: 'Ignored');
+                }
               });
               break;
             case OtaStatus.INSTALLATION_DONE:
@@ -480,7 +481,9 @@ class UpdateService {
     Future.delayed(const Duration(seconds: 3), () {
       try {
         navigator.pop();
-      } catch (_) {}
+      } catch (e) {
+        AppLogger.log('Ignored error at update_service:482: $e', name: 'Ignored');
+      }
     });
   }
 }

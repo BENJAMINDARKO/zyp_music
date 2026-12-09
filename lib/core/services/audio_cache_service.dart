@@ -12,6 +12,8 @@ import '../../domain/entities/album.dart';
 import '../../domain/entities/video.dart';
 import '../../domain/repositories/audio_repository.dart';
 import 'hybrid_cache_service.dart';
+import 'local_http_proxy_server.dart';
+import '../../data/datasources/remote/youtube_audio_extractor.dart';
 
 class AudioCacheService {
   static const int _maxCachedItems = 200;
@@ -65,7 +67,10 @@ class AudioCacheService {
 
       final files = cacheDir.listSync().whereType<File>().where((file) {
         final name = file.path.split('/').last;
-        return name.startsWith('$trackId.');
+        // A .tmp or .part file is still being written, or was abandoned.
+        return name.startsWith('$trackId.') &&
+            !name.endsWith('.tmp') &&
+            !name.endsWith('.part');
       }).toList();
 
       if (files.isNotEmpty) {
@@ -89,6 +94,10 @@ class AudioCacheService {
   /// `onCacheSuccess` hook so the Hive cache tracker can mirror the
   /// display metadata (Phase 6 cached-metadata spec). Nullable for the
   /// preloader call path which only has a trackId.
+  /// Songs whose stream is being saved right now, so the same song is never
+  /// downloaded twice at once.
+  final Set<String> _streamsInFlight = {};
+
   Future<void> cacheStream(
     String trackId,
     String streamUrl, {
@@ -115,17 +124,50 @@ class AudioCacheService {
         return;
       }
 
-      // Download file to temp location first
+      // The proxy is already saving this song while it plays; a second
+      // download would only double the data used.
+      if (LocalHttpProxyServer.instance.isDownloading(trackId)) return;
+      if (!_streamsInFlight.add(trackId)) return;
+
+      // Stream straight to a temp file so a whole song is never held in
+      // memory, and give up if the server stalls.
       final tmpFile = File('${cacheDir.path}/$trackId.tmp');
-      final response = await http.get(
-        Uri.parse(streamUrl),
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-              'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        },
-      );
-      if (response.statusCode == 200) {
-        await tmpFile.writeAsBytes(response.bodyBytes);
+      final client = http.Client();
+      try {
+        final request = http.Request('GET', Uri.parse(streamUrl))
+          ..headers.addAll(
+              YoutubeAudioExtractor.instance.streamHeadersFor(streamUrl))
+          ..headers['Range'] = 'bytes=0-';
+        final response =
+            await client.send(request).timeout(const Duration(seconds: 15));
+        if (response.statusCode != 200 && response.statusCode != 206) {
+          await response.stream.drain<void>();
+          AppLogger.log(
+            'Cache download for $trackId refused: ${response.statusCode}',
+            name: 'AudioCacheService',
+          );
+          return;
+        }
+        final expected = response.contentLength;
+        var received = 0;
+        final sink = tmpFile.openWrite();
+        try {
+          await for (final chunk in response.stream
+              .timeout(const Duration(seconds: 30))) {
+            sink.add(chunk);
+            received += chunk.length;
+          }
+        } finally {
+          await sink.close();
+        }
+        if (received == 0 || (expected != null && received != expected)) {
+          AppLogger.log(
+            'Cache download for $trackId stopped at $received of $expected bytes',
+            name: 'AudioCacheService',
+          );
+          if (await tmpFile.exists()) await tmpFile.delete();
+          return;
+        }
         await tmpFile.rename(file.path);
         await _updateAccessTime(trackId);
         await _enforceCacheLimit();
@@ -138,6 +180,12 @@ class AudioCacheService {
                 name: 'AudioCacheService');
           }
         }
+      } catch (e) {
+        if (await tmpFile.exists()) await tmpFile.delete();
+        rethrow;
+      } finally {
+        client.close();
+        _streamsInFlight.remove(trackId);
       }
     } catch (e) {
       AppLogger.log('Error caching stream: $e', name: 'AudioCacheService');

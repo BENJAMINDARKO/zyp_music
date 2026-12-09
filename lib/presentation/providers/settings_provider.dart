@@ -24,6 +24,7 @@ class SettingsProvider extends ChangeNotifier {
   static const _keyDynamicAccentColor = 'dynamicAccentColor';
   static const _keyVisualizerStyle = 'visualizerStyle';
   static const _keyInvertSeekbarColor = 'invertSeekbarColor';
+  static const keyKeepPlaybackSpeed = 'keepPlaybackSpeed';
   static const _keySeekbarStyle = 'seekbarStyle';
 
   // Scrobbling
@@ -50,6 +51,7 @@ class SettingsProvider extends ChangeNotifier {
 
   // Region
   static const _keyPreferredGl = 'preferredGl';
+  static const _keyChartsLocalOnly = 'chartsLocalOnly';
   static const List<Map<String, String>> countryOptions = [
     {'code': 'GH', 'name': 'Ghana'},
     {'code': 'NG', 'name': 'Nigeria'},
@@ -96,6 +98,7 @@ class SettingsProvider extends ChangeNotifier {
   bool _dynamicAccentColor = true;
   String _visualizerStyle = 'Bars';
   bool _invertSeekbarColor = false;
+  bool _keepPlaybackSpeed = false;
   String _seekbarStyle = 'Prism';
 
   int _scrobbleThreshold = 75;
@@ -125,6 +128,18 @@ class SettingsProvider extends ChangeNotifier {
 
   String? get preferredGl => _preferredGl;
 
+  bool _chartsLocalOnly = true;
+
+  /// Home's chart shows only artists from the chosen region.
+  bool get chartsLocalOnly => _chartsLocalOnly;
+
+  Future<void> setChartsLocalOnly(bool value) async {
+    _chartsLocalOnly = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyChartsLocalOnly, value);
+    notifyListeners();
+  }
+
   /// Returns the prebuffer count clamped to the supported 1..5 range.
   int get prebufferCountClamped =>
       _prebufferCount.clamp(minPrebufferCount, maxPrebufferCount);
@@ -146,6 +161,9 @@ class SettingsProvider extends ChangeNotifier {
   bool get dynamicAccentColor => _dynamicAccentColor;
   String get visualizerStyle => _visualizerStyle;
   bool get invertSeekbarColor => _invertSeekbarColor;
+
+  /// Keep the chosen playback speed when the next song starts.
+  bool get keepPlaybackSpeed => _keepPlaybackSpeed;
   String get seekbarStyle {
     if (!['Gradient', 'Minimal', 'Wavy', 'Segmented', 'Prism'].contains(_seekbarStyle)) {
       return 'Prism';
@@ -196,6 +214,7 @@ class SettingsProvider extends ChangeNotifier {
     _dynamicAccentColor = prefs.getBool(_keyDynamicAccentColor) ?? true;
     _visualizerStyle = prefs.getString(_keyVisualizerStyle) ?? 'Bars';
     _invertSeekbarColor = prefs.getBool(_keyInvertSeekbarColor) ?? false;
+    _keepPlaybackSpeed = prefs.getBool(keyKeepPlaybackSpeed) ?? false;
     _seekbarStyle = prefs.getString(_keySeekbarStyle) ?? 'Prism';
 
     _searchSourceYoutube = prefs.getBool(_keySearchSourceYoutube) ?? true;
@@ -217,6 +236,7 @@ class SettingsProvider extends ChangeNotifier {
 
     final gl = prefs.getString(_keyPreferredGl);
     _preferredGl = (gl != null && gl.isNotEmpty) ? gl : null;
+    _chartsLocalOnly = prefs.getBool(_keyChartsLocalOnly) ?? true;
 
     notifyListeners();
   }
@@ -283,6 +303,7 @@ class SettingsProvider extends ChangeNotifier {
       case _keySearchSourceYoutube: _searchSourceYoutube = value; break;
       case _keySearchSourceYTMusic: _searchSourceYTMusic = value; break;
       case _keyInvertSeekbarColor: _invertSeekbarColor = value; break;
+      case keyKeepPlaybackSpeed: _keepPlaybackSpeed = value; break;
     }
     notifyListeners();
   }

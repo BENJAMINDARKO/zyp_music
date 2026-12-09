@@ -1,35 +1,27 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
-import '../../presentation/providers/download_provider.dart';
-import '../../presentation/providers/home_feed_provider.dart';
-import '../../presentation/providers/settings_provider.dart';
-import '../../presentation/providers/playlist_provider.dart';
-import '../../presentation/providers/player_provider.dart';
-import '../../presentation/providers/charts_provider.dart';
-import '../../domain/entities/video.dart';
+import '../../core/utils/thumbnail_url.dart';
 import '../../domain/entities/album.dart';
-import '../../domain/entities/playlist.dart';
-import '../../domain/entities/artist.dart';
-import '../widgets/track_download_icon.dart';
-import '../widgets/album_download_icon.dart';
-import '../widgets/track_export_icon.dart';
-import '../widgets/album_export_icon.dart';
-import '../widgets/track_context_menu.dart';
-import '../widgets/album_context_menu.dart';
-import '../widgets/animated_daily_prism_stack.dart';
+import '../../domain/entities/video.dart';
+import '../../core/services/daily_prism_builder.dart';
+import '../../core/services/jump_back_in_service.dart';
+import '../../presentation/providers/charts_provider.dart';
+import '../../presentation/providers/daily_prism_provider.dart';
+import '../../presentation/providers/home_feed_provider.dart';
+import '../../presentation/providers/jump_back_in_provider.dart';
+import '../../presentation/providers/player_provider.dart';
+import '../../presentation/providers/playlist_provider.dart';
+import '../../presentation/providers/settings_provider.dart';
 import '../widgets/jump_back_in_compact.dart';
 import '../widgets/jump_back_in_sheet.dart';
-import '../../presentation/providers/jump_back_in_provider.dart';
+import '../widgets/playing_track_mask.dart';
+import '../widgets/track_context_menu.dart';
 import 'album_screen.dart';
 import 'artist_screen.dart';
 import 'playlist_screen.dart';
-import "../../core/utils/thumbnail_url.dart";
-import '../widgets/playing_track_mask.dart';
-import '../widgets/explicit_icon.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -41,6 +33,14 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _countryPickerShown = false;
   String _activeFilter = 'all'; // 'all', 'music', 'downloaded', 'afrobeats', 'forYou'
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<DailyPrismProvider>().load();
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -70,6 +70,14 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  static const List<({String id, String label})> _filters = [
+    (id: 'all', label: 'All'),
+    (id: 'music', label: 'Music'),
+    (id: 'downloaded', label: 'Downloaded'),
+    (id: 'afrobeats', label: 'Afrobeats'),
+    (id: 'forYou', label: 'For you'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -77,16 +85,20 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Filter Chips
           _buildFilterChips(),
-          
-          // Feed Body (Animated Switcher)
           Expanded(
             child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 250),
+              duration: const Duration(milliseconds: 180),
+              switchInCurve: Curves.easeOutCubic,
+              // Keep a short feed at the top instead of centring it.
+              layoutBuilder: (current, previous) => Stack(
+                alignment: Alignment.topCenter,
+                children: [...previous, if (current != null) current],
+              ),
               child: SingleChildScrollView(
                 key: ValueKey(_activeFilter),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 180), // extra bottom padding for floating players
+                // Room for the mini player and the bottom bar.
+                padding: const EdgeInsets.only(bottom: 180),
                 child: _buildActiveFeed(),
               ),
             ),
@@ -97,55 +109,48 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildFilterChips() {
-    final chips = [
-      {'id': 'all', 'label': 'All'},
-      {'id': 'music', 'label': 'Music'},
-      {'id': 'downloaded', 'label': 'Downloaded'},
-      {'id': 'afrobeats', 'label': 'Afrobeats'},
-      {'id': 'forYou', 'label': 'For You'},
-    ];
-
     return SizedBox(
-      height: 60,
+      height: 52,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        itemCount: chips.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: _filters.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
-          final chip = chips[index];
-          final isSelected = _activeFilter == chip['id'];
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _activeFilter = chip['id']!;
-              });
-              if (_activeFilter == 'downloaded') {
-                context.read<HomeFeedProvider>().loadAllDownloadedTracks();
-              }
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: isSelected ? Colors.transparent : Colors.white.withOpacity(0.12),
-                  width: 1,
-                ),
-                gradient: isSelected
-                    ? const LinearGradient(
-                        colors: [ZypAuroraColors.cyan, ZypAuroraColors.lime],
-                      )
-                    : null,
-                color: isSelected ? null : Colors.white.withOpacity(0.075),
-              ),
+          final filter = _filters[index];
+          final selected = _activeFilter == filter.id;
+          return Semantics(
+            button: true,
+            selected: selected,
+            label: filter.label,
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                setState(() => _activeFilter = filter.id);
+                if (filter.id == 'downloaded') {
+                  context.read<HomeFeedProvider>().loadAllDownloadedTracks();
+                }
+              },
               child: Center(
-                child: Text(
-                  chip['label']!,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
-                    color: isSelected ? Colors.black : Colors.white.withOpacity(0.82),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? ZypColors.accent : ZypColors.raised,
+                    borderRadius: BorderRadius.circular(ZypRadius.control),
+                    border: Border.all(
+                      color: selected ? ZypColors.accent : ZypColors.line,
+                    ),
+                  ),
+                  child: Text(
+                    filter.label,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? ZypColors.onAccent : ZypColors.text2,
+                    ),
                   ),
                 ),
               ),
@@ -157,730 +162,265 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildActiveFeed() {
-    switch (_activeFilter) {
-      case 'all':
-        return _buildAllFeed();
-      case 'music':
-        return _buildMusicFeed();
-      case 'downloaded':
-        return _buildDownloadedFeed();
-      case 'afrobeats':
-        return _buildAfrobeatsFeed();
-      case 'forYou':
-        return _buildForYouFeed();
-      default:
-        return _buildAllFeed();
-    }
-  }
-
-  // --- All Feed ---
-  Widget _buildAllFeed() {
+    final sections = switch (_activeFilter) {
+      'music' => [
+          _buildFeedIntro('Music', 'What is popular in your region right now.'),
+          _buildSuggestedSongsSection(),
+          _buildFeaturedAlbumsSection(),
+          _buildArtistsSection(),
+        ],
+      'downloaded' => [_buildDownloadedFeed()],
+      'afrobeats' => [
+          _buildFeedIntro('Afrobeats', 'Songs and albums from the charts.'),
+          _buildSuggestedSongsSection(),
+          _buildFeaturedAlbumsSection(),
+          _buildArtistsSection(),
+        ],
+      'forYou' => [
+          _buildFeedIntro(
+              'For you', 'Suggestions, and the songs you have liked.'),
+          _buildSuggestedSongsSection(),
+          _buildLikedSongsSection(),
+        ],
+      _ => [
+          _buildDailyPrism(),
+          _buildJumpBackIn(),
+          _buildSuggestedSongsSection(),
+          _buildFeaturedAlbumsSection(),
+          _buildArtistsSection(),
+          _buildLikedSongsSection(),
+        ],
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Daily Prism Card
-        _buildDailyCard(),
-        const SizedBox(height: 16),
-        
-        // Jump back in (Quick Grid)
-        Consumer<JumpBackInProvider>(
-          builder: (context, jb, _) {
-            if (!jb.hasData) return const SizedBox.shrink();
-            return Column(
-              children: [
-                JumpBackInCompactGrid(
-                  items: jb.compactItems,
-                  onMore: () => JumpBackInSheet.show(
-                    context,
-                    recommendations: jb.recommendations,
-                    onRefresh: () => jb.load(
-                      currentGenre: null,
-                    ),
-                    isRefreshing: jb.isLoading,
+      children: sections,
+    );
+  }
+
+  Widget _buildDailyPrism() {
+    return Consumer3<DailyPrismProvider, PlaylistProvider, ChartsProvider>(
+      builder: (context, prism, playlists, charts, _) {
+        final mix = prism.mixFor(
+          liked: playlists.favoriteTracks,
+          suggestions: charts.regionTopSongs,
+        );
+        if (mix.isEmpty) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+          child: _DailyPrismRow(
+            mix: mix,
+            onPlay: () => context
+                .read<PlayerProvider>()
+                .playQueueWithNewSession(mix.tracks),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildJumpBackIn() {
+    return Consumer<JumpBackInProvider>(
+      builder: (context, jb, _) {
+        if (!jb.hasData) return const SizedBox.shrink();
+        void play(JumpBackInRecommendation item) =>
+            context.read<PlayerProvider>().playTrackWithNewSession(
+                  Track(
+                    id: item.id,
+                    title: item.title,
+                    author: item.subtitle,
+                    thumbnailUrl: item.thumbnailUrl,
                   ),
-                ),
-                const SizedBox(height: 16),
-              ],
-            );
-          },
-        ),
-
-        // Suggested Songs
-        _buildSuggestedSongsSection(),
-        const SizedBox(height: 16),
-
-        // Featured Albums
-        _buildFeaturedAlbumsSection(),
-        const SizedBox(height: 16),
-
-        // Artists
-        _buildArtistsSection(),
-        const SizedBox(height: 16),
-
-        // Liked Songs
-        _buildLikedSongsSection(),
-      ],
+                );
+        return JumpBackInCompactGrid(
+          items: jb.compactItems,
+          onPlay: play,
+          onMore: () => JumpBackInSheet.show(context, onPlay: play),
+        );
+      },
     );
   }
 
-  // --- Music Feed ---
-  Widget _buildMusicFeed() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildFeedSummaryCard(
-          title: 'New Signals',
-          desc: 'Fresh releases, trending tracks, and mood stations without leaving Home.',
-          orbColor: ZypAuroraColors.cyan,
-        ),
-        const SizedBox(height: 16),
-        _buildSuggestedSongsSection(),
-        const SizedBox(height: 16),
-        _buildFeaturedAlbumsSection(),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Mood Stations'),
-        _buildMoodStationsGrid(),
-        const SizedBox(height: 16),
-        _buildArtistsSection(),
-      ],
-    );
-  }
-
-  // --- Downloaded Feed ---
   Widget _buildDownloadedFeed() {
     return Consumer<HomeFeedProvider>(
       builder: (context, feed, _) {
-        final tracks = feed.allDownloadedTracks ?? [];
+        final tracks = feed.allDownloadedTracks;
+        final count = tracks?.length ?? 0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildOfflineCapsuleCard(tracks.length),
-            const SizedBox(height: 16),
-            _buildSectionHeader('Recently Downloaded'),
-            _buildCustomSuggestedSongsGrid(tracks),
-            const SizedBox(height: 16),
-            _buildSectionHeader('Downloaded Albums'),
-            _buildDownloadedAlbumsSection(),
-            const SizedBox(height: 16),
-            _buildSectionHeader('Offline Playlists'),
-            _buildOfflinePlaylistsList(),
+            _buildFeedIntro(
+              'Downloaded',
+              tracks == null
+                  ? 'Checking this phone for saved music.'
+                  : count == 0
+                      ? 'Nothing is saved on this phone yet.'
+                      : '$count ${count == 1 ? 'track' : 'tracks'} saved on this phone. They play without a connection.',
+            ),
+            if (tracks == null)
+              const _SectionLoading()
+            else if (tracks.isEmpty)
+              const _EmptyNote(
+                'Use the download button on a track or an album to keep it here.',
+              )
+            else ...[
+              const _SectionHeader('Recently downloaded'),
+              _TrackColumns(tracks: tracks),
+            ],
+            _buildPlaylistsSection(),
           ],
         );
       },
     );
   }
 
-  // --- Afrobeats Feed ---
-  Widget _buildAfrobeatsFeed() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildFeedSummaryCard(
-          title: 'Afrobeats Pulse',
-          desc: 'Warm, rhythmic, Accra-to-Lagos discovery with ZYP\'s frosted glass, aurora accents, and warmer personality.',
-          orbColor: ZypAuroraColors.pink,
-        ),
-        const SizedBox(height: 16),
-        // Subgenre Chips
-        _buildSubgenreChips(),
-        const SizedBox(height: 16),
-        _buildSuggestedSongsSection(),
-        const SizedBox(height: 16),
-        _buildFeaturedAlbumsSection(),
-        const SizedBox(height: 16),
-        _buildArtistsSection(),
-      ],
-    );
-  }
-
-  // --- For You Feed ---
-  Widget _buildForYouFeed() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildPersonalBriefingCard(),
-        const SizedBox(height: 16),
-        _buildSuggestedSongsSection(),
-        const SizedBox(height: 16),
-        _buildSectionHeader('Personalized recommendations'),
-        _buildLikedSongsSection(),
-      ],
-    );
-  }
-
-  // --- Helpers & Visual Components ---
-
-  Widget _buildSectionHeader(String title, {String? actionText, VoidCallback? onAction}) {
+  Widget _buildFeedIntro(String title, String description) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.end,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
             style: const TextStyle(
               fontSize: 22,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.6,
-              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              color: ZypColors.text,
             ),
           ),
-          if (actionText != null && onAction != null)
-            GestureDetector(
-              onTap: onAction,
-              child: Text(
-                actionText,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: ZypAuroraColors.cyan,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDailyCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: ZypAuroraColors.glassSoft,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: ZypAuroraColors.stroke),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.09),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white.withOpacity(0.12)),
-                  ),
-                  child: const Text(
-                    'MADE FOR YOU',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text.rich(
-                  TextSpan(
-                    text: 'Daily ',
-                    style: TextStyle(
-                      fontSize: 34,
-                      fontWeight: FontWeight.bold,
-                      height: 0.9,
-                      letterSpacing: -0.75,
-                      color: Colors.white,
-                    ),
-                    children: [
-                      TextSpan(
-                        text: 'Prism',
-                        style: TextStyle(
-                          color: ZypAuroraColors.cyan,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'A familiar daily mix flow, but with ZYP\'s frosted glass, aurora accents, and warmer personality.',
-                  style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.62), height: 1.38),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 14),
-          // Layered Stack Artwork
-          SizedBox(
-            width: 112,
-            height: 112,
-              child: const AnimatedDailyPrismStack(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFeedSummaryCard({required String title, required String desc, required Color orbColor}) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: ZypAuroraColors.glassSoft,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: ZypAuroraColors.stroke),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.09),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white.withOpacity(0.12)),
-                  ),
-                  child: const Text(
-                    'DISCOVERY',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    height: 0.92,
-                    letterSpacing: -0.75,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  desc,
-                  style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.62), height: 1.38),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 88,
-            height: 88,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
-              gradient: SweepGradient(
-                colors: [
-                  orbColor,
-                  ZypAuroraColors.violet,
-                  ZypAuroraColors.pink,
-                  ZypAuroraColors.peach,
-                  orbColor,
-                ],
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: orbColor.withOpacity(0.22),
-                  blurRadius: 42,
-                  offset: const Offset(0, 18),
-                )
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOfflineCapsuleCard(int totalTracks) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: ZypAuroraColors.glassSoft,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: ZypAuroraColors.stroke),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.09),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-            ),
-            child: const Text(
-              'OFFLINE CAPSULE',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text.rich(
-            TextSpan(
-              text: 'No signal? ',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                height: 0.9,
-                letterSpacing: -0.7,
-                color: Colors.white,
-              ),
-              children: [
-                TextSpan(
-                  text: 'Still playing.',
-                  style: TextStyle(
-                    color: ZypAuroraColors.cyan,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            'Your saved music, smart cache, and offline playlists.',
-            style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.62)),
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: _buildOfflineStatCell(totalTracks.toString(), 'tracks')),
-              const SizedBox(width: 8),
-              Expanded(child: _buildOfflineStatCell('12', 'albums')),
-              const SizedBox(width: 8),
-              Expanded(child: _buildOfflineStatCell('1.4GB', 'cached')),
-            ],
+            description,
+            style: const TextStyle(
+              fontSize: 15,
+              height: 1.4,
+              color: ZypColors.text2,
+            ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildOfflineStatCell(String value, String label) {
-    return Container(
-      padding: const EdgeInsets.all(11),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.07),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withOpacity(0.09)),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: -0.5, color: ZypAuroraColors.cyan),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(fontSize: 10, color: Colors.white.withOpacity(0.62)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPersonalBriefingCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: ZypAuroraColors.glassSoft,
-        borderRadius: BorderRadius.circular(32),
-        border: Border.all(color: ZypAuroraColors.stroke),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.09),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-            ),
-            child: const Text(
-              'PERSONAL BRIEFING',
-              style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white70),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text.rich(
-            TextSpan(
-              text: 'Welcome back, ',
-              style: TextStyle(
-                fontSize: 34,
-                fontWeight: FontWeight.bold,
-                height: 0.9,
-                letterSpacing: -0.75,
-                color: Colors.white,
-              ),
-              children: [
-                TextSpan(
-                  text: 'Listener.',
-                  style: TextStyle(
-                    color: ZypAuroraColors.peach,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            'We\'ve synthesized a fresh blend of Afrobeats, soft synths, and lofi focus tracks tailored to your late-night mood.',
-            style: TextStyle(fontSize: 13, color: Colors.white.withOpacity(0.62), height: 1.46),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSubgenreChips() {
-    final genres = ['Amapiano', 'Afro-fusion', 'Alté', 'Streetpop', 'Hiplife', 'Highlife'];
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: genres.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: Colors.white.withOpacity(0.12)),
-              color: Colors.white.withOpacity(0.075),
-            ),
-            child: Center(
-              child: Text(
-                genres[index],
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white70),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildMoodStationsGrid() {
-    final moods = [
-      {'title': 'Chrome Rain', 'desc': 'Glossy focus tracks with wet synths.', 'color': ZypAuroraColors.cyan},
-      {'title': 'Sugar Eclipse', 'desc': 'Bright hooks, dark bass, zero beige.', 'color': ZypAuroraColors.pink},
-      {'title': 'Solar Lo-Fi', 'desc': 'Warm dust, cassette glow, soft kick.', 'color': ZypAuroraColors.lime},
-      {'title': 'Violet Velocity', 'desc': 'Night-drive pulse and starfield drums.', 'color': ZypAuroraColors.violet},
-    ];
-
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.4,
-      ),
-      itemCount: moods.length,
-      itemBuilder: (context, index) {
-        final mood = moods[index];
-        final glowColor = mood['color'] as Color;
-        return Container(
-          padding: const EdgeInsets.all(15),
-          decoration: BoxDecoration(
-            color: ZypAuroraColors.glassSoft,
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white.withOpacity(0.11)),
-            boxShadow: [
-              BoxShadow(
-                color: glowColor.withOpacity(0.08),
-                blurRadius: 16,
-                offset: const Offset(4, 4),
-              )
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                mood['title'] as String,
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: -0.35, color: Colors.white),
-              ),
-              Text(
-                mood['desc'] as String,
-                style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.62), height: 1.34),
-              ),
-            ],
-          ),
-        );
-      },
     );
   }
 
   Widget _buildSuggestedSongsSection() {
+    if (!context.watch<SettingsProvider>().showRecommendedSongs) return const SizedBox.shrink();
     return Consumer<ChartsProvider>(
-      builder: (context, charts, child) {
-        final songs = charts.ghanaTopSongs;
-        if (charts.isLoadingGhana && songs.isEmpty) {
-          return const Center(child: CircularProgressIndicator(color: ZypAuroraColors.cyan));
+      builder: (context, charts, _) {
+        final songs = charts.regionTopSongs;
+        if (songs.isEmpty && !charts.isLoadingRegion) {
+          return const SizedBox.shrink();
         }
-        if (songs.isEmpty) return const SizedBox.shrink();
-
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Suggested Songs', actionText: 'More', onAction: () {}),
-            _buildCustomSuggestedSongsGrid(songs),
+            const _SectionHeader('Suggested songs'),
+            if (songs.isEmpty)
+              const _SectionLoading()
+            else
+              _TrackColumns(tracks: songs),
           ],
         );
       },
-    );
-  }
-
-  Widget _buildCustomSuggestedSongsGrid(List<Track> songs) {
-    if (songs.isEmpty) {
-      return Container(
-        height: 100,
-        alignment: Alignment.center,
-        child: const Text('No suggested songs available', style: TextStyle(color: Colors.white54)),
-      );
-    }
-    return SizedBox(
-      height: 240,
-      child: GridView.builder(
-        scrollDirection: Axis.horizontal,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          mainAxisSpacing: 9,
-          crossAxisSpacing: 9,
-          childAspectRatio: 74 / 180,
-        ),
-        itemCount: songs.length,
-        itemBuilder: (context, index) {
-          return _SuggestedSongTile(track: songs[index]);
-        },
-      ),
     );
   }
 
   Widget _buildFeaturedAlbumsSection() {
+    if (!context.watch<SettingsProvider>().showRecommendedAlbums) return const SizedBox.shrink();
     return Consumer<ChartsProvider>(
-      builder: (context, charts, child) {
+      builder: (context, charts, _) {
         final albums = charts.featuredAlbums;
-        if (charts.isLoadingAlbums && albums.isEmpty) {
-          return const Center(child: CircularProgressIndicator(color: ZypAuroraColors.cyan));
+        if (albums.isEmpty && !charts.isLoadingAlbums) {
+          return const SizedBox.shrink();
         }
-        if (albums.isEmpty) return const SizedBox.shrink();
-
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Featured Albums', actionText: 'View', onAction: () {}),
-            SizedBox(
-              height: 242,
-              child: GridView.builder(
-                scrollDirection: Axis.horizontal,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 116 / 82,
+            const _SectionHeader('Albums from artists you play'),
+            if (albums.isEmpty)
+              const _SectionLoading()
+            else
+              SizedBox(
+                height: _AlbumTile.height,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: albums.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (_, index) => _AlbumTile(album: albums[index]),
                 ),
-                itemCount: albums.length,
-                itemBuilder: (context, index) {
-                  return _FeaturedAlbumCard(album: albums[index]);
-                },
               ),
-            ),
           ],
-        );
-      },
-    );
-  }
-
-  Widget _buildDownloadedAlbumsSection() {
-    return Consumer<PlaylistProvider>(
-      builder: (context, pp, _) {
-        final albums = pp.favoriteAlbums; // Fallback to favorite albums for downloaded view
-        if (albums.isEmpty) {
-          return Container(
-            height: 100,
-            alignment: Alignment.center,
-            child: const Text('No downloaded albums', style: TextStyle(color: Colors.white54)),
-          );
-        }
-        return SizedBox(
-          height: 242,
-          child: GridView.builder(
-            scrollDirection: Axis.horizontal,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 116 / 82,
-            ),
-            itemCount: albums.length,
-            itemBuilder: (context, index) {
-              return _FeaturedAlbumCard(album: albums[index]);
-            },
-          ),
         );
       },
     );
   }
 
   Widget _buildArtistsSection() {
+    if (!context.watch<SettingsProvider>().showRecommendedArtists) return const SizedBox.shrink();
     return Consumer<PlaylistProvider>(
-      builder: (context, pp, child) {
+      builder: (context, pp, _) {
         final artists = pp.favoriteArtists;
         if (artists.isEmpty) return const SizedBox.shrink();
-
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Artists you like', actionText: 'See all', onAction: () {}),
+            const _SectionHeader('Artists you like'),
             SizedBox(
-              height: 120,
+              height: 112,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: artists.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 16),
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
                 itemBuilder: (context, index) {
                   final artist = artists[index];
-                  return GestureDetector(
-                    onTap: () {
-                      Navigator.push(
+                  final hasImage = artist.thumbnailUrl?.isNotEmpty ?? false;
+                  return Semantics(
+                    button: true,
+                    label: artist.name,
+                    excludeSemantics: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(ZypRadius.row),
+                      onTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) => ArtistScreen(artistId: artist.id),
                         ),
-                      );
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        CircleAvatar(
-                          radius: 41,
-                          backgroundColor: Colors.white.withOpacity(0.08),
-                          backgroundImage: artist.thumbnailUrl != null
-                              ? CachedNetworkImageProvider(
-                                  rewriteThumbnailSize(artist.thumbnailUrl),
-                                )
-                              : null,
-                          child: artist.thumbnailUrl == null
-                              ? Text(
-                                  artist.name.isNotEmpty ? artist.name[0].toUpperCase() : '?',
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 24),
-                                )
-                              : null,
-                        ),
-                        const SizedBox(height: 8),
-                        SizedBox(
-                          width: 82,
-                          child: Text(
-                            artist.name,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.white.withOpacity(0.78),
-                              fontWeight: FontWeight.bold,
+                      ),
+                      child: SizedBox(
+                        width: 84,
+                        child: Column(
+                          children: [
+                            const SizedBox(height: 4),
+                            CircleAvatar(
+                              radius: 36,
+                              backgroundColor: ZypColors.raised2,
+                              backgroundImage: hasImage
+                                  ? CachedNetworkImageProvider(
+                                      rewriteThumbnailSize(artist.thumbnailUrl),
+                                    )
+                                  : null,
+                              child: hasImage
+                                  ? null
+                                  : const Icon(
+                                      PhosphorIconsRegular.user,
+                                      color: ZypColors.text3,
+                                      size: 28,
+                                    ),
                             ),
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(height: 8),
+                            Text(
+                              artist.name,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: ZypColors.text2,
+                              ),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   );
                 },
@@ -893,159 +433,150 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildLikedSongsSection() {
+    if (!context.watch<SettingsProvider>().showJumpBackIn) return const SizedBox.shrink();
     return Consumer<PlaylistProvider>(
-      builder: (context, pp, child) {
+      builder: (context, pp, _) {
         final tracks = pp.favoriteTracks;
         if (tracks.isEmpty) return const SizedBox.shrink();
-
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildSectionHeader('Liked Songs', actionText: 'Open', onAction: () {}),
-            Container(
-              decoration: BoxDecoration(
-                color: ZypAuroraColors.glassSoft,
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(color: ZypAuroraColors.stroke),
+            const _SectionHeader('Songs you like'),
+            for (final track in tracks.take(5))
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _TrackRow(track: track, showMenu: true),
               ),
-              padding: const EdgeInsets.all(8),
-              child: ListView.separated(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: tracks.take(5).length,
-                separatorBuilder: (_, __) => const SizedBox(height: 6),
-                itemBuilder: (context, index) {
-                  return _buildTrackRow(context, tracks[index]);
-                },
-              ),
-            ),
           ],
         );
       },
     );
   }
 
-  Widget _buildOfflinePlaylistsList() {
+  Widget _buildPlaylistsSection() {
     return Consumer<PlaylistProvider>(
       builder: (context, pp, _) {
         final playlists = pp.playlists;
-        if (playlists.isEmpty) {
-          return Container(
-            height: 100,
-            alignment: Alignment.center,
-            child: const Text('No offline playlists', style: TextStyle(color: Colors.white54)),
-          );
-        }
-        return ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: playlists.length,
-          itemBuilder: (context, index) {
-            final playlist = playlists[index];
-            return Container(
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(9),
-              decoration: BoxDecoration(
-                color: ZypAuroraColors.glassSoft,
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.white.withOpacity(0.09)),
-              ),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Container(
-                    width: 52,
-                    height: 52,
-                    color: Colors.white.withOpacity(0.1),
-                    child: const Icon(Icons.playlist_play, color: Colors.white54),
+        if (playlists.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _SectionHeader('Your playlists'),
+            for (final playlist in playlists)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: _MediaRow(
+                  title: playlist.title,
+                  subtitle:
+                      '${playlist.tracks.length} ${playlist.tracks.length == 1 ? 'track' : 'tracks'}',
+                  fallbackIcon: PhosphorIconsRegular.playlist,
+                  trailing: const Icon(
+                    PhosphorIconsRegular.caretRight,
+                    color: ZypColors.text3,
+                    size: 18,
+                  ),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PlaylistScreen(playlistId: playlist.id),
+                    ),
                   ),
                 ),
-                title: Text(playlist.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-                subtitle: Text('${playlist.tracks.length} tracks • downloaded', style: TextStyle(color: Colors.white.withOpacity(0.62))),
-                trailing: const Icon(Icons.chevron_right, color: Colors.white54),
-                onTap: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => PlaylistScreen(playlistId: playlist.id)));
-                },
               ),
-            );
-          },
+          ],
         );
       },
     );
   }
+}
 
-  Widget _buildTrackRow(BuildContext context, Track track) {
-    return PlayingTrackMask(
-      track: track,
-      child: GestureDetector(
-        onTap: () {
-          final player = context.read<PlayerProvider>();
-          player.playTrackWithNewSession(track);
-        },
-        onLongPress: () {
-          TrackContextMenu.show(context, track);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.052),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(0.075)),
-          ),
+/// Today's Daily Prism: what is in it, and a button to play it.
+class _DailyPrismRow extends StatelessWidget {
+  const _DailyPrismRow({required this.mix, required this.onPlay});
+  final DailyPrism mix;
+  final VoidCallback onPlay;
+
+  /// Says where today's songs came from, in the listener's terms.
+  String get _detail {
+    final count = mix.tracks.length;
+    final songs = '$count ${count == 1 ? 'song' : 'songs'} for today';
+    if (!mix.isPersonal) {
+      return '$songs, from the charts. It follows your taste once you have played a few.';
+    }
+    final parts = [
+      if (mix.fromHistory > 0) '${mix.fromHistory} you play',
+      if (mix.fromLiked > 0) '${mix.fromLiked} you like',
+      if (mix.fresh > 0) '${mix.fresh} new to you',
+    ];
+    return '$songs: ${parts.join(', ')}.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Play Daily Prism. $_detail',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ZypRadius.row),
+        onTap: onPlay,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
           child: Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(14),
-                child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                    ? CachedNetworkImage(
-                        imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 120),
-                        width: 42,
-                        height: 42,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _fallbackTrackIcon(),
-                      )
-                    : _fallbackTrackIcon(),
+              Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  color: ZypColors.accentSoft,
+                  borderRadius: BorderRadius.circular(ZypRadius.media),
+                ),
+                child: const Icon(
+                  PhosphorIconsFill.stack,
+                  color: ZypColors.accent,
+                  size: 28,
+                ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
-                      track.title,
-                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Colors.white),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const Text(
+                      'Daily Prism',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w600,
+                        color: ZypColors.text,
+                      ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      track.author ?? 'Unknown Artist',
-                      style: TextStyle(fontSize: 12, color: Colors.white.withOpacity(0.62)),
-                      maxLines: 1,
+                      _detail,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        height: 1.35,
+                        color: ZypColors.text2,
+                      ),
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(PhosphorIconsRegular.heart, color: ZypAuroraColors.pink, size: 20),
-                    onPressed: () {},
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(PhosphorIconsRegular.dotsThreeVertical, color: Colors.white54, size: 20),
-                    onPressed: () => TrackContextMenu.show(context, track),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                  ),
-                ],
+              const SizedBox(width: 12),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: const BoxDecoration(
+                  color: ZypColors.accent,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  PhosphorIconsFill.play,
+                  color: ZypColors.onAccent,
+                  size: 20,
+                ),
               ),
             ],
           ),
@@ -1053,165 +584,314 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-
-  Widget _fallbackTrackIcon() => Container(
-        width: 42,
-        height: 42,
-        color: Colors.white.withOpacity(0.08),
-        child: const Icon(Icons.music_note, color: Colors.white24, size: 18),
-      );
 }
 
-class _SuggestedSongTile extends StatelessWidget {
+/// A section title. More space above than below, so it reads as belonging
+/// to what follows.
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 28, 16, 8),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: ZypColors.text,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionLoading extends StatelessWidget {
+  const _SectionLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SizedBox(
+      height: 96,
+      child: Center(
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyNote extends StatelessWidget {
+  const _EmptyNote(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 15,
+          height: 1.4,
+          color: ZypColors.text3,
+        ),
+      ),
+    );
+  }
+}
+
+/// Tracks laid out three to a column, scrolling sideways.
+class _TrackColumns extends StatelessWidget {
+  const _TrackColumns({required this.tracks});
+  final List<Track> tracks;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = tracks.length < 3 ? tracks.length : 3;
+    final columnWidth = MediaQuery.sizeOf(context).width * 0.82;
+    return SizedBox(
+      height: rows * _MediaRow.height,
+      child: GridView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: rows,
+          mainAxisExtent: columnWidth,
+        ),
+        itemCount: tracks.length,
+        itemBuilder: (_, index) => _TrackRow(track: tracks[index]),
+      ),
+    );
+  }
+}
+
+class _TrackRow extends StatelessWidget {
+  const _TrackRow({required this.track, this.showMenu = false});
   final Track track;
-  const _SuggestedSongTile({required this.track});
+  final bool showMenu;
 
   @override
   Widget build(BuildContext context) {
-    return PlayingTrackMask(
-      track: track,
-      child: GestureDetector(
-        onTap: () {
-          final player = context.read<PlayerProvider>();
-          player.playTrackWithNewSession(track);
-        },
-        onLongPress: () {
-          TrackContextMenu.show(context, track);
-        },
-        child: Container(
-          padding: const EdgeInsets.all(9),
-          decoration: BoxDecoration(
-            color: ZypAuroraColors.glassSoft,
-            borderRadius: BorderRadius.circular(21),
-            border: Border.all(color: ZypAuroraColors.stroke),
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(15),
-                child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                    ? CachedNetworkImage(
-                        imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 120),
-                        width: 46,
-                        height: 46,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _fallbackIcon(),
-                      )
-                    : _fallbackIcon(),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      track.title,
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, height: 1.06, color: Colors.white),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      track.author ?? 'Unknown Artist',
-                      style: TextStyle(fontSize: 11, color: Colors.white.withOpacity(0.62)),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(ZypRadius.row),
+      child: PlayingTrackMask(
+        track: track,
+        child: _MediaRow(
+          title: track.title,
+          subtitle: track.author ?? 'Unknown artist',
+          imageUrl: track.thumbnailUrl,
+          fallbackIcon: PhosphorIconsRegular.musicNote,
+          onTap: () =>
+              context.read<PlayerProvider>().playTrackWithNewSession(track),
+          onLongPress: () => TrackContextMenu.show(context, track),
+          trailing: showMenu
+              ? IconButton(
+                  tooltip: 'More options',
+                  icon: const Icon(
+                    PhosphorIconsRegular.dotsThreeVertical,
+                    color: ZypColors.text3,
+                    size: 20,
+                  ),
+                  onPressed: () => TrackContextMenu.show(context, track),
+                )
+              : null,
+        ),
+      ),
+    );
+  }
+}
+
+/// One line of the feed: artwork, a title, a line of detail.
+class _MediaRow extends StatelessWidget {
+  const _MediaRow({
+    required this.title,
+    required this.subtitle,
+    required this.fallbackIcon,
+    required this.onTap,
+    this.imageUrl,
+    this.onLongPress,
+    this.trailing,
+  });
+
+  static const double height = 64;
+
+  final String title;
+  final String subtitle;
+  final String? imageUrl;
+  final IconData fallbackIcon;
+  final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      width: 48,
+      height: 48,
+      color: ZypColors.raised2,
+      child: Icon(fallbackIcon, color: ZypColors.text3, size: 22),
+    );
+    return Semantics(
+      button: true,
+      label: '$title, $subtitle',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ZypRadius.row),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          height: height,
+          child: Padding(
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(ZypRadius.control),
+                  child: (imageUrl?.isNotEmpty ?? false)
+                      ? CachedNetworkImage(
+                          imageUrl: rewriteThumbnailSize(imageUrl, 120),
+                          width: 48,
+                          height: 48,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) => fallback,
+                          errorWidget: (_, _, _) => fallback,
+                        )
+                      : fallback,
                 ),
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                            color: ZypColors.text,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: ZypColors.text2,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (trailing != null) trailing! else const SizedBox(width: 8),
+                if (trailing is Icon) const SizedBox(width: 12),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-
-  Widget _fallbackIcon() => Container(
-        width: 46,
-        height: 46,
-        color: Colors.white.withOpacity(0.08),
-        child: const Icon(Icons.music_note, color: Colors.white24, size: 20),
-      );
 }
 
-class _FeaturedAlbumCard extends StatelessWidget {
+class _AlbumTile extends StatelessWidget {
+  const _AlbumTile({required this.album});
   final Album album;
-  const _FeaturedAlbumCard({required this.album});
+
+  static const double _cover = 148;
+  static const double height = _cover + 52;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
+    final artist = album.artistName ?? 'Unknown artist';
+    final fallback = Container(
+      width: _cover,
+      height: _cover,
+      color: ZypColors.raised2,
+      child: const Icon(
+        PhosphorIconsRegular.vinylRecord,
+        color: ZypColors.text3,
+        size: 32,
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: '${album.title}, $artist',
+      excludeSemantics: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(ZypRadius.media),
+        onTap: () => Navigator.push(
           context,
           MaterialPageRoute(builder: (_) => AlbumScreen(albumId: album.id)),
-        );
-      },
-      child: Container(
-        decoration: BoxDecoration(
-          color: ZypAuroraColors.glassSoft,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: ZypAuroraColors.stroke),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: SizedBox(
-                width: double.infinity,
+        child: SizedBox(
+          width: _cover,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(ZypRadius.media),
                 child: (album.thumbnailUrl?.isNotEmpty ?? false)
                     ? CachedNetworkImage(
-                        imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 200),
+                        imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 400),
+                        width: _cover,
+                        height: _cover,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _fallbackIcon(),
+                        placeholder: (_, _) => fallback,
+                        errorWidget: (_, _, _) => fallback,
                       )
-                    : _fallbackIcon(),
+                    : fallback,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(7, 7, 7, 1),
-              child: Text(
+              const SizedBox(height: 8),
+              Text(
                 album.title,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, height: 1.08, color: Colors.white),
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: ZypColors.text,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              child: Text(
-                album.artistName ?? 'Unknown Artist',
-                style: TextStyle(fontSize: 9.5, color: Colors.white.withOpacity(0.62)),
+              const SizedBox(height: 2),
+              Text(
+                artist,
+                style: const TextStyle(fontSize: 13, color: ZypColors.text2),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
-
-  Widget _fallbackIcon() => Container(
-        color: Colors.white.withOpacity(0.08),
-        child: const Icon(Icons.album, color: Colors.white24, size: 24),
-      );
 }
 
 class _CountryPickerSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+      child: SizedBox(
+ child: Container(
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.85),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+            color: ZypColors.panel,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
           ),
           child: SingleChildScrollView(
             padding: EdgeInsets.only(
@@ -1226,7 +906,7 @@ class _CountryPickerSheet extends StatelessWidget {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white24,
+                      color: ZypColors.line,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1238,9 +918,9 @@ class _CountryPickerSheet extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Select Your Region',
+                        'Select your region',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: ZypColors.text,
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
@@ -1248,7 +928,7 @@ class _CountryPickerSheet extends StatelessWidget {
                       const SizedBox(height: 4),
                       const Text(
                         'Personalised recommendations for your region',
-                        style: TextStyle(color: Colors.white54, fontSize: 14),
+                        style: TextStyle(color: ZypColors.text2, fontSize: 14),
                       ),
                     ],
                   ),
@@ -1256,9 +936,9 @@ class _CountryPickerSheet extends StatelessWidget {
                 const SizedBox(height: 8),
                 ...SettingsProvider.countryOptions.map((c) => ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-                  leading: const Icon(PhosphorIconsRegular.globeHemisphereWest, color: Colors.white70),
-                  title: Text(c['name']!, style: const TextStyle(color: Colors.white)),
-                  trailing: Text(c['code']!, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                  leading: const Icon(PhosphorIconsRegular.globeHemisphereWest, color: ZypColors.text2),
+                  title: Text(c['name']!, style: const TextStyle(color: ZypColors.text)),
+                  trailing: Text(c['code']!, style: const TextStyle(color: ZypColors.text2, fontSize: 12)),
                   onTap: () => Navigator.pop(context, c['code']),
                 )),
               ],

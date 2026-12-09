@@ -1,3 +1,4 @@
+import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -119,7 +120,7 @@ class _TrackDownloadIconState extends State<TrackDownloadIcon> {
           case CachedState.success:
             return Icon(
               PhosphorIconsFill.checkCircle,
-              color: Colors.red,
+              color: ZypColors.liveText,
               size: widget.size,
             );
 
@@ -129,7 +130,7 @@ class _TrackDownloadIconState extends State<TrackDownloadIcon> {
               height: widget.size,
               child: const CircularProgressIndicator(
                 strokeWidth: 2,
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFFEAB308)),
+                valueColor: AlwaysStoppedAnimation<Color>(ZypColors.accent),
               ),
             );
 

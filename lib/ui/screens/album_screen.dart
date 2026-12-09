@@ -96,21 +96,21 @@ class _AlbumScreenState extends State<AlbumScreen> {
     showModalBottomSheet(
       context: context,
       useRootNavigator: true,
-      backgroundColor: ZypAuroraColors.glass,
+      backgroundColor: ZypColors.panel,
       barrierColor: Colors.black26,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
       builder: (sheetContext) => AuroraGlass(
-        borderRadius: 28,
+        borderRadius: ZypRadius.surface,
         padding: const EdgeInsets.all(16),
         child: SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.queue, color: Colors.white),
-                title: const Text('Add Album to Queue', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.queue, color: ZypColors.text),
+                title: const Text('Add Album to Queue', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.read<PlayerProvider>().appendToQueue(_album!.tracks);
@@ -120,8 +120,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.downloadSimple, color: Colors.white),
-                title: const Text('Download Album', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.downloadSimple, color: ZypColors.text),
+                title: const Text('Download Album', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.read<DownloadProvider>().downloadAlbum(_album!, context.read<PlaylistProvider>());
@@ -131,8 +131,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 },
               ),
               ListTile(
-                leading: const Icon(PhosphorIconsRegular.heart, color: Colors.white),
-                title: const Text('Favorite Album', style: TextStyle(color: Colors.white)),
+                leading: const Icon(PhosphorIconsRegular.heart, color: ZypColors.text),
+                title: const Text('Favorite Album', style: TextStyle(color: ZypColors.text)),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.read<PlaylistProvider>().toggleFavoriteAlbum(
@@ -152,7 +152,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Scaffold(
-        backgroundColor: ZypAuroraColors.ink,
+        backgroundColor: ZypColors.ground,
         body: Stack(
           children: [
             GlobalBackground(),
@@ -167,7 +167,7 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
     if (_error != null || _album == null) {
       return Scaffold(
-        backgroundColor: ZypAuroraColors.ink,
+        backgroundColor: ZypColors.ground,
         body: Stack(
           children: [
             const GlobalBackground(),
@@ -176,14 +176,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   IconButton(
-                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: Colors.white),
+                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text),
                     onPressed: () => Navigator.of(context).pop(),
                   ),
                   Expanded(
                     child: Center(
                       child: Text(
                         _error ?? "Album not found.",
-                        style: const TextStyle(color: Colors.red, fontSize: 16),
+                        style: const TextStyle(color: ZypColors.liveText, fontSize: 16),
                       ),
                     ),
                   ),
@@ -202,35 +202,8 @@ class _AlbumScreenState extends State<AlbumScreen> {
         children: [
           // 1. Blurs and Gradients Backdrop based on Album art dominant color
           if (_album!.thumbnailUrl != null) ...[
-            Positioned.fill(
-              child: CachedNetworkImage(
-                imageUrl: rewriteThumbnailSize(_album!.thumbnailUrl, 1200),
-                fit: BoxFit.cover,
-              ),
-            ),
-            Positioned.fill(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 45.0, sigmaY: 45.0),
-                child: const SizedBox.shrink(),
-              ),
-            ),
-            Positioned.fill(
-              child: _themeColor != null
-                  ? DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            _themeColor!.withOpacity(0.65),
-                            _themeColor!.withOpacity(0.2),
-                            ZypAuroraColors.ink.withOpacity(0.9),
-                          ],
-                          stops: const [0.0, 0.5, 1.0],
-                        ),
-                      ),
-                    )
-                  : ColoredBox(color: Colors.black.withOpacity(0.75)),
+            const Positioned.fill(
+              child: ColoredBox(color: ZypColors.ground),
             ),
           ] else ...[
             const GlobalBackground(),
