@@ -26,6 +26,7 @@ import 'core/services/audio_cache_service.dart';
 import 'core/services/auto_dj_routing_service.dart';
 import 'core/services/dj_rules.dart';
 import 'core/services/dj_history_ledger.dart';
+import 'core/services/artist_learner.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/country_bonus_service.dart';
 import 'core/services/genre_normalization_service.dart';
@@ -133,8 +134,6 @@ Future<void> main() async {
 
   // Fire-and-forget: pull latest genre/country matrices from CDN
   // (silent no-op if the weekly throttle hasn't expired).
-  final metadataSync = DynamicMetadataSyncService();
-  unawaited(metadataSync.syncIfRequired());
 
   final genreEnrichment = GenreEnrichmentService(
     mb: musicBrainz,
@@ -142,6 +141,32 @@ Future<void> main() async {
     normalization: genreNormalization,
   );
   await genreEnrichment.initialize();
+
+  // Artists the matrix doesn't know are looked up as they play, kept here
+  // and suggested to the shared matrix.
+  final artistLearner = ArtistLearner(
+    prefs: await SharedPreferences.getInstance(),
+    matrixKnows: genreEnrichment.containsArtist,
+    mergeIntoMatrix: genreEnrichment.addLearned,
+    normalizeGenre: (g) => ArtistLearner.normalizeGenreWith(
+      g,
+      table: genreNormalization.normalize,
+      knownGenres: genreProximityGraph.knownGenres,
+    ),
+  )..start();
+
+  // Fire-and-forget: pull the latest matrix from the CDN once a day and,
+  // when it changed, reload it and lay the learned artists back over it.
+  unawaited(DynamicMetadataSyncService().syncIfRequired().then((changed) async {
+    if (!changed) return;
+    await genreNormalization.reload();
+    await genreProximityGraph.reload();
+    await countryBonus.reload();
+    await genreEnrichment.initialize();
+    artistLearner.remerge();
+  }).catchError((Object e) {
+    debugPrint('[Main] Matrix sync failed: $e');
+  }));
 
   try {
     final session = await AudioSession.instance;
@@ -463,6 +488,7 @@ Future<void> main() async {
       queueManager: queueManager,
       historyLedger: historyLedger,
       genreEnrichmentService: genreEnrichment,
+      artistLearner: artistLearner,
       playlistDatabase: localDatabase,
       homeFeedProvider: homeFeedProvider,
       routingService: routingService,

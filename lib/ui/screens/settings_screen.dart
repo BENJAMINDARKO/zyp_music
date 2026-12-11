@@ -20,6 +20,7 @@ import '../../service/oauth_service.dart';
 import '../../service/listenbrainz_service.dart';
 import '../../data/datasources/remote/youtube_remote_datasource.dart';
 import 'youtube_login_webview.dart';
+import '../../core/services/artist_learner.dart';
 import '../../core/services/audio_cache_service.dart';
 import '../../core/services/update_service.dart';
 import 'equalizer_screen.dart';
@@ -939,11 +940,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
+              if (_learner case final learner?)
+                SettingRow(
+                  title: 'Artists learned',
+                  subtitle: '${learner.learnedCount} on this phone · '
+                      '${learner.outbox.pending} waiting to send',
+                ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  ArtistLearner? get _learner {
+    try {
+      return context.read<ArtistLearner>();
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _handleClearCacheAndReset() async {

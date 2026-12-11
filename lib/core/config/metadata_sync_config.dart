@@ -11,6 +11,9 @@ class MetadataSyncConfig {
   static const String normalizationCdnUrl = 
       "https://cdn.jsdelivr.net/gh/$githubUsername/$repoName@$branch/assets/data/genre_normalization.json";
       
+  static const String artistsMatrixCdnUrl =
+      "https://cdn.jsdelivr.net/gh/$githubUsername/$repoName@$branch/assets/data/artists_matrix.json";
+
   static const String countryRegionCdnUrl =
       "https://cdn.jsdelivr.net/gh/$githubUsername/$repoName@$branch/assets/data/country_to_region.json";
 

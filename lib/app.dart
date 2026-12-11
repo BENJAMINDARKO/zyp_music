@@ -27,6 +27,7 @@ import 'core/services/hybrid_cache_service.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/dj_history_ledger.dart';
 import 'core/services/queue_manager.dart';
+import 'core/services/artist_learner.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/genre_proximity_graph.dart';
 import 'core/services/track_harvest_service.dart';
@@ -72,6 +73,9 @@ class ZYPMusic extends StatelessWidget {
   final GenreEnrichmentService genreEnrichmentService;
   final GenreProximityGraph genreProximityGraph;
 
+  /// Looks up artists the matrix doesn't know, in the background.
+  final ArtistLearner? artistLearner;
+
   /// Spec 2H: the [PlaylistDatabase] singleton is exposed
   /// to the widget tree so the Shuffle Library filter
   /// sub-menu can query `getGenreClusterCounts()` on open.
@@ -94,6 +98,7 @@ class ZYPMusic extends StatelessWidget {
     required this.dspEngine,
     required this.genreEnrichmentService,
     required this.genreProximityGraph,
+    this.artistLearner,
     required this.playlistDatabase,
     required this.homeFeedProvider,
     this.routingService,
@@ -165,7 +170,8 @@ class ZYPMusic extends StatelessWidget {
               ..setDspEngine(dspEngine)
               ..setChartsRepository(chartsRepository)
               ..setConnectivityService(connectivityService)
-              ..setGenreEnrichmentService(genreEnrichmentService);
+              ..setGenreEnrichmentService(genreEnrichmentService)
+              ..setArtistLearner(artistLearner);
             // Smart-DJ bootstrap-fusion: bind the routing
             // service and the playlist repository AFTER the
             // base wiring so the bootstrap method's
@@ -207,6 +213,8 @@ class ZYPMusic extends StatelessWidget {
         Provider<GenreEnrichmentService>.value(
           value: genreEnrichmentService,
         ),
+        if (artistLearner != null)
+          Provider<ArtistLearner>.value(value: artistLearner!),
         if (trackFeedbackService != null)
           Provider<TrackFeedbackService>.value(value: trackFeedbackService!),
         ChangeNotifierProvider(

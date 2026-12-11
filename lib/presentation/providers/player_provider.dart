@@ -8,6 +8,7 @@ import 'package:palette_generator/palette_generator.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/audio_feature_service.dart';
+import '../../core/services/artist_learner.dart';
 import '../../core/services/dj_rules.dart';
 import '../../core/audio/gapless_queue_mixer.dart';
 import '../../core/audio/dsp_crossfade_engine.dart';
@@ -586,9 +587,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // replacePlayer / adoptPlayer.
       _listenForCompletion();
     };
-    // Sync gate to the current user-facing toggle, not to
-    // any specific mode. The DJ Engine is mode-agnostic.
-    engine.setActive(_djEngineEnabled);
+    _syncDspGate();
   }
 
   /// Phase 5: late-binding setter for the charts
@@ -613,6 +612,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// before the next Auto-DJ routing call.
   void setGenreEnrichmentService(GenreEnrichmentService svc) {
     _genreEnrichment = svc;
+  }
+
+  ArtistLearner? _artistLearner;
+
+  /// Looks up each new artist that plays, in the background.
+  void setArtistLearner(ArtistLearner? learner) {
+    _artistLearner = learner;
   }
 
   Box? _mediaStateBox;
@@ -1291,8 +1297,20 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// of whichever AutoDJ mode is currently active.
   Future<void> toggleDjEngine() async {
     _djEngineEnabled = !_djEngineEnabled;
-    _dspEngine?.setActive(_djEngineEnabled);
+    _syncDspGate();
     notifyListeners();
+  }
+
+  /// Smart DJ always mixes its transitions; the DJ Engine toggle adds
+  /// them to the other modes.
+  bool get _smartDjSelected =>
+      _baseAutoDJMode == AutoDJMode.smartDj ||
+      _smartAutoDJMode == AutoDJMode.smartDj;
+
+  void _syncDspGate() {
+    final on = _djEngineEnabled || _smartDjSelected;
+    _dspEngine?.setActive(on);
+    if (!on) _dspEngine?.cancel();
   }
 
   /// Backwards compatibility getters for older UI components
@@ -1353,6 +1371,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<ColdStartResult> _applyAutoDJModeChanges(AutoDJMode triggeredMode) async {
     debugPrint('applyAutoDJModeChanges: base=${_baseAutoDJMode.label} smart=${_smartAutoDJMode.label}');
+    _syncDspGate();
     final isActive = _baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off;
     
     if (isActive) {
@@ -1734,6 +1753,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _smartAutoDJMode = AutoDJMode.off;
       _queueManager?.disableAutoDJ();
       _queueManager?.setCurrentModes(AutoDJMode.off, AutoDJMode.off);
+      _syncDspGate();
       // DJ Engine is NOT disabled here — it is an independent
       // toggle that survives AutoDJ mode changes.
     }
@@ -1780,6 +1800,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // slow, older load can never take over from the song tapped last.
     final request = ++_playRequest;
     bool superseded() => request != _playRequest;
+    // A song the listener (or the queue) starts wins over a mix in progress.
+    _dspEngine?.cancel();
     // MUST BE FIRST — reset position before anything else so the seekbar
     // never shows a stale value from the previous track or playback cycle.
     final resetPosition = startAt ?? Duration.zero;
@@ -1954,7 +1976,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // short-circuit on a cache hit. Fire-and-forget; never
       // block the user-facing track change on a remote
       // round-trip.
-      _genreEnrichment?.enqueueForEnrichment([track]);
+      // Unknown artists are looked up in the background (Wikidata, then
+      // MusicBrainz) and join the matrix; never blocks the track change.
+      _artistLearner?.notePlayed(track.author);
 
 // Kick off the harvester so the background `_tick` loop runs.
       // YouTube tracks don't carry a genre tag, so we first lock
@@ -2280,6 +2304,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> pause() async {
+    _dspEngine?.cancel();
     try {
       await _audioRepository.pause();
       _isPlaying = false;
@@ -2292,6 +2317,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> seekTo(Duration position) async {
+    _dspEngine?.cancel();
     try {
       if (_pendingResumePosition != null) {
         _pendingResumePosition = position;
@@ -2588,6 +2614,14 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // track lands in the native timeline.
         if (mixer.isLookaheadDirty && !mixer.isPipelineRebuilding) {
           unawaited(mixer.retryPendingInjection());
+        }
+        // Only a crossfade turns the volume down. Outside one, the
+        // song must be audible, whatever an interrupted mix left.
+        if (!(_dspEngine?.isCrossfading ?? false) &&
+            mixer.player.volume < 0.99) {
+          AppLogger.log('volume was ${mixer.player.volume}; restored',
+              name: 'PlayerProvider');
+          unawaited(mixer.player.setVolume(1.0));
         }
         unawaited(
           mixer.maybeQueueNextAt(
