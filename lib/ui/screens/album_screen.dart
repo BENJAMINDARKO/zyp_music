@@ -12,6 +12,7 @@ import '../../domain/entities/album.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../core/theme/app_theme.dart';
 
+import '../widgets/play_choice_sheet.dart';
 import '../widgets/global_background.dart';
 import '../widgets/aurora_glass.dart';
 import '../widgets/prism_loader.dart';
@@ -83,13 +84,19 @@ class _AlbumScreenState extends State<AlbumScreen> {
 
   void _playTrack(int index) {
     if (_album == null) return;
-    final player = context.read<PlayerProvider>();
-    player.playQueueWithNewSession(_album!.tracks, startIndex: index, playlistId: _album!.id);
+    PlayChoiceSheet.show(
+      context,
+      tracks: _album!.tracks,
+      index: index,
+      listId: _album!.id,
+      listKind: 'album',
+    );
   }
 
   void _playAll() {
     if (_album == null || _album!.tracks.isEmpty) return;
-    _playTrack(0);
+    context.read<PlayerProvider>().playQueueWithNewSession(
+        _album!.tracks, startIndex: 0, playlistId: _album!.id);
   }
 
   void _showAlbumOptions(BuildContext context) {

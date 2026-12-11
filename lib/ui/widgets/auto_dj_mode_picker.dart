@@ -68,7 +68,7 @@ class AutoDJModePicker {
                           }
                           final provider = sheetContext.read<PlayerProvider>();
                           if (seedTrack != null) {
-                            await provider.playTrackWithNewSession(seedTrack);
+                            await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                           }
                           await provider.setBaseAutoDJMode(AutoDJMode.shuffleLibrary);
                           final filterName = filter ?? 'no filter';
@@ -83,7 +83,7 @@ class AutoDJModePicker {
                         Navigator.pop(sheetContext);
                         final provider = sheetContext.read<PlayerProvider>();
                         if (seedTrack != null && mode != AutoDJMode.off) {
-                          await provider.playTrackWithNewSession(seedTrack);
+                          await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                         }
                         final result = await provider.setBaseAutoDJMode(mode);
                         final message = _snackbarFor(mode, result);
@@ -146,7 +146,7 @@ class AutoDJModePicker {
                         Navigator.pop(sheetContext);
                         final provider = sheetContext.read<PlayerProvider>();
                         if (seedTrack != null && mode != AutoDJMode.off) {
-                          await provider.playTrackWithNewSession(seedTrack);
+                          await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                         }
                         final result = await provider.setSmartAutoDJMode(mode);
                         final message = _snackbarFor(mode, result);
@@ -218,7 +218,7 @@ class AutoDJModePicker {
                           }
                           final provider = sheetContext.read<PlayerProvider>();
                           if (seedTrack != null) {
-                            await provider.playTrackWithNewSession(seedTrack);
+                            await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                           }
                           await provider.setAutoDJMode(AutoDJMode.shuffleLibrary);
                           final filterName = filter ?? 'no filter';
@@ -235,7 +235,7 @@ class AutoDJModePicker {
                         Navigator.pop(sheetContext);
                         final provider = sheetContext.read<PlayerProvider>();
                         if (seedTrack != null && mode != AutoDJMode.off) {
-                          await provider.playTrackWithNewSession(seedTrack);
+                          await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                         }
                         final result = await provider.setAutoDJMode(mode);
                         final message = _snackbarFor(mode, result);

@@ -794,7 +794,19 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> playTrackWithNewSession(Track track) async {
+  /// Plays one song the listener tapped. With [autoQueue] (the default),
+  /// songs like it follow: if no Auto DJ mode is on, Similar Songs is
+  /// switched on; a mode the listener already chose is kept.
+  Future<void> playTrackWithNewSession(Track track, {bool autoQueue = true}) async {
+    if (autoQueue && activeAutoDJMode == AutoDJMode.off) {
+      _baseAutoDJMode = AutoDJMode.similarSongs;
+      _isArmedStandby = false;
+      _queueManager?.enableAutoDJ();
+      _queueManager?.setCurrentModes(_baseAutoDJMode, _smartAutoDJMode);
+      _repeatMode = repeat.PlaybackRepeatMode.none;
+      _updateAudioHandlerRepeatMode();
+      _syncDspGate();
+    }
     _recentlyPlayed.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentlyPlayedKey);
@@ -1173,7 +1185,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void setQueue(List<Track> tracks, {int startIndex = 0, String? playlistId}) {
-    _queue = tracks;
+    // A copy: the queue grows and shrinks, and the list passed in is
+    // often a playlist or album screen's own.
+    _queue = List<Track>.of(tracks);
     _currentIndex = startIndex;
     _currentPlaylistId = playlistId;
     _originalQueue = null;
@@ -1323,15 +1337,18 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Backwards compatibility getters for older UI components
   AutoDJMode get autoDJMode => activeAutoDJMode;
 
-  Future<ColdStartResult> setAutoDJMode(AutoDJMode mode) async {
+  /// [restartQueue] false when the caller is about to start a queue of
+  /// its own, so the switch doesn't clear or replay around the old song.
+  Future<ColdStartResult> setAutoDJMode(AutoDJMode mode,
+      {bool restartQueue = true}) async {
     if (mode == AutoDJMode.off) {
       await setSmartAutoDJMode(AutoDJMode.off);
       return setBaseAutoDJMode(AutoDJMode.off);
     }
     if (mode == AutoDJMode.smartDj) {
-      return setSmartAutoDJMode(mode);
+      return setSmartAutoDJMode(mode, restartQueue: restartQueue);
     } else {
-      return setBaseAutoDJMode(mode);
+      return setBaseAutoDJMode(mode, restartQueue: restartQueue);
     }
   }
 
@@ -1364,19 +1381,22 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// (the same-mode guard, the off-mode path, and the
   /// not-cold-idle path all return
   /// [ColdStartResult.skipped]).
-  Future<ColdStartResult> setBaseAutoDJMode(AutoDJMode mode) async {
+  Future<ColdStartResult> setBaseAutoDJMode(AutoDJMode mode,
+      {bool restartQueue = true}) async {
     if (_baseAutoDJMode == mode) return ColdStartResult.skipped;
     _baseAutoDJMode = mode;
-    return _applyAutoDJModeChanges(mode);
+    return _applyAutoDJModeChanges(mode, restartQueue: restartQueue);
   }
 
-  Future<ColdStartResult> setSmartAutoDJMode(AutoDJMode mode) async {
+  Future<ColdStartResult> setSmartAutoDJMode(AutoDJMode mode,
+      {bool restartQueue = true}) async {
     if (_smartAutoDJMode == mode) return ColdStartResult.skipped;
     _smartAutoDJMode = mode;
-    return _applyAutoDJModeChanges(mode);
+    return _applyAutoDJModeChanges(mode, restartQueue: restartQueue);
   }
 
-  Future<ColdStartResult> _applyAutoDJModeChanges(AutoDJMode triggeredMode) async {
+  Future<ColdStartResult> _applyAutoDJModeChanges(AutoDJMode triggeredMode,
+      {bool restartQueue = true}) async {
     debugPrint('applyAutoDJModeChanges: base=${_baseAutoDJMode.label} smart=${_smartAutoDJMode.label}');
     _syncDspGate();
     final isActive = _baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off;
@@ -1403,13 +1423,24 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _isArmedStandby = false;
     }
 
-    if (isActive && _currentTrack != null) {
-      // Switching mode starts a session around what's playing and drops
-      // the old mode's picks; songs the listener queued stay.
-      _routingService?.lockSessionAnchor(_currentTrack!);
-      _dropQueuedDjPicks();
+    if (isActive && _currentTrack != null && restartQueue) {
+      // Switching mode starts over around the song playing: everything
+      // queued after it goes, and the new mode picks from this song.
+      final current = _currentTrack!;
+      _dspEngine?.cancel();
+      _routingService?.lockSessionAnchor(current);
+      _clearUpcoming();
       await _mixer?.truncateQueueAfterCurrent();
-      unawaited(_warmUpNewMode(triggeredMode, currentTrack: _currentTrack!));
+      // Nearly over: play it once more, so the new mode has time to
+      // line up its songs instead of rushing the first pick.
+      if (shouldReplayOnModeSwitch(_position, _duration)) {
+        _replayOnceId = current.id;
+        noticeNotifier.value =
+            'Playing "${current.title}" once more, then ${activeAutoDJMode.label}.';
+      } else {
+        _replayOnceId = null;
+      }
+      unawaited(_warmUpNewMode(triggeredMode, currentTrack: current));
     }
     return ColdStartResult.skipped;
   }
@@ -1494,6 +1525,30 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   /// Takes out the upcoming songs the DJ added, so a new anchor or mode
   /// isn't stuck behind the old picks. Songs the listener queued stay.
+  /// Set when the song playing should play once more before the queue
+  /// moves on (a mode switched on near its end).
+  String? _replayOnceId;
+
+  /// A mode switched on with 15% or less of the song left, or 30 s or
+  /// less, replays the song before the new mode's picks.
+  static bool shouldReplayOnModeSwitch(Duration position, Duration? duration) {
+    if (duration == null || duration <= Duration.zero) return false;
+    final remaining = duration - position;
+    return remaining <= const Duration(seconds: 30) ||
+        remaining.inMilliseconds <= duration.inMilliseconds * 0.15;
+  }
+
+  /// Drops every song after the one playing.
+  void _clearUpcoming() {
+    if (_currentIndex + 1 < _queue.length) {
+      _queue = _queue.sublist(0, _currentIndex + 1);
+      _originalQueue = null;
+      notifyListeners();
+    }
+    // What's queued now is the DJ's, not the playlist's.
+    _currentPlaylistId = null;
+  }
+
   void _dropQueuedDjPicks() {
     final router = _routingService;
     if (router == null) return;
@@ -1809,6 +1864,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     bool superseded() => request != _playRequest;
     // A song the listener (or the queue) starts wins over a mix in progress.
     _dspEngine?.cancel();
+    if (_replayOnceId != track.id) _replayOnceId = null;
     // MUST BE FIRST — reset position before anything else so the seekbar
     // never shows a stale value from the previous track or playback cycle.
     final resetPosition = startAt ?? Duration.zero;
@@ -2632,20 +2688,24 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
               name: 'PlayerProvider');
           unawaited(mixer.player.setVolume(1.0));
         }
-        unawaited(
-          mixer.maybeQueueNextAt(
-            current: track,
-            position: pos,
-            duration: _duration,
-          ),
-        );
-        unawaited(
-          mixer.maybeFireCrossfadeAt(
-            currentTrackId: track.id,
-            position: pos,
-            duration: _duration,
-          ),
-        );
+        // A song due to replay mustn't hand over to the next one; the
+        // next song is lined up during the replay instead.
+        if (_replayOnceId != track.id) {
+          unawaited(
+            mixer.maybeQueueNextAt(
+              current: track,
+              position: pos,
+              duration: _duration,
+            ),
+          );
+          unawaited(
+            mixer.maybeFireCrossfadeAt(
+              currentTrackId: track.id,
+              position: pos,
+              duration: _duration,
+            ),
+          );
+        }
       }
     });
     _bufferedPositionSub = _audioRepository.bufferedPositionStream.listen((
@@ -2735,7 +2795,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _isHandlingCompletion = false;
       }
 
-      if (_repeatMode == repeat.PlaybackRepeatMode.one) {
+      final replayId = _replayOnceId;
+      if (replayId != null && replayId == _currentTrack?.id) {
+        _replayOnceId = null;
+        _mixer?.clearLookaheadFor(replayId);
+        _audioRepository.resume();
+      } else if (_repeatMode == repeat.PlaybackRepeatMode.one) {
         _audioRepository.resume();
       } else if (_currentIndex + 1 < _queue.length) {
         await next();

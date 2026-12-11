@@ -82,7 +82,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
       }));
       final tracks = MoodMix.build(artists, Map.fromEntries(results));
       if (tracks.isNotEmpty && mounted) {
-        player.setAutoDJMode(AutoDJMode.sameGenre);
+        player.setAutoDJMode(AutoDJMode.sameGenre, restartQueue: false);
         player.playQueueWithNewSession(tracks, startIndex: 0);
       } else {
         if (mounted) {

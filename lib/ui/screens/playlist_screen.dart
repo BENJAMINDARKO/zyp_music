@@ -12,6 +12,7 @@ import '../../core/utils/format_duration.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../core/theme/app_theme.dart';
 
+import '../widgets/play_choice_sheet.dart';
 import '../widgets/global_background.dart';
 import '../widgets/aurora_glass.dart';
 import '../widgets/prism_loader.dart';
@@ -66,13 +67,19 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
   void _playTrack(int index) {
     if (_playlist == null) return;
-    final player = context.read<PlayerProvider>();
-    player.playQueueWithNewSession(_playlist!.tracks, startIndex: index, playlistId: _playlist!.id);
+    PlayChoiceSheet.show(
+      context,
+      tracks: _playlist!.tracks,
+      index: index,
+      listId: _playlist!.id,
+      listKind: 'playlist',
+    );
   }
 
   void _playAll() {
     if (_playlist == null || _playlist!.tracks.isEmpty) return;
-    _playTrack(0);
+    context.read<PlayerProvider>().playQueueWithNewSession(
+        _playlist!.tracks, startIndex: 0, playlistId: _playlist!.id);
   }
 
   void _showPlaylistOptions(BuildContext context) {
