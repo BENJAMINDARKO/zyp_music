@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:just_audio/just_audio.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../utils/app_logger.dart';
 import '../../domain/entities/video.dart';
@@ -9,6 +10,17 @@ import '../../data/datasources/local/playlist_database.dart';
 import '../../service/audio_handler.dart';
 import '../../service/equalizer_service.dart';
 import 'gapless_queue_mixer.dart';
+import 'scratch_synth.dart';
+
+/// How Smart DJ moves from one song to the next.
+enum TransitionStyle {
+  /// Tempo-matched equal-power blend over several seconds.
+  blend,
+
+  /// A scratch over the outgoing song as it brakes, then the next song
+  /// drops in on the beat.
+  cut,
+}
 
 
 
@@ -106,6 +118,27 @@ class DspCrossfadeEngine {
   /// subscription is wired in `start()` but the handler bails
   /// before running the crossfade pipeline).
   bool _active = false;
+
+  /// Smart DJ's own transitions: scratch cuts as well as blends. Other
+  /// modes with the DJ Engine on only blend.
+  bool smartCuts = false;
+
+  /// Cut instead of blending when Smart DJ asked for a mid-song cut, or
+  /// when the tempos are too far apart to blend without clashing.
+  static TransitionStyle chooseTransition({
+    required bool smartCuts,
+    required bool midSong,
+    double? bpmA,
+    double? bpmB,
+  }) {
+    if (!smartCuts) return TransitionStyle.blend;
+    if (midSong) return TransitionStyle.cut;
+    if (bpmA != null && bpmB != null && bpmA > 0 && bpmB > 0) {
+      final ratio = bpmA / bpmB;
+      if (ratio < kRateMin || ratio > kRateMax) return TransitionStyle.cut;
+    }
+    return TransitionStyle.blend;
+  }
 
   DspCrossfadeEngine({
     required GaplessQueueMixer mixer,
@@ -222,6 +255,7 @@ class DspCrossfadeEngine {
         incoming: incoming,
         startPositionMs: event.positionMs,
         crossfadeDurationMs: event.crossfadeDurationMs,
+        midSong: event.source == CrossfadeSource.midSongCut,
       );
     } catch (e, st) {
       AppLogger.log('crossfade failed: $e\n$st', name: _logTag);
@@ -240,14 +274,25 @@ class DspCrossfadeEngine {
     required Track incoming,
     required int startPositionMs,
     required int crossfadeDurationMs,
+    bool midSong = false,
   }) async {
     if (runId != _runId) return;
     // 4.1.1 Look up the two BPMs.
     final bpmA = await _db.getTrackBpm(outgoing.id);
     final bpmB = await _db.getTrackBpm(incoming.id);
 
-    // 4.1.2 Clamp the raw tempo ratio to ±8%.
-    final rate = _computeClampedRateRatio(bpmA: bpmA, bpmB: bpmB);
+    final style = chooseTransition(
+      smartCuts: smartCuts,
+      midSong: midSong,
+      bpmA: bpmA,
+      bpmB: bpmB,
+    );
+    AppLogger.log('transition: ${style.name}', name: _logTag);
+    final cut = style == TransitionStyle.cut;
+
+    // 4.1.2 Clamp the raw tempo ratio to ±8%. A cut drops the next song
+    // in at its own tempo.
+    final rate = cut ? 1.0 : _computeClampedRateRatio(bpmA: bpmA, bpmB: bpmB);
     AppLogger.log(
       'BPMs: A=${bpmA?.toStringAsFixed(2) ?? "?"} '
       'B=${bpmB?.toStringAsFixed(2) ?? "?"} '
@@ -262,7 +307,10 @@ class DspCrossfadeEngine {
     // finishes, the engine hands playerB back to the audio
     // handler / mixer as the new primary.
     final playerA = _mixer.player;
+    final speedA = playerA.speed;
+    final pitchA = playerA.pitch;
     final playerB = EqualizerService.createPlayer();
+    AudioPlayer? scratch;
     var swapped = false;
     try {
       final source = await _mixer.buildSourceFor(incoming);
@@ -277,14 +325,39 @@ class DspCrossfadeEngine {
       // Never run past the end of the outgoing song: if it ends
       // first, its player moves on by itself and the swap fights it.
       final remainingMs = _remainingMs(playerA);
-      crossfadeDurationMs = fitCrossfadeMs(
-        requestedMs: crossfadeDurationMs,
-        remainingMs: remainingMs,
-      );
+      var scratchMs = 0;
+      if (cut) {
+        try {
+          scratch = AudioPlayer();
+          final file = await ScratchSynth.fileFor(
+            ScratchKind.values[runId % ScratchKind.values.length],
+            await getTemporaryDirectory(),
+            variant: runId % 4,
+          );
+          final d = await scratch.setFilePath(file.path);
+          await scratch.setVolume(0.9);
+          scratchMs = d?.inMilliseconds ?? 600;
+        } catch (e) {
+          // No scratch: the cut still happens, as a clean drop.
+          AppLogger.log('scratch unavailable: $e', name: _logTag);
+          final s = scratch;
+          scratch = null;
+          if (s != null) unawaited(s.dispose());
+          scratchMs = 400;
+        }
+        crossfadeDurationMs = scratchMs;
+      } else {
+        crossfadeDurationMs = fitCrossfadeMs(
+          requestedMs: crossfadeDurationMs,
+          remainingMs: remainingMs,
+        );
+      }
       var delayMs = _computeBarDelayMs(
         currentBpm: bpmA,
         currentPositionMs: playerA.position.inMilliseconds,
       );
+      // A cut's scratch ends on the bar, where the next song drops.
+      if (cut) delayMs = math.max(0, delayMs - scratchMs);
       if (remainingMs != null &&
           delayMs + crossfadeDurationMs > remainingMs - kEndMarginMs) {
         delayMs = 0;
@@ -313,9 +386,15 @@ class DspCrossfadeEngine {
           .timeout(const Duration(seconds: 8));
       if (runId != _runId) return;
 
+      if (cut) {
+        if (!await _scratchCut(runId, playerA, playerB, scratch, scratchMs)) {
+          return;
+        }
+      }
+
       var elapsedMs = 0;
       final stopwatch = Stopwatch()..start();
-      while (elapsedMs < crossfadeDurationMs) {
+      while (!cut && elapsedMs < crossfadeDurationMs) {
         if (runId != _runId || !identical(_mixer.player, playerA)) {
           AppLogger.log('superseded mid-crossfade; abort', name: _logTag);
           return;
@@ -387,7 +466,7 @@ class DspCrossfadeEngine {
       // `rate` back to 1.0 over 4 seconds, then snap to
       // exactly 1.0 to drop floating-point drift.
       var rampElapsedMs = 0;
-      while (rampElapsedMs < kNormalizeRamp.inMilliseconds) {
+      while (rate != 1.0 && rampElapsedMs < kNormalizeRamp.inMilliseconds) {
         if (runId != _runId) break;
         final t = rampElapsedMs / kNormalizeRamp.inMilliseconds;
         final interpolated = rate + (t * (1.0 - rate));
@@ -402,13 +481,25 @@ class DspCrossfadeEngine {
       AppLogger.log('crossfade pipeline error: $e\n$st', name: _logTag);
       rethrow;
     } finally {
+      final s = scratch;
+      if (s != null) {
+        // Let the tail of the scratch finish, then let it go.
+        unawaited(Future<void>.delayed(const Duration(milliseconds: 400))
+            .then((_) => s.dispose())
+            .catchError((_) {}));
+      }
       if (!swapped) {
         // The swap never happened: drop playerB and make sure the
         // song still playing can be heard. Leaving playerA faded
         // out is what made music play on in silence.
         await _safeDisposePlayer(playerB);
         try {
-          if (identical(_mixer.player, playerA)) await playerA.setVolume(1.0);
+          if (identical(_mixer.player, playerA)) {
+            await playerA.setVolume(1.0);
+            // A cancelled cut may have left the record braking.
+            if (playerA.speed != speedA) await playerA.setSpeed(speedA);
+            if (playerA.pitch != pitchA) await playerA.setPitch(pitchA);
+          }
         } catch (_) {}
       } else {
         try {
@@ -417,6 +508,44 @@ class DspCrossfadeEngine {
         } catch (_) {}
       }
     }
+  }
+
+  /// The DJ cut: the next song runs silently while the scratch plays
+  /// over the outgoing song, which brakes and drops away like a record
+  /// being slowed by hand; then the next song slams in. Returns false if
+  /// the listener stepped in.
+  Future<bool> _scratchCut(
+    int runId,
+    AudioPlayer playerA,
+    AudioPlayer playerB,
+    AudioPlayer? scratch,
+    int scratchMs,
+  ) async {
+    final speed0 = playerA.speed;
+    final pitch0 = playerA.pitch;
+    if (scratch != null) unawaited(scratch.play());
+    final sw = Stopwatch()..start();
+    while (sw.elapsedMilliseconds < scratchMs) {
+      if (runId != _runId || !identical(_mixer.player, playerA)) {
+        AppLogger.log('superseded mid-cut; abort', name: _logTag);
+        try {
+          await scratch?.stop();
+        } catch (_) {}
+        return false;
+      }
+      final t = sw.elapsedMilliseconds / scratchMs;
+      try {
+        await playerA.setVolume(1.0 - 0.8 * t);
+        await playerA.setSpeed(speed0 * (1.0 - 0.3 * t));
+        await playerA.setPitch(pitch0 * (1.0 - 0.3 * t));
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    if (runId != _runId || !identical(_mixer.player, playerA)) return false;
+    // The drop.
+    await playerA.setVolume(0.0);
+    await playerB.setVolume(1.0);
+    return true;
   }
 
   /// Time left in [player]'s current song, when known.

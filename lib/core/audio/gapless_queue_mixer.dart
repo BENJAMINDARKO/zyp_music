@@ -116,6 +116,40 @@ class GaplessQueueMixer {
   /// false, the platform is not in use (test path).
   bool _attached = false;
 
+  /// Smart DJ: some transitions cut in mid-song, the way a DJ drops the
+  /// next record at a section change instead of waiting for the outro.
+  bool midSongCuts = false;
+
+  /// How much earlier than a planned cut the next song is fetched.
+  static const Duration kCutLead = Duration(seconds: 15);
+
+  /// Share of transitions Smart DJ plans as mid-song cuts.
+  static const int kCutChancePercent = 45;
+
+  final Map<String, int?> _cutPoints = {};
+
+  /// Where in a song a mid-song cut lands: about 82% in, at least 25 s
+  /// before the end, and never before 80% (so the song still counts as
+  /// played). Songs under 2.5 minutes aren't cut.
+  static int? midSongCutMs(int durationMs) {
+    if (durationMs < 150000) return null;
+    var cut = (durationMs * 0.82).round();
+    final latest = durationMs - 25000;
+    if (cut > latest) cut = latest;
+    if (cut < durationMs * 0.80) return null;
+    return cut;
+  }
+
+  int? _cutPointFor(String trackId, int durationMs) {
+    if (!midSongCuts || !_attached) return null;
+    return _cutPoints.putIfAbsent(
+      trackId,
+      () => _random.nextInt(100) < kCutChancePercent
+          ? midSongCutMs(durationMs)
+          : null,
+    );
+  }
+
   /// True while a `player.setAudioSource()` call is in flight.
   /// During this window the native [ConcatenatingMediaSource]
   /// reference is transiently detached, so any concurrent
@@ -209,11 +243,15 @@ class GaplessQueueMixer {
     if (duration == null) return;
     final currentTrackId = current.id;
     final remaining = duration - position;
+    final cut = _cutPointFor(currentTrackId, duration.inMilliseconds);
+    final lookahead = cut == null
+        ? kLookahead
+        : Duration(milliseconds: duration.inMilliseconds - cut) + kCutLead;
     // [SeekResilience] If the user seeks backward past the T-15s window,
     // clear the fired flag so the lookahead can re-arm on the next tick.
     // Without this, a seek to T-20s would leave the flag `true` and the
     // engine would never preload the next track until natural completion.
-    if (remaining > kLookahead) {
+    if (remaining > lookahead) {
       _lookaheadFiredFor.remove(currentTrackId);
       return;
     }
@@ -263,6 +301,26 @@ class GaplessQueueMixer {
   }) async {
     if (duration == null) return;
     if (_crossfadeFiredFor.contains(currentTrackId)) return;
+
+    final cut = _cutPointFor(currentTrackId, duration.inMilliseconds);
+    if (cut != null) {
+      if (position.inMilliseconds < cut) return;
+      if (_attached && queuedTracks.length < 2) return;
+      _crossfadeFiredFor.add(currentTrackId);
+      AppLogger.log(
+        'midSongCut: $currentTrackId at ${position.inMilliseconds}ms '
+        '(planned ${cut}ms of ${duration.inMilliseconds}ms)',
+        name: _logTag,
+      );
+      _crossfadeController.add(CrossfadeReadyEvent(
+        trackId: currentTrackId,
+        positionMs: position.inMilliseconds,
+        thresholdMs: cut,
+        crossfadeDurationMs: 600,
+        source: CrossfadeSource.midSongCut,
+      ));
+      return;
+    }
 
     final silenceMs = await _silenceResolver(currentTrackId);
 
@@ -341,6 +399,7 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
       ..[track.id] = entry;
     _lookaheadFiredFor.clear();
     _crossfadeFiredFor.clear();
+    _cutPoints.clear();
     final fresh = ConcatenatingAudioSource(children: [source]);
     if (_attached) {
       _isPipelineRebuilding = true;
@@ -466,6 +525,7 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
       }
       _lookaheadFiredFor.clear();
       _crossfadeFiredFor.clear();
+      _cutPoints.clear();
     }
   }
 
@@ -583,6 +643,7 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
     _player = newPlayer;
     _lookaheadFiredFor.clear();
     _crossfadeFiredFor.clear();
+    _cutPoints.clear();
 
     final source = await buildSourceFor(newTrack);
     final entry = _SourceEntry(newTrack, source);
@@ -663,4 +724,10 @@ class CrossfadeReadyEvent {
 }
 
 /// Where the crossfade trigger threshold came from.
-enum CrossfadeSource { silenceScan, durationFallback }
+enum CrossfadeSource {
+  silenceScan,
+  durationFallback,
+
+  /// Smart DJ cutting to the next song before this one's outro.
+  midSongCut,
+}

@@ -485,6 +485,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// never needs to subscribe to the audio source directly.
   void setMixer(GaplessQueueMixer mixer) {
     _mixer = mixer;
+    mixer.midSongCuts = _smartDjSelected;
 
     // Subscribe to track queued events from the mixer (dynamic lookahead preloads)
     _mixer?.onTrackQueued = (track) {
@@ -1314,6 +1315,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final on = _djEngineEnabled || _smartDjSelected;
     _dspEngine?.setActive(on);
     if (!on) _dspEngine?.cancel();
+    // Smart DJ mixes like a DJ: scratch cuts, some of them mid-song.
+    _dspEngine?.smartCuts = _smartDjSelected;
+    _mixer?.midSongCuts = _smartDjSelected;
   }
 
   /// Backwards compatibility getters for older UI components
