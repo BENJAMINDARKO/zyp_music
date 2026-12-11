@@ -34,6 +34,9 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
+          # Same Flutter the app is built and tested with locally. Newer
+          # releases need a newer Gradle than the project uses.
+          flutter-version: '3.44.2'
           cache: true
 
       # Step 4: Fetch Dart/Flutter dependencies
