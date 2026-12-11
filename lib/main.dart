@@ -24,6 +24,7 @@ import 'data/repositories/charts_repository_impl.dart';
 import 'data/models/cache_tracker_model.dart';
 import 'core/services/audio_cache_service.dart';
 import 'core/services/auto_dj_routing_service.dart';
+import 'core/services/dj_rules.dart';
 import 'core/services/dj_history_ledger.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/country_bonus_service.dart';
@@ -386,6 +387,13 @@ Future<void> main() async {
         } catch (_) {
           return null;
         }
+      },
+      // Tempo and energy measured by AudioFeatureService, when a song has them.
+      featuresResolver: (id) async {
+        final bpm = await localDatabase.getTrackBpm(id);
+        final energy = await localDatabase.getTrackEnergy(id);
+        if ((bpm == null || bpm <= 0) && energy == null) return null;
+        return DjFeatures(bpm: bpm, energy: energy);
       },
     );
     queueManager.setRouter(routingService);

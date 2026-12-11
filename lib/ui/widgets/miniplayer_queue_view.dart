@@ -84,7 +84,7 @@ class MiniplayerQueueView extends StatelessWidget {
                               )
                             : null,
                         onTap: () {
-                          player.playFromQueue(index);
+                          player.pickFromQueue(index);
                           Navigator.of(context).pop();
                         },
                       );

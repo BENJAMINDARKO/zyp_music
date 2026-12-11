@@ -14,6 +14,8 @@ import '../../domain/entities/video.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/artist.dart';
 import '../../domain/entities/auto_dj_mode.dart';
+import '../../core/services/dj_rules.dart';
+import '../../core/services/genre_enrichment_service.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/format_duration.dart';
@@ -48,11 +50,15 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
     player.playTrackWithNewSession(track);
   }
 
-  void _playMood(String moodName, String searchQuery) async {
+  /// Builds a mood card's mix from the matrix artists filed under its
+  /// genres (and countries, when given) plus any artists it names: up to 10
+  /// artists, each with their own songs, taking turns.
+  void _playMood(String moodName, _Mood mood) async {
     try {
       final playlistProvider = context.read<PlaylistProvider>();
       final player = context.read<PlayerProvider>();
-      
+      final matrix = context.read<GenreEnrichmentService>().curatedArtists;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Starting $moodName.'),
@@ -61,7 +67,20 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
         ),
       );
 
-      final tracks = await playlistProvider.searchTracks(searchQuery);
+      final artists = MoodMix.pickArtists(
+        matrix: matrix,
+        genres: mood.genres,
+        countries: mood.countries,
+        named: mood.artists,
+      );
+      final results = await Future.wait(artists.map((a) async {
+        try {
+          return MapEntry(a, await playlistProvider.searchTracks(a));
+        } catch (_) {
+          return MapEntry(a, const <Track>[]);
+        }
+      }));
+      final tracks = MoodMix.build(artists, Map.fromEntries(results));
       if (tracks.isNotEmpty && mounted) {
         player.setAutoDJMode(AutoDJMode.sameGenre);
         player.playQueueWithNewSession(tracks, startIndex: 0);
@@ -337,25 +356,25 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
         'title': 'Afrobeats Pulse',
         'desc': 'Warm drums, Ghana/Naija energy, replay-ready hooks.',
         'color': ZypColors.accent,
-        'query': 'Afrobeats',
+        'mix': const _Mood(genres: ['Afrobeats', 'Ghana Afrobeats', 'Nigerian Afrobeats', 'Afro-Fusion'], countries: ['GH', 'NG']),
       },
       {
         'title': 'Americana Glow',
         'desc': 'Guitars, soft roads, and sunrise vocals.',
         'color': ZypColors.accent,
-        'query': 'Americana',
+        'mix': const _Mood(genres: ['Americana']),
       },
       {
         'title': 'Dancehall Prism',
         'desc': 'Bright rhythm, bass bounce, late-night movement.',
         'color': ZypColors.accent,
-        'query': 'Dancehall',
+        'mix': const _Mood(genres: ['Dancehall']),
       },
       {
         'title': 'Violet Velocity',
         'desc': 'Night-drive pulse and starfield drums.',
         'color': ZypColors.accent,
-        'query': 'Electronic',
+        'mix': const _Mood(genres: ['Electronic', 'EDM', 'Synthwave', 'Electropop']),
       },
     ];
 
@@ -368,7 +387,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
           onAction: () {
             // Pick a random mood and play it
             final randomMood = (moods..shuffle()).first;
-            _playMood(randomMood['title'] as String, randomMood['query'] as String);
+            _playMood(randomMood['title'] as String, randomMood['mix'] as _Mood);
           },
         ),
         const SizedBox(height: 12),
@@ -381,7 +400,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
           childAspectRatio: 1.9,
           children: moods.map((mood) {
             return GestureDetector(
-              onTap: () => _playMood(mood['title'] as String, mood['query'] as String),
+              onTap: () => _playMood(mood['title'] as String, mood['mix'] as _Mood),
               child: _MoodCard(
                 title: mood['title'] as String,
                 desc: mood['desc'] as String,
@@ -530,28 +549,28 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
         'desc': 'Dunsin Oyekan, minister GUC...',
         'label': 'Gospel',
         'art': 'a4',
-        'query': 'Naija Gospel',
+        'mix': const _Mood(genres: ['Gospel', 'Contemporary Gospel'], countries: ['NG'], artists: ['Dunsin Oyekan']),
       },
       {
         'title': 'Classic Afro Reggae',
         'desc': 'Ras Kimono, Lucky Dube...',
         'label': 'Classic',
         'art': 'a8',
-        'query': 'Reggae',
+        'mix': const _Mood(genres: ['Reggae', 'Roots Reggae'], countries: ['ZA', 'NG', 'GH', 'CI', 'ZW', 'KE'], artists: ['Lucky Dube', 'Ras Kimono']),
       },
       {
         'title': 'Biggest R&B Hits',
         'desc': 'Chris Brown, SZA, Tems...',
         'label': 'R&B',
         'art': 'a6',
-        'query': 'R&B Hits',
+        'mix': const _Mood(genres: ['R&B'], artists: ['Chris Brown', 'SZA', 'Tems']),
       },
       {
         'title': 'Afrobeats Party',
         'desc': 'Wizkid, Asake, KiDi...',
         'label': 'Party',
         'art': 'a2',
-        'query': 'Afrobeats Party',
+        'mix': const _Mood(genres: ['Afrobeats', 'Nigerian Afrobeats', 'Ghana Afrobeats'], artists: ['Wizkid', 'Asake', 'KiDi']),
       },
     ];
 
@@ -571,12 +590,12 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
             itemBuilder: (context, index) {
               final cat = categories[index];
               return GestureDetector(
-                onTap: () => _playMood(cat['title']!, cat['query']!),
+                onTap: () => _playMood(cat['title'] as String, cat['mix'] as _Mood),
                 child: _CategoryCard(
-                  title: cat['title']!,
-                  desc: cat['desc']!,
-                  label: cat['label']!,
-                  artStyle: cat['art']!,
+                  title: cat['title'] as String,
+                  desc: cat['desc'] as String,
+                  label: cat['label'] as String,
+                  artStyle: cat['art'] as String,
                 ),
               );
             },
@@ -594,21 +613,21 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
         'artists': 'Wizkid, Asake, MA...',
         'art': Colors.blueGrey,
         'glow': ZypColors.accent,
-        'query': 'Wizkid Asake',
+        'mix': const _Mood(genres: ['Afrobeats', 'Nigerian Afrobeats'], artists: ['Wizkid', 'Asake']),
       },
       {
         'title': 'Eastern Flavour',
         'artists': 'Mbosso, Marioo, Harmonize...',
         'art': Colors.deepPurple,
         'glow': ZypColors.accent,
-        'query': 'Mbosso Marioo',
+        'mix': const _Mood(genres: ['Bongo Flava'], artists: ['Mbosso', 'Marioo', 'Harmonize']),
       },
       {
         'title': 'Top Afropop',
         'artists': 'FOLA, Asake, Ayra Starr...',
         'art': Colors.indigo,
         'glow': ZypColors.accent,
-        'query': 'Ayra Starr Asake',
+        'mix': const _Mood(genres: ['Afrobeats', 'Afro-Fusion'], countries: ['NG'], artists: ['FOLA', 'Asake', 'Ayra Starr']),
       },
     ];
 
@@ -618,7 +637,10 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
         _buildSectionHeader(
           title: "Today's biggest hits",
           actionLabel: 'Play all',
-          onAction: () => _playMood("Today's Biggest Hits", "Afrobeats pop"),
+          onAction: () => _playMood(
+            "Today's Biggest Hits",
+            const _Mood(genres: ['Afrobeats', 'Afro-Fusion'], countries: ['NG', 'GH']),
+          ),
         ),
         const SizedBox(height: 12),
         ListView.separated(
@@ -629,7 +651,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
           itemBuilder: (context, index) {
             final hit = hits[index];
             return GestureDetector(
-              onTap: () => _playMood(hit['title'] as String, hit['query'] as String),
+              onTap: () => _playMood(hit['title'] as String, hit['mix'] as _Mood),
               child: _HitRow(
                 title: hit['title'] as String,
                 artists: hit['artists'] as String,
@@ -946,4 +968,17 @@ class _HitRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// What a mood card plays: matrix artists filed under [genres] (from one of
+/// [countries], when given), plus the [artists] it names.
+class _Mood {
+  final List<String> genres;
+  final List<String> countries;
+  final List<String> artists;
+  const _Mood({
+    this.genres = const <String>[],
+    this.countries = const <String>[],
+    this.artists = const <String>[],
+  });
 }

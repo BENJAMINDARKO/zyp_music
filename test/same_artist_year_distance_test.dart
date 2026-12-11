@@ -302,16 +302,10 @@ void main() {
           reason: 'd3 should beat d5');
     });
 
-    test('history with most recent same-artist play becomes anchor', () async {
-      // Seed: Target, 2023. History has Target, 2018 (older
-      // play by the same artist). The anchor year should be
-      // 2018 (from history), not 2023 (from current). So a
-      // 2018 candidate should win over a 2023 candidate.
-      //
-      // Cumulative if anchor=2018: 1.0 (2018) + 0.2 (2023, dist 5)
-      //                       = 1.2 → 2018 wins 83.3%
-      // Cumulative if anchor=2023: 0.2 (2018) + 1.0 (2023) = 1.2
-      //                       → 2023 wins 83.3% (wrong direction)
+    test('years are measured from the song you chose, not older plays', () async {
+      // The session is about the song the listener chose (Target,
+      // 2023). An older same-artist play in history (2018) doesn't
+      // move it, so the 2023 candidate wins.
       const iterations = 100;
       var oldPicks = 0;
       var newPicks = 0;
@@ -344,10 +338,9 @@ void main() {
         if (result?.id == 'old') oldPicks++;
         if (result?.id == 'new') newPicks++;
       }
-      expect(oldPicks, greaterThan(newPicks),
-          reason: 'History anchor (2018) should make the 2018 candidate win '
-              'over the seed-year (2023) candidate across $iterations seeds. '
-              'Got old=$oldPicks, new=$newPicks');
+      expect(newPicks, greaterThan(oldPicks),
+          reason: 'The chosen song (2023) is the anchor; got '
+              'old=$oldPicks, new=$newPicks');
     });
 
     test('no history: anchor is current.year (default fallback)', () async {

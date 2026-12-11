@@ -8,6 +8,7 @@ import 'package:palette_generator/palette_generator.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/audio_feature_service.dart';
+import '../../core/services/dj_rules.dart';
 import '../../core/audio/gapless_queue_mixer.dart';
 import '../../core/audio/dsp_crossfade_engine.dart';
 import '../../core/constants/audio_quality.dart';
@@ -1377,10 +1378,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (isActive && _currentTrack != null) {
-      if (_queue.length > _currentIndex + 1) {
-        _queue.removeRange(_currentIndex + 1, _queue.length);
-        notifyListeners();
-      }
+      // Switching mode starts a session around what's playing and drops
+      // the old mode's picks; songs the listener queued stay.
+      _routingService?.lockSessionAnchor(_currentTrack!);
+      _dropQueuedDjPicks();
       await _mixer?.truncateQueueAfterCurrent();
       unawaited(_warmUpNewMode(triggeredMode, currentTrack: _currentTrack!));
     }
@@ -1405,17 +1406,18 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     required Track currentTrack,
   }) async {
     final manager = _queueManager;
-    if (manager == null) return;
-    
-    // Determine how many tracks to generate to reach 20 upcoming
-    int tracksAhead = _queue.length - _currentIndex - 1;
-    int target = 20;
+    if (manager == null || _djExtending) return;
+
+    // Keep [AnchoredDj.lookahead] songs lined up after the one playing.
+    final tracksAhead = _queue.length - _currentIndex - 1;
+    const target = AnchoredDj.lookahead;
     if (tracksAhead >= target) return;
-    
-    int toGenerate = target - tracksAhead;
+
+    final toGenerate = target - tracksAhead;
     Track seed = _queue.isNotEmpty ? _queue.last : currentTrack;
     int fetched = 0;
-    
+    _djExtending = true;
+    try {
     for (int i = 0; i < toGenerate; i++) {
       if ((_baseAutoDJMode == AutoDJMode.off && _smartAutoDJMode == AutoDJMode.off) || !manager.isActive) break;
       try {
@@ -1449,12 +1451,31 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     
+    } finally {
+      _djExtending = false;
+    }
     if (fetched > 1) {
       notifyListeners();
     }
     if (fetched > 0) {
       unawaited(_syncRestoredStateToAudioHandler());
     }
+  }
+
+  /// True while [_warmUpNewMode] is filling the queue, so two fills never
+  /// race and line up the same picks twice.
+  bool _djExtending = false;
+
+  /// Takes out the upcoming songs the DJ added, so a new anchor or mode
+  /// isn't stuck behind the old picks. Songs the listener queued stay.
+  void _dropQueuedDjPicks() {
+    final router = _routingService;
+    if (router == null) return;
+    final before = _queue.length;
+    for (var i = _queue.length - 1; i > _currentIndex; i--) {
+      if (router.isDjPick(_queue[i].id)) _queue.removeAt(i);
+    }
+    if (_queue.length != before) notifyListeners();
   }
 
   /// True iff the player has nothing loaded and nothing queued.
@@ -1941,7 +1962,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // will populate from the artist's matrix entry if the
       // track itself has no genre) and then read the locked
       // anchor genre back, so the harvester warms the right pool.
-      _routingService?.lockSessionAnchor(actualTrack);
+      // Only a song the listener chose becomes what the DJ session is
+      // about. The DJ's own picks never move the anchor, so a session
+      // can't drift one step at a time into other genres.
+      final router = _routingService;
+      if (router != null && !router.isDjPick(actualTrack.id)) {
+        router.lockSessionAnchor(actualTrack);
+      }
 
       // Warm the harvester's background `_tick` for whichever
       // genre the anchor just locked. The harvest service is the
@@ -2195,6 +2222,19 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (index < 0 || index >= _queue.length) return;
     _currentIndex = index;
     await playTrack(_queue[index], quality: quality);
+  }
+
+  /// Plays the song the listener picked from the queue. With Auto DJ on,
+  /// that song becomes what the session is about: the DJ's upcoming picks
+  /// are dropped and refilled from it. Songs the listener queued stay.
+  Future<void> pickFromQueue(int index) async {
+    if (index < 0 || index >= _queue.length) return;
+    if (isAutoDJEnabled) {
+      _currentIndex = index;
+      _routingService?.lockSessionAnchor(_queue[index]);
+      _dropQueuedDjPicks();
+    }
+    await playFromQueue(index);
   }
 
   Future<void> togglePlayPause() async {

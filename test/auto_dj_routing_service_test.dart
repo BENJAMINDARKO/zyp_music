@@ -299,7 +299,7 @@ void main() {
       expect({'a', 'b'}.contains(result!.id), isTrue);
     });
 
-    test('engages Shuffle Library safety fallback when seed has no genre', () async {
+    test('adds nothing when neither the seed nor its radio says what genre it is', () async {
       var harvestCalls = 0;
       final harvestService = TrackHarvestService(
         searchTracksByGenre: (genre) async {
@@ -325,12 +325,10 @@ void main() {
         current: const Track(id: 'cur', title: 'Cur', author: 'Cur'),
         recentIds: const {},
       );
-      // No-genre seed → _enrichCandidate returns null → skips
-      // harvest drain entirely, routes to Shuffle Library.
-      expect(harvestCalls, 0,
-          reason: 'no-genre seed must bypass harvest drain');
-      expect(result, isNotNull);
-      expect({'a', 'b'}.contains(result!.id), isTrue);
+      // Nothing places the seed in a genre, and none of the
+      // candidates is on its radio or by its artist: the DJ adds
+      // nothing rather than play something unrelated.
+      expect(result, isNull);
     });
 
     test('engages Shuffle Library safety fallback when online fetcher throws',
@@ -360,7 +358,7 @@ void main() {
       expect({'a', 'b'}.contains(result!.id), isTrue);
     });
 
-    test('engages Shuffle Library safety fallback when local attribute-intersection also fails',
+    test('adds nothing when no candidate is near the anchor genre',
         () async {
       final stack = await _buildStack(
         crate: const [
@@ -371,14 +369,12 @@ void main() {
       );
       final result = await stack.router.resolveNext(
         mode: AutoDJMode.similarSongs,
-        // artist/genre that do not overlap with the crate at
-        // all → scored pool empty (genreSim = 0) →
-        // safety fallback to Shuffle Library picks 'a'.
+        // Nothing in the crate is near Polka or by NoMatch: the
+        // rules never relax into another genre.
         current: const Track(id: 'cur', title: 'Cur', author: 'NoMatch', genre: 'Polka', country: 'US'),
         recentIds: const {},
       );
-      expect(result, isNotNull);
-      expect(result!.id, 'a');
+      expect(result, isNull);
     });
 
     test('excludes recentIds from the online result', () async {
@@ -1001,7 +997,7 @@ void main() {
   // ---------------------------------------------------------------------------
 
   group('AutoDjRoutingService.smartDj — 5-track integration (Spec 2C §D.2)', () {
-    test('5 sequential picks from a 3-artist pool → ≥3 distinct artists', () async {
+    test('5 sequential picks stay in the anchor genre and region', () async {
       // Pool: 5 Black Sherif + 3 Sarkodie + 2 Drake. The
       // session history grows with each pick. The bug-fix
       // gate: across 5 picks, the engine must surface at
@@ -1076,36 +1072,12 @@ void main() {
         }
       }
 
-      // Bug-fix gates:
-      //   1. Black Sherif must not appear 3+ times in 5
-      //      picks — the original bug was 5-in-a-row churn.
-      //   2. Sarkodie or Drake must win at least one pick
-      //      — the diversity formula deliberately surfaces
-      //      non-recent artists.
-      // (≥3 distinct artists is not required when the pool
-      // has only 2 non-penalised candidates, as is the case
-      // here with BS effectively de-prioritised to
-      // diversity=0.3 + cap=×0.3.)
-      if (picks.isNotEmpty) {
-        final blackSherifCount =
-            picks.where((t) => t.author == 'Black Sherif').length;
-        final sarkodieOrDrakeCount = picks
-            .where((t) => t.author == 'Sarkodie' || t.author == 'Drake')
-            .length;
-        expect(
-          blackSherifCount,
-          lessThan(3),
-          reason: 'Bug-fix regression: Black Sherif appeared '
-              '$blackSherifCount times in ${picks.length} picks '
-              '(was 5/5 pre-Spec-2C)',
-        );
-        expect(
-          sarkodieOrDrakeCount,
-          greaterThanOrEqualTo(1),
-          reason: 'Bug-fix regression: non-BS artist did not win '
-              'any pick. Picks: ${picks.map((t) => t.author).toList()}',
-        );
-      }
+      // The artist matrix files Black Sherif and Sarkodie as Ghanaian
+      // hip-hop, so Sarkodie may follow; Drake is in another region and
+      // never does.
+      expect(picks, isNotEmpty);
+      expect(picks.any((t) => t.author == 'Drake'), isFalse,
+          reason: 'Picks: ${picks.map((t) => t.author).toList()}');
     });
   });
 

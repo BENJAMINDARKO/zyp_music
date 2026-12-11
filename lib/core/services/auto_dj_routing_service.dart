@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
 
@@ -9,12 +10,12 @@ import '../utils/app_logger.dart';
 import '../utils/normalise.dart';
 import 'country_bonus_service.dart';
 import 'dj_history_ledger.dart';
+import 'dj_rules.dart';
 import 'genre_enrichment_service.dart';
 import 'genre_normalization_service.dart';
 import 'genre_proximity_graph.dart';
 import 'genre_similarity_engine.dart';
 import 'local_crate_miner.dart';
-import 'mode_scorers.dart';
 import 'content_moderation_service.dart';
 import 'track_feedback_service.dart';
 import 'track_harvest_service.dart';
@@ -318,26 +319,43 @@ class AutoDjRoutingService {
   static const int _validatedBufferSize = 8;
   static const int _validatedBufferRefillThreshold = 4;
 
-  /// Rolling window for Similar Songs: tracks whether each of the last
-  /// 10 picks was sourced online. Used to enforce the 2-per-10 cap.
-  final Queue<_OnlineWindowEntry> _similarSongsWindow = Queue<_OnlineWindowEntry>();
-  static const int _similarSongsWindowSize = 10;
-  static const int _similarSongsMaxOnline = 2;
 
-  /// Anti-veer gate: minimum genre proximity a candidate must have
-  /// to the operating genre before it's admitted to the scored
-  /// pool. Candidates whose transitive proximity is below this
-  /// threshold are dropped outright — no amount of regional or
-  /// matrix-weight bonus can rescue a track that has no genre
-  /// relationship to the seed. Tunable: lower to 0.20 to let
-  /// distant cousins through, raise to 0.40 for stricter cohesion.
-  static const double _minGenreProximity = 0.30;
 
   /// Number of consecutive history rows the Smart-DJ Markov state
   /// spans. The spec is explicit: "Evaluate the last 3 tracks
   /// committed to your history rows" — so the state is a 3-token
   /// window and the engine emits a 2-step transition context.
   static const int _markovWindow = 3;
+
+  // ---- Anchored DJ (Similar, Smart DJ, Same artist, Deep cuts) --------
+  // Every pick in these modes is measured against the song the listener
+  // chose. The DJ's own picks never move the anchor.
+  late final AnchoredDj _dj = AnchoredDj(
+    proximity: (a, b) =>
+        _similarityEngine?.score(a, b) ?? _bestGraphProximity(a, b),
+    regionScore: (a, b) => _countryBonusService?.scoreFor(a, b) ?? 1.0,
+    random: _random,
+  );
+
+  /// Tempo and energy measured for a song, if any.
+  final Future<DjFeatures?> Function(String trackId)? _featuresResolver;
+
+  /// Ids the DJ queued, so only songs the listener chose move the anchor.
+  final LinkedHashSet<String> _djPicked = LinkedHashSet<String>();
+
+  /// The anchor's own radio: the first source of candidates, and the only
+  /// one trusted for artists nobody has filed.
+  String? _radioSeedId;
+  List<Track> _radioPool = const <Track>[];
+  String? _artistSongsSeed;
+  List<Track> _artistSongsPool = const <Track>[];
+  Set<String>? _familiarArtists;
+
+  /// True when [trackId] was added by the DJ rather than chosen.
+  bool isDjPick(String trackId) => _djPicked.contains(trackId);
+
+  /// The session's anchor, for tests and the player.
+  DjAnchor? get djAnchor => _dj.anchor;
 
   /// Optional RNG injected for stochastic selection paths (the
   /// Same-Genre roulette wheel and the random-zero-sum fallback).
@@ -496,6 +514,7 @@ class AutoDjRoutingService {
     Random? random,
     Future<UserEnrichment?> Function(Track track)? onEnrichmentNeeded,
     Future<int?> Function(String albumId)? albumYearResolver,
+    Future<DjFeatures?> Function(String trackId)? featuresResolver,
     int initialHistoryCount = 0,
     List<String> topLikedArtists = const <String>[],
     List<String> topLikedGenres = const <String>[],
@@ -514,6 +533,7 @@ class AutoDjRoutingService {
         _random = random ?? Random(),
         onEnrichmentNeeded = onEnrichmentNeeded,
         _albumYearResolver = albumYearResolver,
+        _featuresResolver = featuresResolver,
         _cachedHistoryCount = initialHistoryCount,
         _topLikedArtists = List<String>.unmodifiable(topLikedArtists),
         _topLikedGenres = List<String>.unmodifiable(topLikedGenres);
@@ -722,12 +742,13 @@ class AutoDjRoutingService {
       'scene from', 'movie scene',
     ];
 
-    final hasBannedPattern = bannedPatterns.any((p) => lower.contains(p));
+    final hasBannedPattern = bannedPatterns.any((p) => lower.contains(p)) ||
+        AnchoredDj.junkTags(title).isNotEmpty;
 
-    if (durationSeconds != null) {
-      if (durationSeconds < 45) return true;
-      if (durationSeconds > 1800) return true;
-      if (durationSeconds > 600 && hasBannedPattern) return true;
+    // Under a minute or over 12 minutes is a snippet or a mix, not a song.
+    if (durationSeconds != null && durationSeconds > 0) {
+      if (durationSeconds < 60) return true;
+      if (durationSeconds > 12 * 60) return true;
     }
 
     return hasBannedPattern;
@@ -1027,6 +1048,8 @@ void lockSessionAnchor(
       // candidates from the previous anchor are rejected on pop.
       _bufferGeneration++;
 
+      _lockAnchoredDj(track, anchorGenre, anchorSubGenres, anchorCountry);
+
       AppLogger.log(
         '[SessionAnchor] Locked: artist=${_sessionAnchorArtist ?? "?"} '
         'genre=${_sessionAnchorGenre ?? "?"} '
@@ -1045,6 +1068,9 @@ void lockSessionAnchor(
     _sessionAnchorCountry = null;
     _sessionAnchorSubGenres = const <String>[];
     _resetSessionRotations();
+    _dj.anchor = null;
+    _dj.reset();
+    _djPicked.clear();
     _validatedBuffer.clear();
     _bufferGeneration++;
     AppLogger.log('[SessionAnchor] Cleared.', name: _logTag);
@@ -1228,28 +1254,32 @@ void lockSessionAnchor(
           return null;
 
         case AutoDJMode.shuffleLibrary:
-          return await _shuffleLibrary(current, exclude);
+          return _markPick(await _shuffleLibrary(current, exclude));
 
         case AutoDJMode.similarSongs:
-          return await _similarSongs(current, exclude, bypassCountryLock);
+          return _markPick(await _anchoredPick(AutoDJMode.similarSongs, current, exclude));
 
         case AutoDJMode.sameGenre:
-          return await _sameGenre(current, exclude, history, bypassCountryLock);
+          return _markPick(await _sameGenre(current, exclude, history, bypassCountryLock));
 
         case AutoDJMode.sameArtist:
-          return await _sameArtist(current, exclude, history);
+          return _markPick(await _anchoredPick(AutoDJMode.sameArtist, current, exclude));
 
 case AutoDJMode.smartDj:
-          return await _smartDj(current, exclude, history, actualBaseMode, bypassCountryLock: bypassCountryLock);
+          // Smart DJ over Same artist keeps to the artist; otherwise Smart DJ's own rules.
+          return _markPick(await _anchoredPick(
+              actualBaseMode == AutoDJMode.sameArtist ? AutoDJMode.sameArtist : AutoDJMode.smartDj,
+              current,
+              exclude));
 
         case AutoDJMode.timeTravel:
-          return await _timeTravel(current, exclude, history, bypassCountryLock);
+          return _markPick(await _timeTravel(current, exclude, history, bypassCountryLock));
 
         case AutoDJMode.countryTour:
-          return await _countryTour(current, exclude, history, bypassCountryLock);
+          return _markPick(await _countryTour(current, exclude, history, bypassCountryLock));
 
         case AutoDJMode.deepCuts:
-          return await _deepCuts(current, exclude, history, bypassCountryLock);
+          return _markPick(await _anchoredPick(AutoDJMode.deepCuts, current, exclude));
         }
     } catch (e, st) {
       AppLogger.log('[AutoDJEngine] Strategy error: $e', name: _logTag);
@@ -1257,89 +1287,6 @@ case AutoDJMode.smartDj:
     }
   }
 
-  /// Filters the local crate candidate pool to respect the user's `baseMode`
-  /// when a `smartMode` (Smart DJ) is running.
-Future<List<Track>> _getPairedCandidatePool(
-      AutoDJMode baseMode,
-      Track current,
-      Set<String> exclude,
-      List<Track> history,
-    ) async {
-      // Source the candidate pool online-first: YouTube search via
-      // the harvest service when online, local crate when offline.
-      // SameArtist queries YouTube by artist name (queryOverride);
-      // every other base mode queries by the operating genre.
-      final String? seedAnchorGenre = _sessionAnchorGenre ??
-          (await _enrichCandidate(current))?.genre;
-      final gathered = await _gatherOnlineFirstCandidates(
-        current: current,
-        exclude: exclude,
-        operatingGenre: seedAnchorGenre,
-        operatingCountry: _sessionAnchorCountry,
-        queryOverride: baseMode == AutoDJMode.sameArtist
-            ? current.author
-            : null,
-      );
-      final crate = gathered.candidates.values.toList();
-      if (baseMode == AutoDJMode.off) return crate;
-  
-      switch (baseMode) {
-        case AutoDJMode.sameGenre:
-          final seedGenre = _genreNormalization?.normalize(current.genre ?? '') ?? current.genre;
-          if (seedGenre == null || seedGenre.isEmpty) return crate;
-          final neighborhood = _graph.searchBreadth(seedGenre).toSet();
-          return crate.where((t) {
-            final tg = _genreNormalization?.normalize(t.genre ?? '') ?? t.genre;
-            if (tg == null || tg.isEmpty) return false;
-            // Only include tracks in the same genre neighborhood
-            return neighborhood.contains(tg);
-          }).toList();
-  
-        case AutoDJMode.sameArtist:
-          final artist = current.author;
-          if (artist == null || artist.isEmpty) return crate;
-          return crate.where((t) => _artistMatches(t.author, artist)).toList();
-  
-        case AutoDJMode.shuffleLibrary:
-          final filtered = _applyShuffleLibraryGenreFilter(crate);
-          return filtered;
-  
-        case AutoDJMode.similarSongs:
-          // The helper already merged harvest-pool + online-fetcher
-          // results when online; the crate-fallback path is
-          // already covered. Just pass the merged pool through.
-          return crate;
-
-        case AutoDJMode.timeTravel:
-          // Year filtering applied in the mode itself; paired pool
-          // just passes the crate through.
-          return crate;
-  
-        case AutoDJMode.countryTour:
-          // Country filtering applied in the mode itself.
-          return crate;
-  
-        case AutoDJMode.deepCuts:
-          // Genre-neighborhood filtering applied in the mode itself.
-          return crate;
-
-        case AutoDJMode.timeTravel:
-          // Year filtering applied in the mode itself; paired pool
-          // just passes the crate through.
-          return crate;
-
-        case AutoDJMode.countryTour:
-          // Country filtering applied in the mode itself.
-          return crate;
-
-        case AutoDJMode.deepCuts:
-          // Genre-neighborhood filtering applied in the mode itself.
-          return crate;
-
-        default:
-          return crate;
-      }
-    }
 
   // ---------------------------------------------------------------------------
   // Per-mode strategies
@@ -1545,6 +1492,298 @@ Future<List<Track>> _getPairedCandidatePool(
     return filtered;
   }
 
+  // ---------------------------------------------------------------------------
+  // Anchored modes: Similar, Smart DJ, Same artist, Deep cuts
+  // ---------------------------------------------------------------------------
+
+  Track? _markPick(Track? pick) {
+    if (pick != null) {
+      _djPicked.add(pick.id);
+      while (_djPicked.length > 500) {
+        _djPicked.remove(_djPicked.first);
+      }
+    }
+    return pick;
+  }
+
+  double _bestGraphProximity(List<String> a, List<String> b) {
+    var best = 0.0;
+    for (final x in a) {
+      for (final y in b) {
+        best = max(best, _graph.getTransitiveProximity(x, y));
+      }
+    }
+    return best;
+  }
+
+  /// Builds the anchored DJ's session around [track]: its artist's genres
+  /// and country, its year, and (when measured) its tempo and energy.
+  void _lockAnchoredDj(
+    Track track,
+    String? genre,
+    List<String> subGenres,
+    String? country,
+  ) {
+    final genres = <String>[
+      if (!_isUnknownGenre(genre)) genre!,
+      ...subGenres.where((g) => !_isUnknownGenre(g)),
+    ];
+    if (genres.isEmpty) {
+      final pick = _genreEnrichment?.readMatrixFor(_leadProbe(track));
+      if (pick != null) genres.addAll(pick.allGenres);
+      country ??= pick?.country;
+    }
+    final changed = _dj.anchor?.track.id != track.id;
+    _dj.lockAnchor(DjAnchor(
+      track: track,
+      genres: genres.toSet().toList(),
+      country: country?.toUpperCase(),
+      year: track.year,
+    ));
+    if (changed) {
+      _radioSeedId = null;
+      _radioPool = const <Track>[];
+    }
+    final resolver = _featuresResolver;
+    if (resolver != null) {
+      unawaited(resolver(track.id).then((f) {
+        final a = _dj.anchor;
+        if (f != null && a != null && a.track.id == track.id) {
+          _dj.lockAnchor(a.copyWith(features: f));
+        }
+      }).catchError((Object _) {}));
+    }
+  }
+
+  /// [t] with only its lead artist, for matrix and cache lookups
+  /// ("Burna Boy & Ed Sheeran" → "Burna Boy").
+  Track _leadProbe(Track t) {
+    final author = t.author ?? '';
+    final cleaned = author.replaceAll(RegExp(r'\s*-\s*topic\s*$', caseSensitive: false), '');
+    final lead = cleaned.split(RegExp(
+      r'\s*(?:,|&|\+|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b)\s*',
+      caseSensitive: false,
+    )).firstWhere((s) => s.trim().isNotEmpty, orElse: () => cleaned);
+    return Track(id: t.id, title: t.title, author: lead.trim());
+  }
+
+  /// Genres and country of each lead artist in [tracks], from the matrix
+  /// first and the enrichment cache after.
+  Future<Map<String, DjProfile>> _profilesFor(Iterable<Track> tracks) async {
+    final out = <String, DjProfile>{};
+    for (final t in tracks) {
+      final key = AnchoredDj.leadArtist(t.author);
+      if (key.isEmpty || out.containsKey(key)) continue;
+      final probe = _leadProbe(t);
+      final enricher = _genreEnrichment;
+      final matrix = enricher?.readMatrixFor(probe);
+      if (matrix != null) {
+        out[key] = DjProfile(matrix.allGenres, matrix.country?.toUpperCase());
+        continue;
+      }
+      var genres = <String>[];
+      String? country = t.country;
+      if (enricher != null) {
+        genres = List<String>.from(await enricher.readNormalized(probe));
+        country ??= await enricher.resolveCountry(probe);
+      }
+      if (genres.isEmpty && !_isUnknownGenre(t.genre)) {
+        genres = <String>[_genreNormalization?.normalize(t.genre) ?? t.genre!];
+      }
+      out[key] = DjProfile(genres, country?.toUpperCase());
+    }
+    return out;
+  }
+
+  Future<Map<String, DjFeatures>> _featuresFor(Iterable<Track> tracks) async {
+    final resolver = _featuresResolver;
+    final out = <String, DjFeatures>{};
+    if (resolver == null) return out;
+    for (final t in tracks) {
+      if (out.containsKey(t.id)) continue;
+      try {
+        final f = await resolver(t.id);
+        if (f != null) out[t.id] = f;
+      } catch (_) {
+        // Unmeasured songs are scored without tempo and energy.
+      }
+    }
+    return out;
+  }
+
+  Future<List<Track>> _radioOf(Track t) async {
+    final fetcher = _onlineFetcher;
+    if (fetcher == null || t.id.startsWith('__')) return const <Track>[];
+    try {
+      return (await fetcher(t))?.where((x) => x.id != t.id).toList() ?? const <Track>[];
+    } catch (e) {
+      AppLogger.log('[AnchoredDJ] Radio for ${t.id} failed: $e', name: _logTag);
+      return const <Track>[];
+    }
+  }
+
+  /// The anchor's radio, fetched once per anchor.
+  Future<List<Track>> _anchorRadio(Track anchor) async {
+    if (_radioSeedId == anchor.id && _radioPool.isNotEmpty) return _radioPool;
+    final r = await _radioOf(anchor);
+    if (r.isNotEmpty) {
+      _radioPool = r;
+      _radioSeedId = anchor.id;
+    }
+    return r;
+  }
+
+  /// Songs found by searching the anchor's lead artist, fetched once per anchor.
+  Future<List<Track>> _artistSongs(Track anchor) async {
+    final lead = _leadProbe(anchor).author ?? '';
+    if (lead.isEmpty) return const <Track>[];
+    if (_artistSongsSeed == lead && _artistSongsPool.isNotEmpty) return _artistSongsPool;
+    final harvest = _harvestService;
+    if (harvest == null) return const <Track>[];
+    final songs = await harvest.inlineFetch(lead, queryOverride: lead);
+    if (songs.isNotEmpty) {
+      _artistSongsSeed = lead;
+      _artistSongsPool = songs;
+    }
+    return songs;
+  }
+
+  /// Lead artists from the listening history, read once per session.
+  Future<Set<String>> _familiar() async {
+    final cached = _familiarArtists;
+    if (cached != null) return cached;
+    final out = <String>{
+      ..._topLikedArtists.map(AnchoredDj.leadArtist),
+    };
+    try {
+      final rows = await _historyLedger?.getRecent(limit: 1000) ?? const <DJHistoryEntry>[];
+      for (final r in rows) {
+        final a = AnchoredDj.leadArtist(r.artistName);
+        if (a.isNotEmpty) out.add(a);
+      }
+    } catch (_) {
+      // No history yet: every artist counts as new.
+    }
+    _familiarArtists = out;
+    return out;
+  }
+
+  /// Picks the next song for an anchored mode. Candidates come from the
+  /// anchor's radio first; if nothing there passes, the previous song's
+  /// radio (still held to the anchor's genre and region), then the
+  /// background genre pool, and as a last resort more by the anchor's
+  /// artist. Returns null rather than play something off-genre.
+  Future<Track?> _anchoredPick(
+    AutoDJMode mode,
+    Track current,
+    Set<String> exclude,
+  ) async {
+    _dj.registerPlayed(current);
+    if (_dj.anchor == null && !current.id.startsWith('__')) {
+      lockSessionAnchor(current);
+    }
+    final anchor = _dj.anchor;
+    if (anchor == null) {
+      AppLogger.log('[AnchoredDJ] No anchor; nothing to play.', name: _logTag);
+      return null;
+    }
+    final familiar = mode == AutoDJMode.deepCuts ? await _familiar() : const <String>{};
+
+    Future<Track?> choose(List<Track> pool, List<String> radioIds, {AutoDJMode? as}) async {
+      final seen = <String>{};
+      final candidates = pool
+          .where((t) =>
+              seen.add(t.id) &&
+              !exclude.contains(t.id) &&
+              !_globalPlaybackHistory.contains(t.id) &&
+              !_isSuppressed(t))
+          .toList();
+      if (candidates.isEmpty) return null;
+      final profiles = await _profilesFor([anchor.track, current, ...candidates]);
+      final useMode = as ?? mode;
+      final features = useMode == AutoDJMode.smartDj
+          ? await _featuresFor([current, ...candidates])
+          : const <String, DjFeatures>{};
+      return _dj.pick(
+        mode: useMode,
+        candidates: candidates,
+        previous: current,
+        profileOf: (t) => profiles[AnchoredDj.leadArtist(t.author)] ?? DjProfile.unknown,
+        featuresOf: (id) => features[id],
+        familiarArtists: familiar,
+        anchorRadio: radioIds,
+      );
+    }
+
+    Track? pick;
+    String source = '';
+    final online = _connectivityProbe() == NetworkAvailability.online;
+    if (!online) {
+      final crate = await _crateMiner.mine(excludeIds: exclude);
+      pick = await choose(crate, const <String>[]);
+      source = 'library';
+      if (pick == null && mode != AutoDJMode.sameArtist) {
+        pick = await choose(crate, const <String>[], as: AutoDJMode.sameArtist);
+        source = 'library, same artist';
+      }
+    } else {
+      final radio = await _anchorRadio(anchor.track);
+      final radioIds = radio.map((t) => t.id).toList();
+      if (mode == AutoDJMode.sameArtist) {
+        pick = await choose([...await _artistSongs(anchor.track), ...radio], radioIds);
+        source = 'artist search';
+      } else {
+        pick = await choose(radio, radioIds);
+        source = 'anchor radio';
+        if (pick == null && current.id != anchor.track.id) {
+          pick = await choose(await _radioOf(current), radioIds);
+          source = 'previous radio';
+        }
+        if (pick == null && anchor.genres.isNotEmpty) {
+          final pool = _filterSearchResults(
+              _harvestService?.drain(anchor.genres.first, count: 12) ?? const <Track>[]);
+          pick = await choose(pool, radioIds);
+          source = 'genre pool';
+        }
+        if (pick == null) {
+          pick = await choose(await _artistSongs(anchor.track), radioIds, as: AutoDJMode.sameArtist);
+          source = 'anchor artist';
+        }
+      }
+    }
+
+    if (pick == null && online) {
+      // Nothing online fits (or YouTube gave nothing): try the library,
+      // held to the same genre and region limits.
+      final crate = await _crateMiner.mine(excludeIds: exclude);
+      pick = await choose(crate, const <String>[]);
+      source = 'library';
+      if (pick == null && mode != AutoDJMode.sameArtist) {
+        pick = await choose(crate, const <String>[], as: AutoDJMode.sameArtist);
+        source = 'library, same artist';
+      }
+    }
+
+    if (pick == null) {
+      AppLogger.log(
+        '[AnchoredDJ] Nothing fits ${mode.name} around "${anchor.track.title}" '
+        'by ${anchor.track.author ?? "?"} (genres=${anchor.genres.take(3).join("/")}, '
+        'country=${anchor.country ?? "?"}); adding nothing.',
+        name: _logTag,
+      );
+      return null;
+    }
+    _dj.registerPlayed(pick);
+    registerTrackPlayed(pick.id);
+    _bumpSessionPlayCount(pick.author);
+    AppLogger.log(
+      '[AnchoredDJ] ${mode.name} via $source: "${pick.title}" by ${pick.author} '
+      '(anchor "${anchor.track.title}")',
+      name: _logTag,
+    );
+    return pick;
+  }
+
   /// Attempts to resolve a [Track]'s genre + country through the
   /// enrichment service. Returns a copy with enriched fields, or
   /// null if neither genre nor country can be resolved.
@@ -1663,273 +1902,6 @@ Future<List<Track>> _getPairedCandidatePool(
     return seedRegion != candRegion;
   }
 
-  Future<Track?> _similarSongs(Track current, Set<String> exclude, bool bypassCountryLock) async {
-    AppLogger.log('[AutoDJEngine] _similarSongs current track year: ${current.year ?? "null"}', name: _logTag);
-    // ---- Buffer: pre-validated first-out ----
-    // Try to pop a previously-scored candidate from the buffer.
-    // Stale entries (different generation) are skipped and drained.
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale — from a prior anchor
-      }
-      Track? t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue; // no longer eligible
-      }
-      _validatedBuffer.removeFirst();
-      final bool wasOnlineBuffered = buffered.wasOnline;
-      _similarSongsWindow.add(_OnlineWindowEntry(isOnline: wasOnlineBuffered));
-      if (_similarSongsWindow.length > _similarSongsWindowSize) {
-        _similarSongsWindow.removeFirst();
-      }
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[AutoDJEngine] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
-
-    // ---- Session anchor: pinned operating genre & country ----
-    // The session anchor was locked at manual-play / AutoDJ-arme
-    // time. Auto-queued tracks can no longer drift it. If anchor
-    // is null (cold boot), fall back to enriched seed or context.
-    Track? seed = await _enrichCandidate(current);
-    AppLogger.log('[AutoDJEngine] _similarSongs seed year: ${seed?.year ?? "null"}', name: _logTag);
-    final String? operatingGenre = _sessionAnchorGenre ??
-        seed?.genre ??
-        _similarGenreContext;
-    final String? operatingCountry = _sessionAnchorCountry ??
-        seed?.country;
-
-    if (operatingGenre == null) {
-      AppLogger.log('[AutoDJEngine] No operating genre (anchor null + seed enrichment failed + no context); SimilarSongs skip → ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    // Kick off the background harvester for this genre so subsequent
-    // calls can drain a pre-warmed pool.
-    _harvestService?.onTrackStarted(operatingGenre, country: operatingCountry);
-
-    final String? seedAuthor = _sessionAnchorArtist ?? seed?.author;
-
-    // 1. Pull from the already-warm background pool (non-blocking).
-    List<Track> harvested = _harvestService?.drain(operatingGenre, count: 8) ?? const <Track>[];
-
-    // 1a. Filter out noise: country-suffix content farms, DJ channels.
-    harvested = _filterSearchResults(harvested);
-
-    // 1b. Cold-start: harvest pool is empty — pick a search strategy
-    //     probabilistically using the session anchor's country.
-    List<Track> inlineHarvest = const [];
-    List<Track> artistPivotHarvest = const [];
-    if (harvested.isEmpty && _harvestService != null) {
-      if (operatingCountry != null) {
-        final roll = _random.nextDouble();
-        if (roll < 0.60) {
-          inlineHarvest = await _harvestService.inlineFetch(
-            operatingGenre,
-            queryOverride: '$operatingGenre $operatingCountry',
-          );
-        } else if (roll < 0.70) {
-          inlineHarvest = await _harvestService.inlineFetch(operatingGenre);
-        } else {
-          artistPivotHarvest = await _findArtistPivotArtists(
-            current,
-            seed,
-            operatingGenre,
-          );
-        }
-      } else {
-        inlineHarvest = await _harvestService.inlineFetch(operatingGenre);
-      }
-    }
-
-// 2. Filter all search-originated results, then merge with
-      //    offline crate + artist-pivot harvest. The library is
-      //    only crawled when the device is offline (per the
-      //    user spec: "Library usage should be used when I am
-      //    fully offline"). When online, YouTube search results
-      //    are the only candidate source — any library track
-      //    that also surfaces in the YouTube results is still
-      //    playable because the audio-URL resolver prefers
-      //    cached files.
-      final List<Track> localTracks = _connectivityProbe() ==
-              NetworkAvailability.online
-          ? const <Track>[]
-          : await _crateMiner.mine(excludeIds: exclude);
-
-      final Map<String, Track> uniqueCandidates = {
-        for (final t in [
-          ...localTracks,
-          ..._filterSearchResults(inlineHarvest),
-          ..._filterSearchResults(artistPivotHarvest),
-          ..._filterSearchResults(harvested),
-        ])
-          t.id: t,
-      };
-
-    // ---- Two-tier scored pool: exploration before repetition ----
-    // TierA = non-cooled artists (cooldown penalty == 1.0) + not
-    //         rotation-blocked. These are the engine's first choice.
-    // TierB = cooled artists (in the 10-track cooldown window) but
-    //         not hard-blocked (distance > 1) and not rotation-blocked.
-    // TierB is only mixed in when TierA has < 5 survivors.
-    final List<_ScoredTrack> tierA = [];
-    final List<_ScoredTrack> tierB = [];
-
-    for (final candidate in uniqueCandidates.values) {
-      if (exclude.contains(candidate.id)) continue;
-      if (_globalPlaybackHistory.contains(candidate.id)) continue;
-
-      if (seedAuthor != null &&
-          candidate.author != null &&
-          _artistMatches(candidate.author, seedAuthor)) {
-        continue;
-      }
-
-      // Rotation cap: hard-block artists who've played 2+ times
-      // this session when we haven't yet seen 10 unique artists.
-      if (_isRotationBlocked(candidate.author)) continue;
-
-      final Track? enriched = await _enrichCandidate(candidate);
-      if (enriched == null) {
-        continue;
-      }
-      AppLogger.log('[AutoDJEngine] _similarSongs candidate: "${enriched.title}" year: ${enriched.year ?? "null"}', name: _logTag);
-
-      if (_isRegionLocked(
-        seedCountry: operatingCountry,
-        candidateCountry: enriched.country,
-        bypassCountryLock: bypassCountryLock,
-      )) continue;
-
-      // Genre proximity: check against the primary anchor genre.
-      // If the candidate matches a sub-genre from the enrichment
-      // modal, boost its proximity to 1.0 (exact-match-level).
-      double genreSim =
-          _graph.getTransitiveProximity(operatingGenre, enriched.genre);
-      if (_sessionAnchorSubGenres.isNotEmpty &&
-          enriched.genre != null &&
-          _sessionAnchorSubGenres.contains(enriched.genre)) {
-        genreSim = 1.0;
-      }
-
-      // Anti-veer gate: drop candidates below minimum proximity.
-      if (genreSim < _minGenreProximity) continue;
-
-      final double regionalCost =
-          _countryBonusService?.scoreFor(operatingCountry, enriched.country) ?? 1.0;
-      final double cooldownPenalty = _getArtistCooldownPenalty(enriched.author);
-      final double matrixWeight = _matrixWeight(enriched.author);
-      final double yBonus = _yearDistanceBonus(seed?.year ?? current.year, enriched.year);
-
-      final double finalScore = genreSim * regionalCost * cooldownPenalty * matrixWeight * yBonus;
-
-      if (finalScore <= 0.0) continue; // hard block (distance-1 artist)
-
-      // Two-tier classification: cooled → TierB, non-cooled → TierA
-      if (cooldownPenalty < 1.0) {
-        tierB.add(_ScoredTrack(enriched, finalScore));
-      } else {
-        tierA.add(_ScoredTrack(enriched, finalScore));
-      }
-    }
-
-    // ---- Pivot safety net (applies to both tiers) ----
-    if (tierA.isEmpty && tierB.isEmpty) {
-      final pivotTracks = await _findArtistPivotArtists(
-        current,
-        seed,
-        operatingGenre,
-        exclude: exclude,
-      );
-      for (final t in pivotTracks) {
-        if (_isRotationBlocked(t.author)) continue;
-        final pivotEnriched = await _enrichCandidate(t);
-        if (pivotEnriched == null) continue;
-        double pivotGenreSim =
-            _graph.getTransitiveProximity(operatingGenre, pivotEnriched.genre);
-        if (_sessionAnchorSubGenres.isNotEmpty &&
-            pivotEnriched.genre != null &&
-            _sessionAnchorSubGenres.contains(pivotEnriched.genre)) {
-          pivotGenreSim = 1.0;
-        }
-        if (pivotGenreSim < _minGenreProximity) continue;
-        final double pivotPenalty = _getArtistCooldownPenalty(pivotEnriched.author);
-        final double pivotScore =
-            pivotGenreSim * pivotPenalty * _matrixWeight(pivotEnriched.author);
-        if (pivotScore > 0.0) {
-          if (pivotPenalty < 1.0) {
-            tierB.add(_ScoredTrack(pivotEnriched, pivotScore));
-          } else {
-            tierA.add(_ScoredTrack(pivotEnriched, pivotScore));
-          }
-        }
-      }
-    }
-
-    // ---- Two-tier selection ----
-    // Prefer TierA (non-cooled). Only mix TierB when TierA is
-    // insufficient (< 5 survivors). This enforces "explore before
-    // repeat" as an explicit selection rule, not a score haircut.
-    final List<_ScoredTrack> pickPool;
-    if (tierA.length >= 5) {
-      pickPool = tierA;
-    } else if (tierA.isNotEmpty) {
-      pickPool = tierA..addAll(tierB);
-    } else if (tierB.isNotEmpty) {
-      pickPool = tierB;
-    } else {
-      AppLogger.log('[AutoDJEngine] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    pickPool.sort((a, b) => b.score.compareTo(a.score));
-
-    final int selectionRange = min(6, pickPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
-    final Track selected = pickPool[pickedIndex].track;
-    final bool wasOnline = harvested.any((t) => t.id == selected.id);
-
-    // ---- Buffer: push remaining top-K for next call ----
-    // Everything in pickPool that wasn't selected is a pre-validated
-    // candidate. Push the top-K to the buffer so the next resolveNext
-    // can pop without re-running the full pipeline.
-    final int gen = _bufferGeneration;
-    final bool onlineFlag = wasOnline;
-    int pushed = 0;
-    for (int i = 0; i < pickPool.length && pushed < _validatedBufferSize; i++) {
-      if (i == pickedIndex) continue; // skip the one we picked
-      final entry = pickPool[i];
-      // Skip entries that would be stale next call
-      if (entry.track.id == selected.id) continue;
-      _validatedBuffer.add(_ScoredTrack.withGeneration(
-        entry.track, entry.score, gen, onlineFlag));
-      pushed++;
-    }
-
-    _similarSongsWindow.add(_OnlineWindowEntry(isOnline: wasOnline));
-    if (_similarSongsWindow.length > _similarSongsWindowSize) {
-      _similarSongsWindow.removeFirst();
-    }
-
-    registerTrackPlayed(selected.id);
-    _bumpSessionPlayCount(selected.author);
-
-    AppLogger.log(
-      '[AutoDJEngine] SimilarSongs chosen: ${selected.title} by ${selected.author} '
-      '(Score: ${pickPool[pickedIndex].score.toStringAsFixed(3)}, online=$wasOnline, '
-      'tierA=${tierA.length}, tierB=${tierB.length}, buffer=${_validatedBuffer.length})',
-      name: _logTag,
-    );
-    return selected;
-  }
 
   /// Genre-artist pivot: looks up the seed artist in the 618
   /// enrichment matrix, finds similar artists (≥2 overlapping
@@ -2418,498 +2390,7 @@ final Track selected = pickPool[pickedIndex].track;
     return 0.2;
   }
 
-  /// Same Artist: strict artist match (the spec's "Every single
-  /// appended song must belong to the said artist"). Spec 2F
-  /// adds a soft year-distance bonus — the pool is every
-  /// same-artist candidate (online + local crate), and the
-  /// roulette wheel is biased toward tracks closer in
-  /// [Track.year] to the most recent same-artist play in
-  /// [history] (falling back to the seed's year). The genre
-  /// BFS sweep from the pre-2F implementation is dropped: with
-  /// year-distance scoring, "any same-artist track" is the
-  /// right shape for the pool — genre adjacency is no longer
-  /// the priority signal.
-  Future<Track?> _sameArtist(
-    Track current,
-    Set<String> exclude,
-    List<Track> history,
-  ) async {
-    final artist = current.author;
-    if (artist == null || artist.isEmpty) {
-      AppLogger.log('Same Artist: Seed artist is null or empty.', name: _logTag);
-      return null;
-    }
 
-    // Spec 2F: find the anchor year. If the user just played
-    // another track by the same artist (history[0] is a
-    // same-artist hit), use that track's year so the
-    // year-distance is measured from the "current album
-    // session" the user is in, not from the track that just
-    // ended. If no recent same-artist play exists, fall
-    // back to the seed's own year.
-    int? anchorYear = current.year;
-    for (final h in history) {
-      if (_artistMatches(h.author, artist)) {
-        anchorYear = h.year ?? anchorYear;
-        break;
-      }
-    }
-
-// Collect every candidate. Online-first via the harvest
-      // service (considering the user spec: "Library usage
-      // should be used when I am fully offline"). For
-      // [_sameArtist] we bend the harvest query to the artist
-      // name so YouTube returns tracks BY that artist rather
-      // than tracks OF that genre.
-      final gathered = await _gatherOnlineFirstCandidates(
-        current: current,
-        exclude: exclude,
-        operatingGenre: current.genre ?? _sessionAnchorGenre,
-        operatingCountry: _sessionAnchorCountry,
-        queryOverride: artist,
-      );
-      final uniqueCandidates = <Track>[];
-      for (final t in gathered.candidates.values) {
-        if (_isNoiseTrack(t)) continue;
-        uniqueCandidates.add(t);
-      }
-      if (uniqueCandidates.isEmpty) {
-      AppLogger.log('Same Artist: candidate pool is empty.', name: _logTag);
-      return null;
-    }
-
-    // Filter to same-artist only — the spec is strict: "Every
-    // single appended song must belong to the said artist".
-    final sameArtist = uniqueCandidates
-        .where((t) => _artistMatches(t.author, artist))
-        .toList(growable: false);
-    if (sameArtist.isEmpty) {
-      AppLogger.log(
-        'Same Artist: No matching track found for artist "$artist".',
-        name: _logTag,
-      );
-      return null;
-    }
-
-    // Score by year distance from the anchor. Pool order
-    // is the dedupe order (online first, then crate), so
-    // the cumulative-sum anchor is deterministic. Only
-    // candidates with a strictly positive bonus enter the
-    // wheel — and since the bonus floor is 0.2, every
-    // same-artist candidate qualifies (assuming both
-    // years are known).
-    final scoredPool = <MapEntry<Track, double>>[];
-    double cumulativeScoreSum = 0.0;
-    for (final track in sameArtist) {
-      final yBonus = _yearDistanceBonus(anchorYear, track.year);
-      cumulativeScoreSum += yBonus;
-      scoredPool.add(MapEntry<Track, double>(track, cumulativeScoreSum));
-    }
-
-    // Random-zero-sum fallback: if the bonus collapsed to
-    // 0.0 (impossible with the current 0.2 floor, but
-    // future-proofed), pick a random same-artist candidate
-    // via the injected RNG to preserve unpredictable
-    // variance — never deterministically alphabetise.
-    if (cumulativeScoreSum == 0.0) {
-      final fallbackIndex = _random.nextInt(sameArtist.length);
-      final fallbackTrack = sameArtist[fallbackIndex];
-      AppLogger.log(
-        'Same Artist: Cumulative score collapsed to 0; random fallback '
-        'selected index $fallbackIndex -> ${fallbackTrack.title} (${fallbackTrack.id})',
-        name: _logTag,
-      );
-      return fallbackTrack;
-    }
-
-    // Proportional fitness wheel: generate a uniform double
-    // in [0, ΣS) and walk the cumulative array until the
-    // running sum crosses the pointer. The first
-    // same-artist candidate to do so wins. Because `_random`
-    // is injected with a seeded instance in tests, the
-    // selection is fully reproducible.
-    final rouletteTarget = _random.nextDouble() * cumulativeScoreSum;
-    for (final entry in scoredPool) {
-      if (entry.value >= rouletteTarget) {
-        final picked = entry.key;
-        AppLogger.log(
-          'Same Artist: Roulette wheel landed on '
-          '${picked.title} (${picked.id}) at pointer=$rouletteTarget '
-          '(cumulative=${entry.value}, anchorYear=${anchorYear ?? "null"}, '
-          'trackYear=${picked.year ?? "null"}, yBonus='
-          '${_yearDistanceBonus(anchorYear, picked.year).toStringAsFixed(2)}).',
-          name: _logTag,
-        );
-        return picked;
-      }
-    }
-    // Defensive tail-return: floating-point rounding can
-    // leave the last cumulative entry just below the
-    // pointer; the trailing candidate is the
-    // lowest-priority same-artist match and is the safest
-    // pick in that edge case.
-    return scoredPool.last.key;
-  }
-
-  Future<Track?> _smartDj(
-    Track current,
-    Set<String> exclude,
-    List<Track> history,
-    AutoDJMode baseMode, {
-    bool bypassCountryLock = false,
-  }) async {
-    // 1. Buffer: pre-validated first-out (same pattern as
-    //    [_similarSongs]). Smart DJ's scoring shape is
-    //    mode-dependent, but once a candidate is scored and
-    //    buffered it admits all the same gates (exclude /
-    //    dedup / rotation / cooldown).
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale — from a prior anchor / mode
-      }
-      final Track t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue; // no longer eligible
-      }
-      _validatedBuffer.removeFirst();
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[SmartDJ] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
-
-    // 2. Seed genres: prefer the locked session anchor (manual
-    //    play / arm-time) so auto-queued tracks can no longer
-    //    drift Smart DJ's operating taste. Falls back to the
-    //    enrichment read of the now-playing track when the
-    //    anchor is not set (cold boot path).
-    final List<String> seedNormalizedGenres;
-    if (_sessionAnchorGenre != null) {
-      seedNormalizedGenres = <String>[
-        _sessionAnchorGenre!,
-        ..._sessionAnchorSubGenres,
-      ];
-    } else if (_genreEnrichment != null) {
-      seedNormalizedGenres = await _genreEnrichment.readNormalized(current);
-    } else {
-      seedNormalizedGenres = <String>[];
-    }
-    final String? seedGenre = _sessionAnchorGenre ??
-        (seedNormalizedGenres.isNotEmpty
-            ? seedNormalizedGenres.first
-            : (_isUnknownGenre(current.genre) ? null : current.genre));
-
-    if (seedGenre == null) {
-      AppLogger.log('[SmartDJ] Seed has no usable genre; null-genre hard block → ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    // 3. Seed country: anchor-first; else enriched seed country;
-    //    else the enrichment resolver. Same precedence as
-    //    [_similarSongs] / [_sameGenre] v2.
-    final String? seedCountry = _sessionAnchorCountry ??
-        (current.country != null
-            ? current.country!.trim().toUpperCase()
-            : (_genreEnrichment != null
-                ? await _genreEnrichment.resolveCountry(current)
-                : null));
-
-    // 4. Gather candidate pool
-    final crate = await _getPairedCandidatePool(baseMode, current, exclude, history);
-    if (crate.isEmpty) {
-      AppLogger.log('[SmartDJ] Crate is empty.', name: _logTag);
-      return null;
-    }
-
-    // 5. Null-genre hard block: candidates with null/unknown genre are excluded entirely
-    final enriched = <Track>[];
-    for (final t in crate) {
-      if (exclude.contains(t.id)) continue;
-      if (_isNoiseTrack(t)) continue;
-      final ec = await _enrichCandidate(t);
-      if (ec != null) enriched.add(ec);
-    }
-    AppLogger.log('[SmartDJ] After null-genre hard block: ${enriched.length}/${crate.length} candidates remain.', name: _logTag);
-
-    if (enriched.isEmpty) {
-      AppLogger.log('[SmartDJ] All candidates dropped by null-genre hard block.', name: _logTag);
-      return null;
-    }
-
-    // 6. Meta-controller scoring. Smart DJ no longer runs the
-    //    hardcoded 10-tier cascade — instead it delegates to
-    //    [smartDjMetaScore] in `mode_scorers.dart`, which calls
-    //    each mode's pure scorer (sameGenre / similar / timeTravel
-    //    / country / deepCuts) and blends the results with
-    //    cross-cutting meta-signals (markov / affinity / diversity)
-    //    using context-aware [SessionWeights]. The two-tier
-    //    (cooled vs non-cooled) split is the ONLY post-processing
-    //    step kept here; the scoring itself lives in the meta-controller.
-    final List<_ScoredTrack> tierA = [];
-    final List<_ScoredTrack> tierB = [];
-
-    // Annotate each enriched track with its full matrix genre list
-    // (primary + subGenres) up front so both the meta-scorer
-    // (deepCuts needs allGenres) and the genre-similarity closure
-    // can read it without re-hitting the matrix per scorer.
-    final annotated = <_AnnotatedCandidate>[];
-    for (final t in enriched) {
-      if (_isRotationBlocked(t.author)) continue;
-      if (_isRegionLocked(
-          seedCountry: seedCountry,
-          candidateCountry: t.country,
-          bypassCountryLock: bypassCountryLock)) {
-        continue;
-      }
-      final List<String> candidateGenres;
-      if (_genreEnrichment != null) {
-        final pick = _genreEnrichment!.readMatrixFor(t);
-        candidateGenres = pick?.allGenres ??
-            (t.genre != null && !_isUnknownGenre(t.genre)
-                ? <String>[t.genre!]
-                : const <String>[]);
-      } else {
-        candidateGenres = (t.genre != null && !_isUnknownGenre(t.genre))
-            ? <String>[t.genre!]
-            : const <String>[];
-      }
-      annotated.add(_AnnotatedCandidate(t, candidateGenres));
-    }
-
-    // Anchor year: Smart DJ has no dedicated `_sessionAnchorYear`
-    // field — we use the now-playing track's year, same as
-    // [_timeTravel] (line 2800). Falls back to the most recent
-    // history row's year when the seed track has none.
-    int? anchorYear = current.year;
-    if (anchorYear == null) {
-      for (final h in history) {
-        if (h.year != null) {
-          anchorYear = h.year;
-          break;
-        }
-      }
-    }
-
-    // Anchor's full genre set (primary + subGenres) — used by
-    // the deepCuts scorer as the Jaccard denominator.
-    final Set<String> anchorGenres = <String>{
-      if (seedGenre != null) seedGenre!,
-      ..._sessionAnchorSubGenres,
-    };
-
-    // Rotation set: the BFS depth-1 expansion + curated subGenres.
-    // Same construction as [_sameGenre] (line 1982).
-    final Set<String> rotationSet = <String>{};
-    if (_sessionAnchorSubGenres.isNotEmpty) {
-      rotationSet.addAll(_sessionAnchorSubGenres);
-    }
-    if (seedGenre != null) {
-      rotationSet.add(seedGenre!);
-      rotationSet.addAll(_graph.neighborsOf(seedGenre!).keys);
-    }
-
-    // Recent session artists (lowercased) — feeds the diversity
-    // meta-signal (0.3 for any artist already heard this session).
-    final List<String> recentArtistsLower = history
-        .map((h) => h.author?.toLowerCase())
-        .whereType<String>()
-        .toList(growable: false);
-
-    final String? seedArtistLower = current.author?.toLowerCase();
-
-    // Precompute the genre-similarity closure over the anchor's
-    // FULL genre set so a candidate whose matrix primary differs
-    // from the seed's but whose sub-genres match still scores well.
-    final List<String> anchorGenresList =
-        anchorGenres.toList(growable: false);
-    double genreSimilarityFor(Track candidate) {
-      final engine = _similarityEngine;
-      if (engine == null) return 0.0;
-      final List<String> candGenres;
-      if (_genreEnrichment != null) {
-        final pick = _genreEnrichment!.readMatrixFor(candidate);
-        candGenres = pick?.allGenres ??
-            (candidate.genre != null && !_isUnknownGenre(candidate.genre)
-                ? <String>[candidate.genre!]
-                : const <String>[]);
-      } else {
-        candGenres =
-            (candidate.genre != null && !_isUnknownGenre(candidate.genre))
-                ? <String>[candidate.genre!]
-                : const <String>[];
-      }
-      if (candGenres.isEmpty) return 0.0;
-      return engine.score(anchorGenresList, candGenres);
-    }
-
-    // Markov temporal corpus: empirical transition frequency of
-    // the seed artist → every other artist over the full history.
-    // Built once per resolveNext so the per-candidate markov term
-    // is a single Map lookup.
-    final bool isColdStart = history.length < 3;
-    final Map<String, int> transitionFreq = <String, int>{};
-    int totalTransitionsFromSeed = 0;
-    if (!isColdStart && seedArtistLower != null) {
-      for (int i = 0; i < history.length - 1; i++) {
-        final cur = history[i].author?.toLowerCase();
-        final nxt = history[i + 1].author?.toLowerCase();
-        if (cur == seedArtistLower &&
-            nxt != null &&
-            nxt != seedArtistLower) {
-          transitionFreq[nxt] = (transitionFreq[nxt] ?? 0) + 1;
-          totalTransitionsFromSeed++;
-        }
-      }
-    }
-    final int temporalDenominator = totalTransitionsFromSeed +
-        (transitionFreq.length > 0 ? transitionFreq.length : 1);
-
-    // Liked-affinity closure — wraps the existing static helper.
-    final Set<String> topLikedArtistsLower =
-        _topLikedArtists.map((a) => a.toLowerCase()).toSet();
-    final Set<String> topLikedGenresLower = _topLikedGenres.toSet();
-    double likedAffinityForTrack(Track candidate) {
-      return likedAffinityFor(
-        <String, dynamic>{
-          'id': candidate.id,
-          'author': candidate.author,
-          'genre': candidate.genre,
-        },
-        topLikedArtistsLower,
-        topLikedGenresLower,
-      );
-    }
-
-    // ScoringContext: immutable bundle passed to every mode scorer.
-    // The closures read live service state (cooldown queue, matrix,
-    // rotation counters) so the scorers stay pure.
-    final scoringCtx = ScoringContext(
-      anchorGenre: seedGenre,
-      anchorCountry: seedCountry,
-      anchorYear: anchorYear,
-      anchorSubGenres: List<String>.unmodifiable(_sessionAnchorSubGenres),
-      anchorGenres: anchorGenres,
-      rotationSet: rotationSet,
-      topLikedArtistsLower: topLikedArtistsLower,
-      topLikedGenresLower: topLikedGenresLower,
-      sessionArtistPlayCount: _sessionArtistPlayCount,
-      recentArtistsLower: recentArtistsLower,
-      seedArtistLower: seedArtistLower,
-      graph: _graph,
-      countryBonusService: _countryBonusService,
-      cooldownPenalty: _getArtistCooldownPenalty,
-      matrixWeight: _matrixWeight,
-      artistDecayPenalty: (Track c) => _artistDecayPenalty(c, history),
-      isRotationBlocked: _isRotationBlocked,
-      isRegionLocked: _isRegionLocked,
-    );
-
-    // SessionContext → SessionWeights. These context-aware shifts
-    // (anchor age, genre fatigue, country skew, cold start, depth,
-    // sub-genre richness) replace the static 10-tier cascade.
-    final sessionCtx = _buildSessionContext(
-      anchorYear: anchorYear,
-      history: history,
-      seedGenre: seedGenre,
-    );
-    final weights = SessionWeights.computeFrom(sessionCtx);
-
-    AppLogger.log(
-      '[SmartDJ] Meta-scorer: ${annotated.length} candidates, '
-      'weights(g=${weights.sameGenre.toStringAsFixed(2)}, '
-      's=${weights.similar.toStringAsFixed(2)}, '
-      't=${weights.timeTravel.toStringAsFixed(2)}, '
-      'c=${weights.country.toStringAsFixed(2)}, '
-      'd=${weights.deepCuts.toStringAsFixed(2)}, '
-      'm=${weights.markov.toStringAsFixed(2)}, '
-      'a=${weights.affinity.toStringAsFixed(2)}, '
-      'v=${weights.diversity.toStringAsFixed(2)}), '
-      'cold=$isColdStart, anchorYear=$anchorYear',
-      name: _logTag,
-    );
-
-    for (final ac in annotated) {
-      final t = ac.track;
-      final bundle = smartDjMetaScore(
-        scoringCtx,
-        t,
-        weights: weights,
-        genreSimilarity: genreSimilarityFor,
-        likedAffinity: likedAffinityForTrack,
-        transitionFreq: transitionFreq,
-        temporalDenominator: temporalDenominator,
-        useColdStart: isColdStart,
-        candidateGenres: ac.genres,
-        bypassCountryLock: bypassCountryLock,
-      );
-
-      final double finalScore = bundle.blend;
-      if (finalScore <= 0.0) continue;
-
-      // Two-tier split: non-cooled (penalty == 1.0) → TierA;
-      // cooled (penalty < 1.0) → TierB. Same rule as the original
-      // cascade and as [_similarSongs] / [_sameGenre] v2.
-      final cooldown = _getArtistCooldownPenalty(t.author);
-      if (cooldown < 1.0) {
-        tierB.add(_ScoredTrack(t, finalScore));
-      } else {
-        tierA.add(_ScoredTrack(t, finalScore));
-      }
-    }
-
-    // 7. Two-tier selection. Same rule as [_similarSongs] /
-    //    [_sameGenre] v2: when TierA has ≥5 survivors, pick from
-    //    TierA only; else mix TierB in.
-    final List<_ScoredTrack> scoredPool;
-    if (tierA.length >= 5) {
-      scoredPool = tierA;
-    } else if (tierA.isNotEmpty) {
-      scoredPool = tierA..addAll(tierB);
-    } else if (tierB.isNotEmpty) {
-      scoredPool = tierB;
-    } else {
-      AppLogger.log('[SmartDJ] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    scoredPool.sort((a, b) => b.score.compareTo(a.score));
-    final int selectionRange = min(6, scoredPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
-    final Track pick = scoredPool[pickedIndex].track;
-
-    // 8. Buffer: push remaining top-K for next call (skip the
-    //    one we picked). Each entry carries the generation
-    //    token so a fresh anchor / mode switch invalidates
-    //    stale picks.
-    final int gen = _bufferGeneration;
-    int pushed = 0;
-    for (int i = 0; i < scoredPool.length && pushed < _validatedBufferSize; i++) {
-      if (i == pickedIndex) continue;
-      final entry = scoredPool[i];
-      if (entry.track.id == pick.id) continue;
-      _validatedBuffer.add(_ScoredTrack.withGeneration(
-          entry.track, entry.score, gen, false));
-      pushed++;
-    }
-
-    registerTrackPlayed(pick.id);
-    _bumpSessionPlayCount(pick.author);
-
-    AppLogger.log(
-      '[SmartDJ] Chosen: ${pick.title} by ${pick.author} '
-      '(Score: ${scoredPool[pickedIndex].score.toStringAsFixed(3)}, '
-      'tierA=${tierA.length}, tierB=${tierB.length}, buffer=${_validatedBuffer.length})',
-      name: _logTag,
-    );
-    return pick;
-  }
 
   /// Time Travel: anchors on the seed's release year (±5 years for
   /// a full score, ±10 for a half score), pulling candidates from
@@ -3274,208 +2755,6 @@ final Track selected = pickPool[pickedIndex].track;
     return selected;
   }
 
-  /// Deep Cuts: inverts the liked-affinity bias; surfaces artists
-  /// the user hasn't heard much, sharing **≥2 genres** with the
-  /// seed. The discovery angle is taste-within-unfamiliarity —
-  /// the candidate must overlap with the seed's genres, but its
-  /// artist must NOT be one of the user's Top-5 Liked Artists,
-  /// and must NOT have been played ≥3 times in the current
-  /// session.
-  ///
-  /// Scoring shape (Jaccard-like):
-  ///   overlap_count / max(anchor_genres_count, candidate_genres_count)
-  /// Shared gates: rotation cap, suppression, global dedup,
-  /// two-tier sort, buffer fill, eager warm-up.
-  Future<Track?> _deepCuts(
-    Track current,
-    Set<String> exclude,
-    List<Track> history,
-    bool bypassCountryLock,
-  ) async {
-    // 1. Buffer: pre-validated first-out.
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale
-      }
-      final Track t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue;
-      }
-      _validatedBuffer.removeFirst();
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[DeepCuts] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
-
-    // 2. Anchor genres: prefer the user-curated sub-genres from
-    //    the enrichment modal; else the anchor's primary genre;
-    //    else the seed's single genre (with a one-element list).
-    final Set<String> anchorGenres;
-    if (_sessionAnchorSubGenres.isNotEmpty) {
-      anchorGenres = _sessionAnchorSubGenres.toSet();
-    } else if (_sessionAnchorGenre != null) {
-      anchorGenres = <String>{_sessionAnchorGenre!};
-    } else if (!_isUnknownGenre(current.genre)) {
-      anchorGenres = <String>{current.genre!};
-    } else {
-      anchorGenres = <String>{};
-    }
-
-    if (anchorGenres.isEmpty) {
-      AppLogger.log('[DeepCuts] No anchor genres to overlap on; falling back to ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    // 3. Session anchor: country feeds the regional gate; genre
-    //    feeds the harvester warm-up.
-    Track? seed = await _enrichCandidate(current);
-    final String? operatingGenre = _sessionAnchorGenre ?? seed?.genre;
-    final String? operatingCountry = _sessionAnchorCountry ?? seed?.country;
-
-    if (operatingGenre != null) {
-      _harvestService?.onTrackStarted(operatingGenre, country: operatingCountry);
-    }
-
-    // Precompute the lowercased Top-Liked-Artists set so we can
-    // hard-drop any candidate whose artist is in the user's
-    // Top-5 (we want unfamiliar artists, not the usual suspects).
-    final Set<String> topLikedArtistsLower =
-        _topLikedArtists.map((a) => a.toLowerCase()).toSet();
-
-// 4. Gather candidates. Online-first via the harvest service &
-      //    online fetcher when online; local crate when offline.
-      final gathered = await _gatherOnlineFirstCandidates(
-        current: current,
-        exclude: exclude,
-        operatingGenre: operatingGenre,
-        operatingCountry: operatingCountry,
-      );
-      final Map<String, Track> uniqueCandidates = gathered.candidates;
-      final Set<String> onlineSourcedIds = gathered.onlineSourcedIds;
-
-    // 5. Two-tier scored pool. The overlap gate (≥2 genres) is
-    //    the primary signal; the unfamiliar-artist gate (not in
-    //    Top-5 Liked, not played ≥3 times this session) is the
-    //    discovery filter. Score is Jaccard-like.
-    final List<_ScoredTrack> tierA = [];
-    final List<_ScoredTrack> tierB = [];
-
-    for (final candidate in uniqueCandidates.values) {
-      if (exclude.contains(candidate.id)) continue;
-      if (_globalPlaybackHistory.contains(candidate.id)) continue;
-      if (_isRotationBlocked(candidate.author)) continue;
-
-      final Track? enriched = await _enrichCandidate(candidate);
-      if (enriched == null) continue;
-
-      if (_isRegionLocked(
-        seedCountry: operatingCountry,
-        candidateCountry: enriched.country,
-        bypassCountryLock: bypassCountryLock,
-      )) {
-        continue;
-      }
-
-      // Candidate's genres: prefer the enrichment read (which
-      // yields the matrix-normalised multi-genre set); fall back
-      // to the single normalised genre on the track itself.
-      final List<String> candGenres;
-      if (_genreEnrichment != null) {
-        candGenres = await _genreEnrichment.readNormalized(enriched);
-      } else {
-        candGenres = _isUnknownGenre(enriched.genre)
-            ? const <String>[]
-            : <String>[enriched.genre!];
-      }
-      if (candGenres.isEmpty) continue; // nothing to overlap on
-
-      final Set<String> candGenreSet = candGenres.toSet();
-      final int overlap = anchorGenres.intersection(candGenreSet).length;
-      if (overlap < 2) continue; // Deep Cuts requires ≥2 genre overlap
-
-      // Unfamiliar-artist gate: drop if the candidate's artist is
-      // in the user's Top-5 Liked, or has been played ≥3 times
-      // this session (the rotation cap threshold for Deep Cuts
-      // is stricter than the engine-wide 2-per-session cap
-      // because the whole point is discovery).
-      final String? author = enriched.author;
-      if (author != null && author.trim().isNotEmpty) {
-        final authorLower = author.trim().toLowerCase();
-        if (topLikedArtistsLower.contains(authorLower)) continue;
-        if ((_sessionArtistPlayCount[authorLower] ?? 0) >= 3) continue;
-      }
-
-      // Jaccard-like score.
-      final int denom = anchorGenres.length > candGenreSet.length
-          ? anchorGenres.length
-          : candGenreSet.length;
-      final double overlapScore = overlap / denom;
-
-      final double cooldownPenalty = _getArtistCooldownPenalty(enriched.author);
-      final double matrixWeight = _matrixWeight(enriched.author);
-      final double yBonus = _yearDistanceBonus(seed?.year ?? current.year, enriched.year);
-      final double finalScore = overlapScore * cooldownPenalty * matrixWeight * yBonus;
-
-      if (finalScore <= 0.0) continue;
-
-      if (cooldownPenalty < 1.0) {
-        tierB.add(_ScoredTrack(enriched, finalScore));
-      } else {
-        tierA.add(_ScoredTrack(enriched, finalScore));
-      }
-    }
-
-    // 6. Two-tier selection.
-    final List<_ScoredTrack> pickPool;
-    if (tierA.length >= 5) {
-      pickPool = tierA;
-    } else if (tierA.isNotEmpty) {
-      pickPool = tierA..addAll(tierB);
-    } else if (tierB.isNotEmpty) {
-      pickPool = tierB;
-    } else {
-      AppLogger.log('[DeepCuts] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
-    }
-
-    pickPool.sort((a, b) => b.score.compareTo(a.score));
-
-    final int selectionRange = min(6, pickPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
-    final Track selected = pickPool[pickedIndex].track;
-    final bool wasOnline = onlineSourcedIds.contains(selected.id);
-
-    // 7. Buffer push.
-    final int gen = _bufferGeneration;
-    int pushed = 0;
-    for (int i = 0; i < pickPool.length && pushed < _validatedBufferSize; i++) {
-      if (i == pickedIndex) continue;
-      final entry = pickPool[i];
-      if (entry.track.id == selected.id) continue;
-      _validatedBuffer.add(_ScoredTrack.withGeneration(
-          entry.track, entry.score, gen, wasOnline));
-      pushed++;
-    }
-
-    registerTrackPlayed(selected.id);
-    _bumpSessionPlayCount(selected.author);
-
-    AppLogger.log(
-      '[DeepCuts] anchorGenres=${anchorGenres.length} tierA=${tierA.length} tierB=${tierB.length} buffer=${_validatedBuffer.length} '
-      '→ ${selected.title} by ${selected.author} '
-      '(Score: ${pickPool[pickedIndex].score.toStringAsFixed(3)})',
-      name: _logTag,
-    );
-    return selected;
-  }
 
   // ---------------------------------------------------------------------------
   // Helpers
@@ -3558,53 +2837,6 @@ final Track selected = pickPool[pickedIndex].track;
     );
   }
 
-  /// Builds the [SessionContext] used by [SessionWeights.computeFrom]
-  /// to compute context-aware blend weights for the Smart DJ
-  /// meta-controller. Called once per [_smartDj] invocation.
-  SessionContext _buildSessionContext({
-    int? anchorYear,
-    required List<Track> history,
-    String? seedGenre,
-  }) {
-    // Anchor is "old school" if it was released 15+ years ago.
-    final currentYear = DateTime.now().year;
-    final anchorIsOldSchool =
-        anchorYear != null && (currentYear - anchorYear) >= 15;
-
-    // Genre fatigue: last 5 history tracks all share the same
-    // primary genre as the seed.
-    bool genreFatigue = false;
-    if (seedGenre != null && history.length >= 5) {
-      final recent = history.take(5);
-      genreFatigue = recent.every((t) => t.genre == seedGenre);
-    }
-
-    // Country skew: 60%+ of Top-5 Liked artists share one country.
-    // Approximated here by checking if ≥3 of the top liked genres
-    // map to a single country via _countryBonusService. Since
-    // we don't store countries per liked artist directly, we fall
-    // back to always-false when the bonus service is absent.
-    final countrySkew = false; // conservative default
-
-    // Cold start: fewer than 3 history rows.
-    final isColdStart = history.length < 3;
-
-    // Session depth: total unique tracks played.
-    final sessionDepth = _sessionArtistPlayCount.values
-        .fold<int>(0, (sum, count) => sum + count);
-
-    // Rich sub-genres: anchor has 3+ curated sub-genres.
-    final hasRichSubGenres = _sessionAnchorSubGenres.length >= 3;
-
-    return SessionContext(
-      anchorIsOldSchool: anchorIsOldSchool,
-      genreFatigue: genreFatigue,
-      countrySkew: countrySkew,
-      isColdStart: isColdStart,
-      sessionDepth: sessionDepth,
-      hasRichSubGenres: hasRichSubGenres,
-    );
-  }
 
   /// Pulls the most-recent N history rows (where N = [_markovWindow])
   /// and returns them as the Markov state vector. If fewer than N
@@ -3687,12 +2919,6 @@ class _ScoredTrack {
       this.track, this.score, this.generation, this.wasOnline);
 }
 
-/// Entry in the Similar Songs rolling window, recording whether the
-/// picked track was sourced online (for the 2-per-10 cap).
-class _OnlineWindowEntry {
-  final bool isOnline;
-  const _OnlineWindowEntry({required this.isOnline});
-}
 
 /// Sentinel value for `firstWhere`'s `orElse` so we can return
 /// `null` from a typed lookup without an `O(n)`-and-`is`-check
@@ -3702,12 +2928,3 @@ class _SentinelTrack extends Track {
       : super(id: '__sentinel__', title: '__sentinel__');
 }
 
-/// Pairs an enriched [Track] with its fully-resolved genre list
-/// (primary + subGenres from the artist matrix) so the Smart DJ
-/// meta-scorer can read genres without hitting the matrix a second
-/// time per scorer.
-class _AnnotatedCandidate {
-  final Track track;
-  final List<String> genres;
-  const _AnnotatedCandidate(this.track, this.genres);
-}

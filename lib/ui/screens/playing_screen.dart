@@ -1663,7 +1663,7 @@ class _PlayingScreenState extends State<PlayingScreen>
             glowColor: _getTrackGlowColor(track),
             draggable: true,
             onTap: () {
-              player.playFromQueue(queueIdx);
+              player.pickFromQueue(queueIdx);
             },
             onDelete: () {
               player.removeFromQueue(queueIdx);
