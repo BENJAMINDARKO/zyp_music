@@ -1,6 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:path_provider/path_provider.dart';
+
+import '../config/metadata_sync_config.dart';
 
 /// Bridges MusicBrainz genre tags to proximity-matrix canonical keys.
 ///
@@ -23,7 +28,18 @@ class GenreNormalizationService {
     if (_dictionary != null) return;
 
     try {
-      final raw = await rootBundle.loadString(_assetPath);
+      // The synced copy, when there is one, else the bundled one.
+      String raw;
+      try {
+        final docDir = await getApplicationDocumentsDirectory();
+        final synced =
+            File('${docDir.path}/${MetadataSyncConfig.normalizationFilename}');
+        raw = await synced.exists()
+            ? await synced.readAsString()
+            : await rootBundle.loadString(_assetPath);
+      } catch (_) {
+        raw = await rootBundle.loadString(_assetPath);
+      }
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       _dictionary = decoded.map((k, v) => MapEntry(k, v as String));
     } catch (e, st) {
@@ -35,6 +51,12 @@ class GenreNormalizationService {
       // ignore: avoid_print
       print('[GenreNormalization] Failed to load asset: $e\n$st');
     }
+  }
+
+  /// Loads the table again, after a sync replaced the file.
+  Future<void> reload() {
+    _dictionary = null;
+    return initialize();
   }
 
   /// Test-only hook: inject a pre-loaded dictionary so unit tests

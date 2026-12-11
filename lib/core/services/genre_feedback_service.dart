@@ -26,17 +26,31 @@ class GenreFeedbackService {
     required List<String> genres,
     String? country,
   }) async {
-    return _sendToSupabase({
-      'target_type': 'artist',
-      'artist_name': artistName,
-      'suggested_genres': genres,
-      'suggested_country': country,
-      'track_id': null,
-      'title': null,
-    });
+    return _sendToSupabase(
+        artistRow(artistName: artistName, genres: genres, country: country));
   }
 
-  Future<bool> _sendToSupabase(Map<String, dynamic> body) async {
+  /// The row sent for an artist suggestion.
+  static Map<String, dynamic> artistRow({
+    required String artistName,
+    required List<String> genres,
+    String? country,
+  }) =>
+      {
+        'target_type': 'artist',
+        'artist_name': artistName,
+        'suggested_genres': genres,
+        'suggested_country': country,
+        'track_id': null,
+        'title': null,
+      };
+
+  Future<bool> _sendToSupabase(Map<String, dynamic> body) async =>
+      await postRow(body) == 201;
+
+  /// Posts one suggestion row. Returns the HTTP status, or null when
+  /// Supabase couldn't be reached.
+  Future<int?> postRow(Map<String, dynamic> body) async {
     final endpoint =
         Uri.parse('${MetadataSyncConfig.supabaseUrl}/rest/v1/$_table');
     try {
@@ -54,9 +68,9 @@ class GenreFeedbackService {
           )
           .timeout(const Duration(seconds: 10));
 
-      return response.statusCode == 201;
+      return response.statusCode;
     } catch (e) {
-      return false;
+      return null;
     }
   }
 }

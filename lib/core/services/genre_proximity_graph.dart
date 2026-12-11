@@ -13,6 +13,12 @@ class GenreProximityGraph {
 
   Map<String, Map<String, double>>? _matrix;
 
+  /// Loads the matrix again, after a sync replaced the file.
+  Future<void> reload() {
+    _matrix = null;
+    return initialize();
+  }
+
   Future<void> initialize() async {
     if (_matrix != null) return;
     try {

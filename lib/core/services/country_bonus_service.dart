@@ -17,6 +17,12 @@ class CountryBonusService {
 
   bool get isReady => _countryToRegion.isNotEmpty;
 
+  /// Loads the map again, after a sync replaced the file.
+  Future<void> reload() {
+    _countryToRegion = {};
+    return initialize();
+  }
+
   /// Async initializer. Loads dynamic overrides before falling back to asset seed
   Future<void> initialize() async {
     if (isReady) return;

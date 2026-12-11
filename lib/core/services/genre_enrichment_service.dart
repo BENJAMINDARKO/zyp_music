@@ -12,6 +12,7 @@ import '../../domain/entities/video.dart';
 import '../config/metadata_sync_config.dart';
 import '../utils/app_logger.dart';
 import '../utils/normalise.dart';
+import 'artist_learner.dart';
 import 'genre_normalization_service.dart';
 
 class GenreEnrichmentService {
@@ -181,6 +182,20 @@ class GenreEnrichmentService {
   /// floor score.
   bool containsArtist(String normalisedKey) {
     return _artistsMatrix.containsKey(normalisedKey);
+  }
+
+  /// Adds artists learned on this device, only where the matrix has no
+  /// entry, so the synced matrix always wins.
+  void addLearned(Iterable<LearnedArtist> artists) {
+    for (final a in artists) {
+      final key = normalise(cleanArtistName(a.name));
+      if (key.isEmpty || _artistsMatrix.containsKey(key)) continue;
+      _artistsMatrix[key] = {
+        'display_name': a.name,
+        if (a.country != null) 'country': a.country,
+        'genres': a.genres,
+      };
+    }
   }
 
   /// Size of the in-memory artists matrix. Used for diagnostics:
