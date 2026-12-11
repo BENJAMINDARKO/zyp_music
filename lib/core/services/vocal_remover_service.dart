@@ -16,16 +16,19 @@ class VocalRemoverService extends ChangeNotifier {
   VocalRemoverService._internal() {
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'onMonoTrack') {
-        _isMonoTrack = true;
-        _vocalReductionFactor = 0.0;
-        notifyListeners();
+        // Mono songs can't have their vocals removed; the setting is
+        // kept for the next stereo song.
+        if (!_isMonoTrack) {
+          _isMonoTrack = true;
+          notifyListeners();
+        }
       }
     });
   }
 
   Future<void> setVocalReduction(double factor) async {
-    if (_isMonoTrack && factor > 0) return; // Prevent setting if track is mono
-    
+    // Kept even on a mono song (which can't be changed), so it applies
+    // from the next stereo song on.
     _vocalReductionFactor = factor.clamp(0.0, 1.0);
     notifyListeners();
     
@@ -36,6 +39,7 @@ class VocalRemoverService extends ChangeNotifier {
     }
   }
 
+  /// Called when a new song starts: it may be stereo again.
   void resetMonoState() {
     if (_isMonoTrack) {
       _isMonoTrack = false;

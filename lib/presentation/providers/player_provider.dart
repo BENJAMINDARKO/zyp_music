@@ -24,6 +24,7 @@ import '../../core/services/connectivity_service.dart';
 import '../../core/services/local_http_proxy_server.dart';
 import '../../core/constants/network_state.dart';
 import '../../data/repositories/charts_repository_impl.dart';
+import '../../core/services/vocal_remover_service.dart';
 import '../../core/utils/app_logger.dart';
 import '../../core/utils/normalise.dart';
 import '../../domain/entities/auto_dj_mode.dart';
@@ -68,6 +69,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   DJHistoryLedger? _historyLedger;
   GaplessQueueMixer? _mixer;
   DspCrossfadeEngine? _dspEngine;
+  String? _lastTickTrackId;
   /// Whether the DJ Engine (DSP crossfade) is enabled. Completely
   /// independent of which AutoDJ mode is active — all modes benefit
   /// from the crossfade pipeline when this is true.
@@ -1070,8 +1072,25 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// How far karaoke turns the singer down, like Apple Music Sing.
+  static const double karaokeVoiceCut = 0.85;
+  double _voiceCutBeforeKaraoke = 0.0;
+
+  /// Karaoke: the lyrics follow along and the lead vocal is turned
+  /// down so the listener can sing over the instrumental. Turning it
+  /// off puts the vocal remover back where it was.
   void setKaraokeMode(bool value) {
+    if (_isKaraokeMode == value) return;
     _isKaraokeMode = value;
+    final voice = VocalRemoverService();
+    if (value) {
+      _voiceCutBeforeKaraoke = voice.vocalReductionFactor;
+      if (voice.vocalReductionFactor < karaokeVoiceCut) {
+        unawaited(voice.setVocalReduction(karaokeVoiceCut));
+      }
+    } else {
+      unawaited(voice.setVocalReduction(_voiceCutBeforeKaraoke));
+    }
     notifyListeners();
   }
 
@@ -2614,6 +2633,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // track lands in the native timeline.
         if (mixer.isLookaheadDirty && !mixer.isPipelineRebuilding) {
           unawaited(mixer.retryPendingInjection());
+        }
+        // Each new song may be stereo again, so the vocal remover
+        // (karaoke) can work on it.
+        if (track.id != _lastTickTrackId) {
+          _lastTickTrackId = track.id;
+          VocalRemoverService().resetMonoState();
         }
         // Only a crossfade turns the volume down. Outside one, the
         // song must be audible, whatever an interrupted mix left.

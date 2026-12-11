@@ -55,7 +55,6 @@ class _PlayingScreenState extends State<PlayingScreen>
   late AnimationController _rotationController;
   bool _wasPlaying = false;
   _LyricsViewMode _lyricsViewMode = _LyricsViewMode.compact;
-  bool _karaokeMode = false;
   bool _showVocal = false;
   Timer? _longPressTimer;
   bool _showQueue = false;
@@ -98,10 +97,13 @@ class _PlayingScreenState extends State<PlayingScreen>
   }
   MiniplayerVisibilityProvider? _visibilityProvider;
 
+  /// Karaoke lives in the player, so it stays on (and the vocal stays
+  /// down) after this screen closes.
+  bool get _karaokeMode => context.watch<PlayerProvider>().isKaraokeMode;
+
   void _toggleKaraokeMode() {
-    setState(() {
-      _karaokeMode = !_karaokeMode;
-    });
+    final player = context.read<PlayerProvider>();
+    player.setKaraokeMode(!player.isKaraokeMode);
   }
 
   bool _lyricsScrollPaused = false;

@@ -1254,13 +1254,14 @@ void lockSessionAnchor(
           return null;
 
         case AutoDJMode.shuffleLibrary:
-          return _markPick(await _shuffleLibrary(current, exclude));
+          return _markPick(await _inEra((x) => _shuffleLibrary(current, x), exclude));
 
         case AutoDJMode.similarSongs:
           return _markPick(await _anchoredPick(AutoDJMode.similarSongs, current, exclude));
 
         case AutoDJMode.sameGenre:
-          return _markPick(await _sameGenre(current, exclude, history, bypassCountryLock));
+          return _markPick(await _inEra(
+              (x) => _sameGenre(current, x, history, bypassCountryLock), exclude));
 
         case AutoDJMode.sameArtist:
           return _markPick(await _anchoredPick(AutoDJMode.sameArtist, current, exclude));
@@ -1276,7 +1277,8 @@ case AutoDJMode.smartDj:
           return _markPick(await _timeTravel(current, exclude, history, bypassCountryLock));
 
         case AutoDJMode.countryTour:
-          return _markPick(await _countryTour(current, exclude, history, bypassCountryLock));
+          return _markPick(await _inEra(
+              (x) => _countryTour(current, x, history, bypassCountryLock), exclude));
 
         case AutoDJMode.deepCuts:
           return _markPick(await _anchoredPick(AutoDJMode.deepCuts, current, exclude));
@@ -1495,6 +1497,32 @@ case AutoDJMode.smartDj:
   // ---------------------------------------------------------------------------
   // Anchored modes: Similar, Smart DJ, Same artist, Deep cuts
   // ---------------------------------------------------------------------------
+
+  /// Runs a mode's own picker, passing over songs from another era than
+  /// the session's anchor (older acts after a current one).
+  Future<Track?> _inEra(
+      Future<Track?> Function(Set<String> exclude) pickWith, Set<String> exclude) async {
+    final anchor = _dj.anchor;
+    if (anchor == null) return pickWith(exclude);
+    final skip = {...exclude};
+    for (var i = 0; i < 5; i++) {
+      final t = await pickWith(skip);
+      if (t == null) return null;
+      final profile =
+          (await _profilesFor([t]))[AnchoredDj.leadArtist(t.author)] ?? DjProfile.unknown;
+      if (!AnchoredDj.outOfEra(
+          anchorGenres: anchor.genres,
+          anchorYear: anchor.year,
+          genres: profile.genres,
+          year: t.year)) {
+        return t;
+      }
+      AppLogger.log('[AnchoredDJ] skipped "${t.title}" by ${t.author}: another era',
+          name: _logTag);
+      skip.add(t.id);
+    }
+    return null;
+  }
 
   Track? _markPick(Track? pick) {
     if (pick != null) {

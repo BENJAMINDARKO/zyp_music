@@ -149,6 +149,19 @@ class DspCrossfadeEngine {
     );
   }
 
+  /// True while a crossfade is running.
+  bool get isCrossfading => _isCrossfading;
+
+  /// Stops a running crossfade: the incoming player is dropped and
+  /// the current one is put back at full volume. Call this before
+  /// any skip, seek, pause or new song, so the listener's action
+  /// isn't overridden by a stale swap.
+  void cancel() {
+    if (!_isCrossfading) return;
+    _runId++;
+    AppLogger.log('crossfade cancelled by the listener', name: _logTag);
+  }
+
   /// True iff the engine is currently gating the crossfade
   /// pipeline. Useful for tests and for the host to verify
   /// the state after a mode switch.
@@ -228,6 +241,7 @@ class DspCrossfadeEngine {
     required int startPositionMs,
     required int crossfadeDurationMs,
   }) async {
+    if (runId != _runId) return;
     // 4.1.1 Look up the two BPMs.
     final bpmA = await _db.getTrackBpm(outgoing.id);
     final bpmB = await _db.getTrackBpm(incoming.id);
@@ -247,7 +261,9 @@ class DspCrossfadeEngine {
     // AudioPlayer for the overlap window. After the crossfade
     // finishes, the engine hands playerB back to the audio
     // handler / mixer as the new primary.
+    final playerA = _mixer.player;
     final playerB = EqualizerService.createPlayer();
+    var swapped = false;
     try {
       final source = await _mixer.buildSourceFor(incoming);
       final concatenationB = ConcatenatingAudioSource(children: [source]);
@@ -258,16 +274,26 @@ class DspCrossfadeEngine {
       // 4.3 Bar-quantized beat alignment. We must respect the
       // runId token so a user-driven manual skip during the
       // bar-wait window cancels the crossfade cleanly.
-      final delayMs = _computeBarDelayMs(
-        currentBpm: bpmA,
-        currentPositionMs: startPositionMs,
+      // Never run past the end of the outgoing song: if it ends
+      // first, its player moves on by itself and the swap fights it.
+      final remainingMs = _remainingMs(playerA);
+      crossfadeDurationMs = fitCrossfadeMs(
+        requestedMs: crossfadeDurationMs,
+        remainingMs: remainingMs,
       );
+      var delayMs = _computeBarDelayMs(
+        currentBpm: bpmA,
+        currentPositionMs: playerA.position.inMilliseconds,
+      );
+      if (remainingMs != null &&
+          delayMs + crossfadeDurationMs > remainingMs - kEndMarginMs) {
+        delayMs = 0;
+      }
       AppLogger.log('bar-quantized delay: ${delayMs}ms', name: _logTag);
       if (delayMs > 0) {
         await Future<void>.delayed(Duration(milliseconds: delayMs));
         if (runId != _runId) {
           AppLogger.log('superseded during bar-wait; abort', name: _logTag);
-          await _safeDisposePlayer(playerB);
           return;
         }
       }
@@ -278,19 +304,20 @@ class DspCrossfadeEngine {
       // has actually entered the playing state before we start
       // ramping volume — otherwise the first few setVolume
       // calls land on a still-idle player and are dropped.
-      await playerB.play();
-      if (runId != _runId) {
-        await _safeDisposePlayer(playerB);
-        return;
-      }
-      final playerA = _mixer.player;
+      // play() completes only when playback stops, so it isn't
+      // awaited; wait until the player reports it is playing.
+      unawaited(playerB.play());
+      await playerB.playerStateStream
+          .firstWhere((st) =>
+              st.playing && st.processingState == ProcessingState.ready)
+          .timeout(const Duration(seconds: 8));
+      if (runId != _runId) return;
 
       var elapsedMs = 0;
       final stopwatch = Stopwatch()..start();
       while (elapsedMs < crossfadeDurationMs) {
-        if (runId != _runId) {
+        if (runId != _runId || !identical(_mixer.player, playerA)) {
           AppLogger.log('superseded mid-crossfade; abort', name: _logTag);
-          await _safeDisposePlayer(playerB);
           return;
         }
         final t = elapsedMs / crossfadeDurationMs;
@@ -348,6 +375,7 @@ class DspCrossfadeEngine {
       await playerA.setAudioSource(
         ConcatenatingAudioSource(children: []),
       );
+      swapped = true;
       await _audioHandler.replacePlayer(playerB);
       await _mixer.adoptPlayer(playerB, incoming);
 
@@ -360,7 +388,7 @@ class DspCrossfadeEngine {
       // exactly 1.0 to drop floating-point drift.
       var rampElapsedMs = 0;
       while (rampElapsedMs < kNormalizeRamp.inMilliseconds) {
-        if (runId != _runId) return;
+        if (runId != _runId) break;
         final t = rampElapsedMs / kNormalizeRamp.inMilliseconds;
         final interpolated = rate + (t * (1.0 - rate));
         await playerB.setSpeed(interpolated);
@@ -372,14 +400,43 @@ class DspCrossfadeEngine {
           name: _logTag);
     } catch (e, st) {
       AppLogger.log('crossfade pipeline error: $e\n$st', name: _logTag);
-      // Only clean up playerB if the swap hasn't happened yet.
-      // If adoptPlayer succeeded, playerB is now the primary
-      // player and disposing it would kill all audio.
-      if (runId == _runId) {
-        await _safeDisposePlayer(playerB);
-      }
       rethrow;
+    } finally {
+      if (!swapped) {
+        // The swap never happened: drop playerB and make sure the
+        // song still playing can be heard. Leaving playerA faded
+        // out is what made music play on in silence.
+        await _safeDisposePlayer(playerB);
+        try {
+          if (identical(_mixer.player, playerA)) await playerA.setVolume(1.0);
+        } catch (_) {}
+      } else {
+        try {
+          await playerB.setVolume(1.0);
+          await playerB.setSpeed(1.0);
+        } catch (_) {}
+      }
     }
+  }
+
+  /// Time left in [player]'s current song, when known.
+  static int? _remainingMs(AudioPlayer player) {
+    final d = player.duration;
+    if (d == null) return null;
+    return d.inMilliseconds - player.position.inMilliseconds;
+  }
+
+  /// Leaves this much of the outgoing song after the crossfade.
+  static const int kEndMarginMs = 600;
+
+  /// The crossfade length that fits: the requested length (3–10 s),
+  /// shortened so it ends before the outgoing song does.
+  static int fitCrossfadeMs({required int requestedMs, required int? remainingMs}) {
+    var ms = requestedMs.clamp(3000, kCrossfadeDuration.inMilliseconds);
+    if (remainingMs != null) {
+      ms = math.min(ms, remainingMs - kEndMarginMs);
+    }
+    return math.max(ms, 1000);
   }
 
   // -------------------------------------------------------------------------

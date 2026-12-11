@@ -106,6 +106,50 @@ class AnchoredDj {
   static const int unverifiedRadioDepth = 25;
   static const double unverifiedDiscount = 0.5;
 
+  /// Songs more than this many years from the anchor's don't follow it
+  /// (except in Deep cuts), when both years are known.
+  static const int maxYearGap = 15;
+
+  /// Genres only older acts are filed under. An artist carrying one, and
+  /// none of [_modernMarkers], is an older act.
+  static const Set<String> _oldEraMarkers = {
+    'burger highlife', 'guitar band highlife', 'palmwine highlife',
+    'adowa', 'adadamu', 'afrobeat (fela)', 'juju', 'apala', 'sakara',
+    'motown', 'disco', 'classic rock', 'rock and roll', 'rockabilly',
+    'doo-wop', 'bebop', 'swing', 'big band', 'delta blues', 'mbaqanga',
+  };
+  static const Set<String> _modernMarkers = {
+    'afrobeats', 'ghana afrobeats', 'afro-fusion', 'afroswing', 'amapiano',
+    'drill', 'asakaa', 'trap', 'alte',
+  };
+
+  /// Whether [genres] mark an older act (Daddy Lumba, Amakye Dede, Motown).
+  static bool isOldEra(List<String> genres) {
+    var old = false;
+    for (final g in genres) {
+      final k = g.trim().toLowerCase();
+      if (_modernMarkers.contains(k)) return false;
+      if (_oldEraMarkers.contains(k) || k.startsWith('classic ')) old = true;
+    }
+    return old;
+  }
+
+  /// Whether [t] is from another era than the anchor: an older act after a
+  /// current one, or a song [maxYearGap] years apart. Deep cuts and Time
+  /// travel are about other eras, so callers skip this for them.
+  static bool outOfEra({
+    required List<String> anchorGenres,
+    required int? anchorYear,
+    required List<String> genres,
+    required int? year,
+  }) {
+    if (!isOldEra(anchorGenres) && isOldEra(genres)) return true;
+    if (anchorYear != null && year != null && anchorYear > 0 && year > 0) {
+      return (anchorYear - year).abs() > maxYearGap;
+    }
+    return false;
+  }
+
   final List<String> _artists = <String>[]; // newest first
   final Queue<String> _ids = Queue<String>();
   final Queue<String> _keys = Queue<String>();
@@ -261,6 +305,10 @@ class AnchoredDj {
           if (proximity(previousGenres, profile.genres) < minFlowGenre) continue;
         }
         score *= toAnchor;
+        if (mode != AutoDJMode.deepCuts &&
+            outOfEra(anchorGenres: a.genres, anchorYear: a.year, genres: profile.genres, year: t.year)) {
+          continue;
+        }
         final region = regionScore(a.country, profile.country);
         if (region < sameRegion && !leave) continue;
         score *= region;
@@ -269,6 +317,10 @@ class AnchoredDj {
         // never twice running.
         final at = anchorRadio.indexOf(t.id);
         if (at < 0 || at > unverifiedRadioDepth || previousUnverified) continue;
+        if (mode != AutoDJMode.deepCuts &&
+            outOfEra(anchorGenres: a.genres, anchorYear: a.year, genres: const [], year: t.year)) {
+          continue;
+        }
         score *= unverifiedDiscount;
       }
 

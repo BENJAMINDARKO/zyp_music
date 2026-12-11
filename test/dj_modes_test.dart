@@ -22,6 +22,9 @@ void main() {
     'bob marley': DjProfile(['Reggae'], 'JM'),
     'drake': DjProfile(['Afrobeats', 'Hip Hop'], 'CA'),
     'dolly parton': DjProfile(['Country'], 'US'),
+    'fameye': DjProfile(['Highlife', 'Modern Highlife', 'Afrobeats'], 'GH'),
+    'daddy lumba': DjProfile(['Burger Highlife', 'Highlife', 'Modern Highlife'], 'GH'),
+    'amakye dede': DjProfile(['Highlife', 'Guitar Band Highlife', 'Adowa'], 'GH'),
   };
   const neighbors = <String, Map<String, double>>{
     'Highlife': {'Afrobeats': 0.8},
@@ -275,6 +278,39 @@ void main() {
       for (var i = 1; i < got.length; i++) {
         expect(AnchoredDj.leadArtist(got[i].author), isNot(AnchoredDj.leadArtist(got[i - 1].author)));
       }
+    }
+  });
+
+  test('Older acts never follow a current artist, except in Deep cuts', () {
+    final olds = [for (var i = 0; i < 6; i++) ...[song('Daddy Lumba'), song('Amakye Dede')]];
+    final cands = [...olds, ...pool];
+    for (final mode in [AutoDJMode.similarSongs, AutoDJMode.smartDj]) {
+      for (var seed = 0; seed < 20; seed++) {
+        for (final t in session(mode, song('Fameye'), seed, candidates: cands)) {
+          expect(AnchoredDj.isOldEra(genresOf(t)), isFalse, reason: '${t.author} in $mode');
+        }
+      }
+    }
+    var deepOld = 0;
+    for (var seed = 0; seed < 20; seed++) {
+      deepOld += session(AutoDJMode.deepCuts, song('Fameye'), seed, candidates: cands)
+          .where((t) => AnchoredDj.isOldEra(genresOf(t)))
+          .length;
+    }
+    expect(deepOld, greaterThan(0));
+    // An older anchor may still lead to its peers.
+    final got = session(AutoDJMode.similarSongs, song('Daddy Lumba'), 1, candidates: cands);
+    expect(got.any((t) => t.author == 'Amakye Dede'), isTrue);
+  });
+
+  test('Songs far from the anchor year are passed over', () {
+    final start = song('KiDi', year: 2022);
+    final cands = [song('Kuami Eugene', year: 1998), song('Kuami Eugene', year: 2021)];
+    for (var seed = 0; seed < 10; seed++) {
+      final dj = newDj(seed)..lockAnchor(anchorFor(start));
+      final pick = dj.pick(
+          mode: AutoDJMode.similarSongs, candidates: cands, previous: start, profileOf: profileOf);
+      expect(pick?.year, 2021);
     }
   });
 

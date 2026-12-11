@@ -13,7 +13,11 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
 
         var onMonoTrackEncountered: (() -> Unit)? = null
 
+        /** The listener's setting, so a player made later (a crossfade) starts with it. */
+        @Volatile private var sharedFactor = 0.0f
+
         fun broadcastVocalReduction(factor: Float) {
+            sharedFactor = factor.coerceIn(0.0f, 1.0f)
             for (proc in activeProcessors) {
                 proc.setVocalReduction(factor)
             }
@@ -24,7 +28,7 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
     @Volatile private var inputEnded = false
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
 
-    @Volatile var vocalReductionFactor = 0.0f
+    @Volatile var vocalReductionFactor = sharedFactor
     var onMonoTrackEncountered: (() -> Unit)? = null
 
     private var b0 = 0.0; private var b1 = 0.0; private var b2 = 0.0
@@ -54,6 +58,7 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
         setupHighPassFilter(cutoffFreq = 90.0, sampleRate = sampleRateDouble)
         rampStepPerSample = 1.0 / (RAMP_TIME_SECONDS * sampleRateDouble)
         this.onMonoTrackEncountered = Companion.onMonoTrackEncountered
+        vocalReductionFactor = sharedFactor
         activeProcessors.addIfAbsent(this)
         return inputAudioFormat
     }
