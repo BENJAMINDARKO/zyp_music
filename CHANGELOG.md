@@ -1,3 +1,20 @@
+## [1.4.4] - 2026-12-11
+
+### Added
+- **ZYP redesign and story recap**: New look across the app, a story-style listening recap, and tempo/energy analysis of songs.
+- **Anchored Auto DJ**: Auto DJ modes stay anchored to the song you started from, look 10 songs ahead, and offer artist mood mixes.
+- **Artist learning**: Unknown artists are learned in the background and the artist matrix syncs daily.
+- **Smart DJ scratch cuts**: Smart DJ can switch songs with a scratch, sometimes mid-song.
+- **Similar Songs by default**: Tapping a song starts Similar Songs. Tapping a song in a playlist or album asks whether to play the list or similar songs.
+- **Mode switch restarts the queue**: Changing the Auto DJ mode clears what's queued and picks new songs from the current one. A song that's nearly over plays once more first.
+- **Vocal remover icon**: A singing head with the voice struck through.
+
+### Fixed
+- **Crossfade silence**: Music no longer keeps "playing" in silence after a crossfade.
+- **Mono songs**: The vocal remover no longer stops mono songs from playing, and its removal is cleaner.
+- **Missing cover art**: Cached songs without a cover, or with a cover link that stopped working, now show the song's YouTube cover.
+- **Music videos in playlists**: Playlists and Auto DJ play the YouTube Music song version instead of the music video.
+
 ## [1.4.3] - 2026-07-18
 
 ### Added
