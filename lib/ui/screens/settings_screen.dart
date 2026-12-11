@@ -1,3 +1,5 @@
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -1030,22 +1032,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           padding: const EdgeInsets.all(22),
           child: Column(
             children: [
-              Container(
-                width: 116,
-                height: 86,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(ZypRadius.surface),
-                  color: ZypColors.accent,
-                ),
-                alignment: Alignment.center,
-                child: const Text(
-                  'Z',
-                  style: TextStyle(
-                    color: ZypColors.text,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
+              SvgPicture.asset(
+                'assets/branding/zyp-music-icon.svg',
+                width: 112,
+                height: 112,
+                semanticsLabel: 'ZYP Music logo',
               ),
               const SizedBox(height: 22),
               const Text(
@@ -1056,11 +1047,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 7),
-              Text(
-                'Version 1.3.1',
-                style: TextStyle(
-                  fontSize: 14,
-                  color: ZypColors.text2,
+              FutureBuilder<PackageInfo>(
+                future: PackageInfo.fromPlatform(),
+                builder: (context, snap) => Text(
+                  snap.hasData ? 'Version ${snap.data!.version}' : ' ',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: ZypColors.text2,
+                  ),
                 ),
               ),
               const SizedBox(height: 22),
@@ -1092,7 +1086,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               SettingRow(
                 title: 'Benjamin Akuffo Darko',
                 subtitle: 'Lead developer and creator',
-                right: const Icon(PhosphorIconsRegular.user, color: ZypColors.text2),
+                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
+                onTap: () async {
+                  final uri = Uri.parse('https://github.com/BENJAMINDARKO');
+                  if (await canLaunchUrl(uri)) {
+                    await launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
               ),
               SettingRow(
                 title: 'Antwi Isaac Benoah',

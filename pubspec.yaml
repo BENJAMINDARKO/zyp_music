@@ -82,6 +82,7 @@ flutter:
     - assets/logo.png
     - assets/icon.png
     - assets/branding/zyp-music-mark.svg
+    - assets/branding/zyp-music-icon.svg
     - assets/data/genre_normalization.json
     - assets/data/genre_proximity_matrix.json
     - assets/data/country_to_region.json
