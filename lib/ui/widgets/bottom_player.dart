@@ -25,6 +25,7 @@ import 'custom_audio_seekbar.dart';
 import 'seekbar_connector.dart';
 import '../../core/navigation/navigator_key.dart';
 import "../../core/utils/thumbnail_url.dart";
+import 'cover_fallback.dart';
 
 class PrismCapsuleProgressPainter extends CustomPainter {
   PrismCapsuleProgressPainter({required this.progress});
@@ -321,11 +322,17 @@ class BottomPlayer extends StatelessWidget {
                                 width: 56,
                                 height: 56,
                                 fit: BoxFit.cover,
-                                errorWidget: (context, url, error) => Container(
+                                errorWidget: (context, url, error) => CoverFallback(
+                                  trackId: track.id,
+                                  failedUrl: url,
                                   width: 56,
                                   height: 56,
-                                  color: Colors.grey[800],
-                                  child: const Icon(PhosphorIconsRegular.musicNote),
+                                  placeholder: Container(
+                                    width: 56,
+                                    height: 56,
+                                    color: Colors.grey[800],
+                                    child: const Icon(PhosphorIconsRegular.musicNote),
+                                  ),
                                 ),
                               )
                             : Container(
@@ -539,7 +546,7 @@ class BottomPlayer extends StatelessWidget {
                                   width: 50,
                                   height: 50,
                                   fit: BoxFit.cover,
-                                  errorWidget: (_, __, ___) => _buildArtPlaceholder(context),
+                                  errorWidget: (_, url, __) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _buildArtPlaceholder(context)),
                                 )
                               : _buildArtPlaceholder(context),
                         ),

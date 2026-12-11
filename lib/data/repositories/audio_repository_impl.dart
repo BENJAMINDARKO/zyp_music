@@ -813,7 +813,7 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
     if (entry == null) return track;
     final needsTitle = track.title == 'Unknown' || track.title == 'Unknown Track' || track.title.isEmpty;
     final needsAuthor = track.author == null || track.author!.isEmpty || track.author == 'Unknown';
-    final needsThumbnail = track.thumbnailUrl == null || track.thumbnailUrl!.isEmpty;
+    final needsThumbnail = track.rawThumbnailUrl == null || track.rawThumbnailUrl!.trim().isEmpty;
     if (!needsTitle && !needsAuthor && !needsThumbnail) return track;
     return track.copyWith(
       title: needsTitle && entry.title != null && entry.title!.isNotEmpty && entry.title != 'Unknown' ? entry.title : null,

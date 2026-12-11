@@ -15,6 +15,7 @@ import '../track_download_icon.dart';
 import '../track_export_icon.dart';
 import '../track_context_menu.dart';
 import '../aurora_glass.dart';
+import '../cover_fallback.dart';
 
 class DetailTrackRow extends StatelessWidget {
   final int index;
@@ -81,7 +82,7 @@ class DetailTrackRow extends StatelessWidget {
                               width: 50,
                               height: 50,
                               fit: BoxFit.cover,
-                              errorWidget: (_, __, ___) => _fallbackArt(),
+                              errorWidget: (_, url, __) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _fallbackArt()),
                             )
                           : _fallbackArt(),
                       // Subtle glow on active track

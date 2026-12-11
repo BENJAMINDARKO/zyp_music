@@ -11,6 +11,7 @@ import '../../../core/utils/thumbnail_url.dart';
 import '../playing_track_mask.dart';
 import '../explicit_icon.dart';
 import '../track_context_menu.dart';
+import '../cover_fallback.dart';
 
 class AuroraTrackRow extends StatelessWidget {
   final Track track;
@@ -52,7 +53,7 @@ class AuroraTrackRow extends StatelessWidget {
                         width: 48,
                         height: 48,
                         fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _fallbackArt(),
+                        errorWidget: (_, url, __) => CoverFallback(trackId: track.id, failedUrl: url, width: 48, height: 48, placeholder: _fallbackArt()),
                       )
                     : _fallbackArt(),
               ),

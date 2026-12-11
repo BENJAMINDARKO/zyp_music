@@ -23,6 +23,7 @@ import '../widgets/bottom_player.dart';
 import "../../core/utils/thumbnail_url.dart";
 import '../widgets/playing_track_mask.dart';
 import '../widgets/explicit_icon.dart';
+import '../widgets/cover_fallback.dart';
 
 class SearchScreen extends StatefulWidget {
   final String initialQuery;
@@ -208,9 +209,15 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorWidget: (context, url, error) => Container(
-                        width: 48, height: 48, color: Colors.grey[800],
-                        child: const Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3),
+                      errorWidget: (context, url, error) => CoverFallback(
+                        trackId: track.id,
+                        failedUrl: url,
+                        width: 48,
+                        height: 48,
+                        placeholder: Container(
+                          width: 48, height: 48, color: Colors.grey[800],
+                          child: const Icon(PhosphorIconsRegular.musicNote, color: ZypColors.text3),
+                        ),
                       ),
                     )
                   : Container(

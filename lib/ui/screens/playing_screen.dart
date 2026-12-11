@@ -35,6 +35,7 @@ import '../../core/services/vocal_remover_service.dart';
 import 'equalizer_screen.dart';
 import '../widgets/animated_eq_mini_curve.dart';
 import "../../core/utils/thumbnail_url.dart";
+import '../widgets/cover_fallback.dart';
 
 class PlayingScreen extends StatefulWidget {
   final bool initialLyricsMode;
@@ -1772,7 +1773,7 @@ class QueueRow extends StatelessWidget {
                       ? CachedNetworkImage(
                           imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 200),
                           fit: BoxFit.cover,
-                          errorWidget: (_, _, _) => _fallbackCover(),
+                          errorWidget: (_, url, _) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _fallbackCover()),
                         )
                       : _fallbackCover(),
                 ),

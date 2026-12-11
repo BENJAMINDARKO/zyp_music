@@ -21,6 +21,7 @@ import '../../ui/screens/playlist_screen.dart';
 import "../screens/artist_screen.dart";
 import "../../core/utils/thumbnail_url.dart";
 import 'playing_track_mask.dart';
+import 'cover_fallback.dart';
 
 class TrackCard extends StatelessWidget {
   final Track track;
@@ -68,7 +69,7 @@ class TrackCard extends StatelessWidget {
                               child: CachedNetworkImage(
                                 imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                                 fit: BoxFit.cover,
-                                errorWidget: (_, __, ___) => _fallbackIcon(),
+                                errorWidget: (_, url, __) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _fallbackIcon()),
                               ),
                             )
                           : _fallbackIcon(),

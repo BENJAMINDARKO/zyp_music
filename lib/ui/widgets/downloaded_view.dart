@@ -6,6 +6,7 @@ import '../../presentation/providers/player_provider.dart';
 import '../../core/utils/format_duration.dart';
 import 'playing_track_mask.dart';
 import 'explicit_icon.dart';
+import 'cover_fallback.dart';
 
 class DownloadedView extends StatefulWidget {
   const DownloadedView({super.key});
@@ -72,7 +73,13 @@ class _DownloadedViewState extends State<DownloadedView> {
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _placeholderThumbnail(context),
+                      errorBuilder: (_, __, ___) => CoverFallback(
+                        trackId: track.id,
+                        failedUrl: track.thumbnailUrl!,
+                        width: 48,
+                        height: 48,
+                        placeholder: _placeholderThumbnail(context),
+                      ),
                     )
                   : _placeholderThumbnail(context),
             ),

@@ -7,6 +7,7 @@ import '../../presentation/providers/player_provider.dart';
 import 'apple_music_sheet.dart';
 import 'package:mini_music_visualizer/mini_music_visualizer.dart';
 import "../../core/utils/thumbnail_url.dart";
+import 'cover_fallback.dart';
 
 class MiniplayerQueueView extends StatelessWidget {
   const MiniplayerQueueView({super.key});
@@ -43,10 +44,16 @@ class MiniplayerQueueView extends StatelessWidget {
                                   width: 48,
                                   height: 48,
                                   fit: BoxFit.cover,
-                                  errorWidget: (_, __, ___) => Container(
-                                    width: 48, height: 48,
-                                    color: Colors.grey[800],
-                                    child: Icon(PhosphorIconsRegular.musicNote, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)),
+                                  errorWidget: (_, url, __) => CoverFallback(
+                                    trackId: t.id,
+                                    failedUrl: url,
+                                    width: 48,
+                                    height: 48,
+                                    placeholder: Container(
+                                      width: 48, height: 48,
+                                      color: Colors.grey[800],
+                                      child: Icon(PhosphorIconsRegular.musicNote, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)),
+                                    ),
                                   ),
                                 )
                               : Container(

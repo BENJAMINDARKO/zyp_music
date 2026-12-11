@@ -32,6 +32,7 @@ import '../../domain/repositories/audio_repository.dart';
 import '../../domain/repositories/playlist_repository.dart';
 import '../../services/playback_session.dart';
 import 'settings_provider.dart';
+import '../../core/services/song_version_resolver.dart';
 import '../../service/audio_handler.dart';
 
 /// Phase 5: outcome of the cold-start path inside
@@ -134,6 +135,35 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// the routing service — no live database references
   /// cross the isolate boundary into the engine.
   PlaylistRepository? _playlistRepository;
+
+  /// Plays the YouTube Music song instead of a music video when a
+  /// playlist or Auto DJ hands us a video.
+  SongVersionResolver? _songVersionsCache;
+  SongVersionResolver? get _songVersions {
+    final repo = _playlistRepository;
+    if (repo == null) return null;
+    return _songVersionsCache ??= SongVersionResolver(searchSongs: repo.searchTracks);
+  }
+
+  /// Puts [song] in the queue where [original] was.
+  void _swapInQueue(Track original, Track song) {
+    if (song.id == original.id) return;
+    final i = _queue.indexWhere((t) => t.id == original.id);
+    if (i == -1) return;
+    _queue[i] = song.copyWith(index: _queue[i].index);
+    notifyListeners();
+  }
+
+  /// Looks up the song version of the next song while this one plays,
+  /// so the switch is ready (and instant) when the next song starts.
+  Future<void> _prepareNextSongVersion() async {
+    final versions = _songVersions;
+    final i = _currentIndex + 1;
+    if (versions == null || i < 0 || i >= _queue.length) return;
+    final next = _queue[i];
+    final song = await versions.resolve(next, timeout: const Duration(seconds: 8));
+    _swapInQueue(next, song);
+  }
 
   /// Tracks whether the bootstrap-fusion cache has been
   /// populated for the current session. Prevents redundant
@@ -502,7 +532,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (entry == null) return track;
       final needsTitle = track.title == 'Unknown' || track.title == 'Unknown Track' || track.title.isEmpty;
       final needsAuthor = track.author == null || track.author!.isEmpty || track.author == 'Unknown';
-      final needsThumbnail = track.thumbnailUrl == null || track.thumbnailUrl!.isEmpty;
+      final needsThumbnail = track.rawThumbnailUrl == null || track.rawThumbnailUrl!.trim().isEmpty;
       if (!needsTitle && !needsAuthor && !needsThumbnail) return track;
       return track.copyWith(
         title: needsTitle && entry.title != null && entry.title!.isNotEmpty && entry.title != 'Unknown' ? entry.title : null,
@@ -515,9 +545,17 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // 1. If we have a next song in the manual queue, return it
       if (_currentIndex + 1 < _queue.length) {
         final nextTrack = _queue[_currentIndex + 1];
-        final enriched = enrichFromTracker(nextTrack);
+        var enriched = enrichFromTracker(nextTrack);
+        final versions = _songVersions;
+        if (versions != null) {
+          final song = await versions.resolve(enriched, timeout: const Duration(seconds: 5));
+          if (song.id != enriched.id) {
+            _swapInQueue(nextTrack, song);
+            enriched = song;
+          }
+        }
         AppLogger.log(
-          'nextTrackResolver: resolved from manual queue: ${nextTrack.id} ("${nextTrack.title}")',
+          'nextTrackResolver: resolved from manual queue: ${enriched.id} ("${enriched.title}")',
           name: 'PlayerProvider',
         );
         return enriched;
@@ -526,7 +564,11 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (_baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off) {
         final nextTrack = await _queueManager?.generateNextAutoDJTrack(current);
         if (nextTrack != null) {
-          final enriched = enrichFromTracker(nextTrack);
+          var enriched = enrichFromTracker(nextTrack);
+          final versions = _songVersions;
+          if (versions != null) {
+            enriched = await versions.resolve(enriched, timeout: const Duration(seconds: 5));
+          }
           AppLogger.log(
             'nextTrackResolver: resolved via Auto DJ base=${_baseAutoDJMode.name} smart=${_smartAutoDJMode.name}: ${nextTrack.id} ("${nextTrack.title}")',
             name: 'PlayerProvider',
@@ -1925,11 +1967,22 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
 
+      final versions = _songVersions;
+      if (versions != null &&
+          (SongVersionResolver.looksLikeVideo(actualTrack) || versions.isKnown(actualTrack.id))) {
+        final song = await versions.resolve(actualTrack, timeout: const Duration(seconds: 3));
+        if (song.id != actualTrack.id) {
+          _swapInQueue(actualTrack, song);
+          actualTrack = song;
+        }
+      }
+
       if (superseded()) return;
       _currentTrack = actualTrack;
       _position = effectiveStartAt ?? Duration.zero;
       _bufferedPosition = Duration.zero;
       _addToRecentlyPlayed(actualTrack);
+      unawaited(_prepareNextSongVersion());
 
       // Push the new track's MediaItem immediately, before any await
       // suspension points. This sets _pendingMediaItemId in the handler

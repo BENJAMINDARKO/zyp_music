@@ -17,7 +17,24 @@ class SourceRef {
 class Track {
   final String id;
   final String title;
-  final String? thumbnailUrl;
+
+  /// The cover link the song came with, if any.
+  final String? rawThumbnailUrl;
+
+  /// The song's cover. A song saved without one (older cache entries,
+  /// stubs) falls back to the cover YouTube keeps for its video, so a
+  /// song always has artwork.
+  String? get thumbnailUrl {
+    final raw = rawThumbnailUrl;
+    if (raw != null && raw.trim().isNotEmpty) return raw;
+    return youtubeCoverFor(id);
+  }
+
+  static final RegExp _videoId = RegExp(r'^[A-Za-z0-9_-]{11}$');
+
+  /// YouTube's own cover for a video id, or null if [id] isn't one.
+  static String? youtubeCoverFor(String id) =>
+      _videoId.hasMatch(id) ? 'https://i.ytimg.com/vi/$id/hqdefault.jpg' : null;
 
   /// Track duration in seconds, nullable.
   ///
@@ -81,7 +98,7 @@ class Track {
   const Track({
     required this.id,
     required this.title,
-    this.thumbnailUrl,
+    String? thumbnailUrl,
     this.duration,
     this.author,
     this.albumId,
@@ -95,7 +112,7 @@ class Track {
     this.genre,
     this.bpm,
     this.country,
-  });
+  }) : rawThumbnailUrl = thumbnailUrl;
 
   Track copyWith({
     String? id,
@@ -118,7 +135,7 @@ class Track {
     return Track(
       id: id ?? this.id,
       title: title ?? this.title,
-      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      thumbnailUrl: thumbnailUrl ?? rawThumbnailUrl,
       duration: duration ?? this.duration,
       author: author ?? this.author,
       albumId: albumId ?? this.albumId,
