@@ -1,3 +1,8 @@
+## [1.4.5] - 2026-12-11
+
+### Fixed
+- **About page**: Shows the ZYP Music logo and the installed app version, and the creator's name links to their GitHub profile.
+
 ## [1.4.4] - 2026-12-11
 
 ### Added
