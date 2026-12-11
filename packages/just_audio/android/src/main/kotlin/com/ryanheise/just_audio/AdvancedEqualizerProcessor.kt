@@ -72,9 +72,12 @@ class AdvancedEqualizerProcessor : AudioProcessor {
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
         val channels = inputAudioFormat.channelCount
-        if (channels < 1 || channels > 2) {
+        if (channels < 1 || channels > 2 ||
+            inputAudioFormat.encoding != androidx.media3.common.C.ENCODING_PCM_16BIT) {
+            // Pass through. Throwing here would make ExoPlayer refuse the song.
             isActive = false
-            throw UnhandledAudioFormatException(inputAudioFormat)
+            activeProcessors.remove(this)
+            return AudioFormat.NOT_SET
         }
         channelCount = channels
         sampleRate = inputAudioFormat.sampleRate.toDouble()

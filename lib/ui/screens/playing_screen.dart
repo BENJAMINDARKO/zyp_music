@@ -15,6 +15,7 @@ import '../../core/constants/repeat_mode.dart' as repeat;
 import '../../domain/entities/video.dart';
 import '../widgets/auto_dj_mode_picker.dart';
 import '../widgets/synced_lyrics_widget.dart';
+import '../widgets/vocal_remover_icon.dart';
 import '../widgets/single_line_lyrics_widget.dart';
 import '../widgets/lyrics_timing_slider.dart';
 import '../widgets/playback_speed_selector.dart';
@@ -536,7 +537,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                     ),
                   ),
                   Text(
-                    '${(reduction * 100).toStringAsFixed(0)}%',
+                    reduction == 0 ? 'Off' : '${(reduction * 100).round()}%',
                     style: const TextStyle(
                       fontSize: 13,
                       color: ZypColors.text2,
@@ -549,7 +550,8 @@ class _PlayingScreenState extends State<PlayingScreen>
                 const Padding(
                   padding: EdgeInsets.only(top: 2),
                   child: Text(
-                    'Not available: this track is mono.',
+                    "This song is mono, so its voice can't be separated. "
+                    'Your level applies from the next stereo song.',
                     style: TextStyle(fontSize: 13, color: ZypColors.text3),
                   ),
                 ),
@@ -557,9 +559,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                 value: reduction,
                 semanticFormatterCallback: (v) =>
                     '${(v * 100).round()} percent',
-                onChanged: isMono
-                    ? null
-                    : (val) => VocalRemoverService().setVocalReduction(val),
+                onChanged: (val) => VocalRemoverService().setVocalReduction(val),
               ),
             ],
           );
@@ -1438,24 +1438,41 @@ class _PlayingScreenState extends State<PlayingScreen>
                   _longPressTimer?.cancel();
                   _longPressTimer = null;
                 },
-                child: IgnorePointer(
-                  child: IconButton(
-                    icon: AnimatedBuilder(
-                      animation: VocalRemoverService(),
-                      builder: (context, _) {
-                        final isActive = VocalRemoverService().vocalReductionFactor > 0.0;
-                        return Icon(
-                          isActive ? PhosphorIconsFill.waveform : PhosphorIconsRegular.waveform,
-                          color: isActive
-                              ? Theme.of(context).colorScheme.primary
-                              : ZypColors.text2,
-                          size: actionIconSize,
-                        );
-                      }
-                    ),
-                    onPressed: () {},
-                    tooltip: 'Vocal remover',
-                  ),
+                child: AnimatedBuilder(
+                  animation: VocalRemoverService(),
+                  builder: (context, _) {
+                    final level = VocalRemoverService().vocalReductionFactor;
+                    final isActive = level > 0.0;
+                    return Semantics(
+                      button: true,
+                      label: 'Vocal remover',
+                      value: isActive
+                          ? 'Voice down ${(level * 100).round()} percent'
+                          : 'Off',
+                      hint: 'Opens the voice level. Hold to turn off.',
+                      onTap: () {
+                        _resetLyricsExpansionTimer();
+                        setState(() {
+                          _showVocal = !_showVocal;
+                          if (_showVocal) _showEq = false;
+                        });
+                      },
+                      excludeSemantics: true,
+                      child: IgnorePointer(
+                        child: IconButton(
+                          icon: VocalRemoverIcon(
+                            size: actionIconSize,
+                            active: isActive,
+                            color: isActive
+                                ? Theme.of(context).colorScheme.primary
+                                : ZypColors.text2,
+                          ),
+                          onPressed: () {},
+                          tooltip: 'Vocal remover',
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
               IconButton(

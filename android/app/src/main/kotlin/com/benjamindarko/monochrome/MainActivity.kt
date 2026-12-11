@@ -26,21 +26,22 @@ class MainActivity : AudioServiceFragmentActivity() {
             }
         }
 
-        com.ryanheise.just_audio.AdvancedVocalRemoverProcessor.onMonoTrackEncountered = {
+        val vocalChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/vocal_control")
+        com.ryanheise.just_audio.AdvancedVocalRemoverProcessor.onChannelCount = { channels ->
             runOnUiThread {
-                val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/vocal_control")
-                ch.invokeMethod("onMonoTrack", null)
+                try { vocalChannel.invokeMethod("onChannelCount", channels) } catch (_: Exception) {}
             }
         }
-
-        val vocalChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/vocal_control")
         vocalChannel.setMethodCallHandler { call, result ->
-            if (call.method == "setVocalReduction") {
-                val factor = call.argument<Double>("factor")?.toFloat() ?: 0.0f
-                com.ryanheise.just_audio.AdvancedVocalRemoverProcessor.broadcastVocalReduction(factor)
-                result.success(null)
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "setVocalReduction" -> {
+                    val factor = (call.argument<Number>("factor") ?: 0.0).toFloat()
+                    com.ryanheise.just_audio.AdvancedVocalRemoverProcessor.broadcastVocalReduction(factor)
+                    result.success(null)
+                }
+                "getVocalReduction" -> result.success(
+                    com.ryanheise.just_audio.AdvancedVocalRemoverProcessor.currentVocalReduction().toDouble())
+                else -> result.notImplemented()
             }
         }
 
