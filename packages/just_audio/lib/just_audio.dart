@@ -1062,6 +1062,9 @@ class AudioPlayer {
     await (await _platform).setSpeed(SetSpeedRequest(speed: speed));
   }
 
+  /// Identifies this player on the native side.
+  String get id => _id;
+
   /// Sets the factor by which pitch will be shifted.
   Future<void> setPitch(final double pitch) async {
     if (_disposed) return;

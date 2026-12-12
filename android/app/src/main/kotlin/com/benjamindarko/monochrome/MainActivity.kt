@@ -49,6 +49,23 @@ class MainActivity : AudioServiceFragmentActivity() {
         val analysisExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/audio_features")
             .setMethodCallHandler { call, result ->
+                if (call.method == "beatGrid") {
+                    val file = call.argument<String>("path")
+                    val bpm = call.argument<Number>("bpm")?.toDouble()
+                    if (file == null || bpm == null) { result.success(null); return@setMethodCallHandler }
+                    val startMs = call.argument<Number>("startMs")?.toLong() ?: 0L
+                    val lengthMs = call.argument<Number>("lengthMs")?.toLong() ?: 40_000L
+                    analysisExecutor.execute {
+                        val g = AudioFeatureAnalyzer.beatGrid(file, startMs, lengthMs, bpm)
+                        runOnUiThread {
+                            result.success(g?.let {
+                                mapOf("bpm" to it.bpm, "beatMs" to it.beatMs,
+                                    "barMs" to it.barMs, "confidence" to it.confidence)
+                            })
+                        }
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "analyze") { result.notImplemented(); return@setMethodCallHandler }
                 val path = call.argument<String>("path")
                 if (path == null) { result.success(null); return@setMethodCallHandler }

@@ -315,7 +315,12 @@ class MusicAudioHandler extends BaseAudioHandler {
     playbackState.add(newState);
   }
 
+  /// True while a DJ mix retires the player it is replacing. That player
+  /// reports "completed" as it is emptied, which isn't the music ending.
+  bool handingOver = false;
+
   void _onProcessingState(ProcessingState state) {
+    if (handingOver) return;
     if (state == ProcessingState.completed && _queue.isEmpty && _currentIndex == null) {
       stop();
     }

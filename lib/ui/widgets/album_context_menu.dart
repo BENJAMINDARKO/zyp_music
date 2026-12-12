@@ -4,9 +4,11 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/video.dart';
+import '../../presentation/providers/settings_provider.dart';
 import '../../presentation/providers/player_provider.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/download_provider.dart';
+import 'export_actions.dart';
 import 'auto_dj_mode_picker.dart';
 import 'apple_music_sheet.dart';
 import "../../core/utils/thumbnail_url.dart";
@@ -160,21 +162,20 @@ class AlbumContextMenu {
                       list.add(ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                         title: const Text(
-                          'Export Album to Folder',
+                          'Export album to folder',
                           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: ZypColors.text),
                         ),
                         subtitle: Text(
-                          'Save all tracks as .m4a with album art to external folder',
+                          context.read<SettingsProvider>().exportAsZip
+                              ? 'Save every song in one ZIP file'
+                              : 'Save every song as its own file',
                           style: TextStyle(color: ZypColors.text2, fontSize: 12),
                         ),
                         trailing: trailingIcon,
                         onTap: () {
                           if (!isExported && !isExporting) {
-                            downloadProvider.exportAlbum(album);
+                            ExportActions.album(context, album);
                             Navigator.pop(sheetContext);
-                            ScaffoldMessenger.of(sheetContext).showSnackBar(
-                              SnackBar(content: Text('Exporting album to folder...')),
-                            );
                           } else {
                             Navigator.pop(sheetContext);
                             ScaffoldMessenger.of(sheetContext).showSnackBar(

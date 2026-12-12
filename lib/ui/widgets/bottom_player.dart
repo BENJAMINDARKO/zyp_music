@@ -28,8 +28,18 @@ import "../../core/utils/thumbnail_url.dart";
 import 'cover_fallback.dart';
 
 class PrismCapsuleProgressPainter extends CustomPainter {
-  PrismCapsuleProgressPainter({required this.progress});
+  PrismCapsuleProgressPainter({required this.progress, required this.color});
   final double progress;
+  final Color color;
+
+  /// The outline's colour: light when the user asked for that, else the
+  /// cover's [tint], lightened when it would vanish on the dark player.
+  static Color colorFor({required bool light, Color? tint}) {
+    if (light) return ZypColors.text;
+    if (tint == null) return ZypColors.accent;
+    final hsl = HSLColor.fromColor(tint);
+    return hsl.lightness >= 0.55 ? tint : hsl.withLightness(0.55).toColor();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -49,13 +59,13 @@ class PrismCapsuleProgressPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round
-      ..color = ZypColors.accent;
+      ..color = color;
     canvas.drawPath(progressPath, ringPaint);
   }
 
   @override
   bool shouldRepaint(covariant PrismCapsuleProgressPainter oldDelegate) {
-    return oldDelegate.progress != progress;
+    return oldDelegate.progress != progress || oldDelegate.color != color;
   }
 }
 
@@ -190,7 +200,6 @@ class BottomPlayer extends StatelessWidget {
                 context,
                 player,
                 track,
-                activeColor,
               );
             }
 
@@ -264,31 +273,10 @@ class BottomPlayer extends StatelessWidget {
             children: [
               Consumer<SettingsProvider>(
                 builder: (context, settings, _) {
-                  SeekbarStyle style = SeekbarStyle.prism;
-                  switch (settings.seekbarStyle) {
-                    case 'Gradient':
-                      style = SeekbarStyle.gradient;
-                      break;
-                    case 'Waveform':
-                      style = SeekbarStyle.waveform;
-                      break;
-                    case 'Minimal':
-                      style = SeekbarStyle.minimal;
-                      break;
-                    case 'Wavy':
-                      style = SeekbarStyle.wavy;
-                      break;
-                    case 'Segmented':
-                      style = SeekbarStyle.segmented;
-                      break;
-                    case 'Prism':
-                      style = SeekbarStyle.prism;
-                      break;
-                  }
                   return SeekbarConnector(
                     hasTrack: !isEmptyState,
                     activeColor: activeColor,
-                    style: style,
+                    style: SeekbarStyle.named(settings.seekbarStyle),
                     invertColor: settings.invertSeekbarColor,
                     isPlaying: player.isActuallyPlaying,
                     onChangeStart: () => player.startSeek(),
@@ -483,8 +471,12 @@ class BottomPlayer extends StatelessWidget {
     BuildContext context,
     PlayerProvider player,
     dynamic track,
-    Color activeColor,
   ) {
+    final ringColor = PrismCapsuleProgressPainter.colorFor(
+      light: context
+          .select<SettingsProvider, bool>((s) => s.invertSeekbarColor),
+      tint: player.dominantColor,
+    );
     void openPlayer() => navigatorKey.currentState?.push(playerRoute());
     // Swipe left for the next song, right for the previous one, up to open
     // the full player.
@@ -514,7 +506,8 @@ class BottomPlayer extends StatelessWidget {
                 ? 0.0
                 : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
             return CustomPaint(
-              painter: PrismCapsuleProgressPainter(progress: progress),
+              painter: PrismCapsuleProgressPainter(
+                  progress: progress, color: ringColor),
               child: child!,
             );
           },
@@ -614,7 +607,7 @@ class BottomPlayer extends StatelessWidget {
                           ),
                           child: Center(
                             child: Icon(
-                              player.isActuallyPlaying ? Icons.pause : Icons.play_arrow,
+                              player.isActuallyPlaying ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
                               color: ZypColors.ground,
                               size: 20,
                             ),

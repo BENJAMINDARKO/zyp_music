@@ -11,6 +11,7 @@ import '../../core/services/hybrid_cache_service.dart';
 import '../../presentation/widgets/genre_correction_modal.dart';
 import '../screens/album_screen.dart';
 import '../screens/artist_screen.dart';
+import 'export_actions.dart';
 import 'auto_dj_mode_picker.dart';
 import 'add_to_playlist_modal.dart';
 import 'suggest_less_sheet.dart';
@@ -400,10 +401,10 @@ class TrackContextMenu {
                               _buildOptionRow(
                                 title: 'Export to folder',
                                 subtitle: isExported
-                                    ? 'Saved offline to external storage'
+                                    ? 'In your export folder. Tap to remove.'
                                     : isExporting
-                                        ? 'Exporting in progress...'
-                                        : 'Save as .m4a with album art to external folder',
+                                        ? 'Exporting…'
+                                        : 'Save the song with its cover to your export folder',
                                 icon: isExported
                                     ? PhosphorIconsFill.checkCircle
                                     : PhosphorIconsRegular.download,
@@ -417,11 +418,8 @@ class TrackContextMenu {
                                       const SnackBar(content: Text('Removed from exports')),
                                     );
                                   } else if (!isExporting) {
-                                    downloadProvider.exportTrack(track);
+                                    ExportActions.track(context, track);
                                     Navigator.pop(sheetContext);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Exporting to folder...')),
-                                    );
                                   } else {
                                     Navigator.pop(sheetContext);
                                     ScaffoldMessenger.of(context).showSnackBar(

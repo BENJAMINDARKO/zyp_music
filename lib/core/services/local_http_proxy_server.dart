@@ -156,6 +156,32 @@ class LocalHttpProxyServer {
     return d != null && !d.ended;
   }
 
+  /// A file with the song's audio, for measuring: the cached file, or the
+  /// growing download once it holds [minBytes]. Starts the download when
+  /// there is none, and playback then joins it. Null when that takes longer
+  /// than [timeout] or the download fails.
+  Future<String?> audioForMeasuring(
+    String trackId, {
+    int minBytes = 1200 * 1024,
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
+    final cached = await _resolveFullyCachedPath(trackId);
+    if (cached != null) return cached;
+    final deadline = DateTime.now().add(timeout);
+    final d = _downloads[trackId] ??
+        await (_starting[trackId] ??= _startDownload(trackId).whenComplete(() {
+          _starting.remove(trackId);
+        }));
+    if (d == null) return null;
+    while (!d.ended && d.written < minBytes) {
+      if (DateTime.now().isAfter(deadline)) return null;
+      await d.nextChange(const Duration(seconds: 1));
+    }
+    if (d.failed || d.cancelled) return null;
+    // It may have moved to the cache while we waited.
+    return await _resolveFullyCachedPath(trackId) ?? d.path;
+  }
+
   Map<String, String> _upstreamHeaders(String url) {
     if (_resolverOverride != null) return {'User-Agent': _userAgent};
     return YoutubeAudioExtractor.instance.streamHeadersFor(url);

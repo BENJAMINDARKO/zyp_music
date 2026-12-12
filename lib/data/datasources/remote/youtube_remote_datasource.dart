@@ -1,3 +1,4 @@
+import '../../../core/constants/stream_quality.dart';
 import '../../../core/utils/normalise.dart';
 
 import 'dart:async';
@@ -207,12 +208,17 @@ class YoutubeRemoteDataSource {
     );
   }
 
-  Future<String> getAudioUrl(String videoId, {String quality = 'medium'}) async {
+  Future<String> getAudioUrl(
+    String videoId, {
+    String quality = StreamQuality.asSet,
+    String? format,
+  }) async {
     var attempt = 0;
     final stopwatch = Stopwatch()..start();
     while (true) {
       try {
-        String? url = await YoutubeAudioExtractor.instance.getAudioUrl(videoId);
+        String? url = await YoutubeAudioExtractor.instance
+            .getAudioUrl(videoId, quality: quality, format: format);
         
         if (url == null) {
           try {

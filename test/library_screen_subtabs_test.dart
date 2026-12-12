@@ -322,6 +322,10 @@ void main() {
       ),
     ));
     await tester.pump();
+    // The history loads outside the test's clock.
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await tester.pump();
 
     expect(find.text('No listening data yet'), findsOneWidget);
   });

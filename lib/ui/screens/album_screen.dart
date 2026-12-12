@@ -17,6 +17,7 @@ import '../widgets/global_background.dart';
 import '../widgets/aurora_glass.dart';
 import '../widgets/prism_loader.dart';
 import '../widgets/library/detail_track_row.dart';
+import '../widgets/export_actions.dart';
 import '../widgets/library/album_hero.dart';
 import '../widgets/track_context_menu.dart';
 import '../widgets/track_download_icon.dart';
@@ -135,6 +136,14 @@ class _AlbumScreenState extends State<AlbumScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Starting album download...')),
                   );
+                },
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.folderSimple, color: ZypColors.text),
+                title: const Text('Export to Folder', style: TextStyle(color: ZypColors.text)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ExportActions.album(context, _album!);
                 },
               ),
               ListTile(

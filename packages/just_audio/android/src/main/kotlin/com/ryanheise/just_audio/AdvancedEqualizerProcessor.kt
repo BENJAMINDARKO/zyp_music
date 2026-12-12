@@ -22,7 +22,16 @@ class AdvancedEqualizerProcessor : AudioProcessor {
 
         private val activeProcessors = java.util.concurrent.CopyOnWriteArrayList<AdvancedEqualizerProcessor>()
 
+        private class Config(
+            val enabled: Boolean, val gains: FloatArray, val preamp: Float,
+            val bass: Float, val virtualizer: Float, val limiter: Boolean,
+        )
+
+        /** The listener's settings, so a player made later (a crossfade) starts with them. */
+        @Volatile private var shared: Config? = null
+
         fun broadcastConfig(enabled: Boolean, gains: FloatArray, preamp: Float, bass: Float, virtualizer: Float, limiter: Boolean) {
+            shared = Config(enabled, gains.copyOf(), preamp, bass, virtualizer, limiter)
             for (proc in activeProcessors) {
                 proc.updateConfig(enabled, gains, preamp, bass, virtualizer, limiter)
             }
@@ -84,7 +93,9 @@ class AdvancedEqualizerProcessor : AudioProcessor {
         isActive = true
         inputEnded = false
         activeProcessors.addIfAbsent(this)
-        recomputeCoefficients()
+        val c = shared
+        if (c != null) updateConfig(c.enabled, c.gains, c.preamp, c.bass, c.virtualizer, c.limiter)
+        else recomputeCoefficients()
         return inputAudioFormat
     }
 

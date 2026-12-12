@@ -1,5 +1,4 @@
 import 'package:zyp_music/core/utils/app_logger.dart';
-import 'dart:async';
 import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
@@ -203,8 +202,7 @@ class PlaylistDatabase {
   PlaylistDatabase() : _customPath = null;
 
   static Database? _database;
-  static Completer<void> _initCompleter = Completer<void>();
-  static bool _initStarted = false;
+  static Future<Database>? _opening;
 
   final String? _customPath;
 
@@ -217,14 +215,15 @@ class PlaylistDatabase {
       return _database!;
     }
     if (_database != null) return _database!;
-    if (!_initStarted) {
-      _initStarted = true;
-      _database = await _initDatabase();
-      _initCompleter.complete();
-    } else {
-      await _initCompleter.future;
+    // Everyone who asks while it opens shares one attempt. If that fails they
+    // all hear about it, and the next request tries again.
+    final opening = _opening ??= _initDatabase();
+    try {
+      return _database = await opening;
+    } catch (_) {
+      if (identical(_opening, opening)) _opening = null;
+      rethrow;
     }
-    return _database!;
   }
 
   /// Closes the underlying database. The test harness uses
@@ -234,10 +233,8 @@ class PlaylistDatabase {
     final db = _database;
     _database = null;
     if (_customPath == null) {
-      // Reset the singleton init guard so a subsequent
-      // `PlaylistDatabase()` can re-initialize after a test.
-      _initStarted = false;
-      _initCompleter = Completer<void>();
+      // So a subsequent `PlaylistDatabase()` can open it again after a test.
+      _opening = null;
     }
     await db?.close();
   }
@@ -257,16 +254,19 @@ class PlaylistDatabase {
       onUpgrade: _onUpgrade,
     );
     
-    // One-time sanitization of any leaked " - Topic" data
-    try {
-      await db.execute("UPDATE tracks SET author = REPLACE(author, ' - Topic', '') WHERE author LIKE '% - Topic'");
-      await db.execute("UPDATE track_metadata SET artistName = REPLACE(artistName, ' - Topic', '') WHERE artistName LIKE '% - Topic'");
-      await db.execute("UPDATE downloaded_tracks SET author = REPLACE(author, ' - Topic', '') WHERE author LIKE '% - Topic'");
-      await db.execute("UPDATE favorite_tracks SET author = REPLACE(author, ' - Topic', '') WHERE author LIKE '% - Topic'");
-    } catch (e) {
-      AppLogger.log('Ignored error at playlist_database:265: $e', name: 'Ignored');
+    // Clean any leaked " - Topic" out of saved artist names. Each table is
+    // done on its own, so trouble with one can't leave the rest uncleaned.
+    for (final table in ['tracks', 'downloaded_tracks', 'favorite_tracks']) {
+      try {
+        await db.execute(
+            "UPDATE $table SET author = REPLACE(author, ' - Topic', '') "
+            "WHERE author LIKE '% - Topic'");
+      } catch (e) {
+        AppLogger.log('could not clean artist names in $table: $e',
+            name: 'PlaylistDatabase');
+      }
     }
-    
+
     return db;
   }
 

@@ -1209,16 +1209,8 @@ class _PlayingScreenState extends State<PlayingScreen>
                 hasTrack: true,
                 activeColor: ZypColors.accent,
                 inactiveColor: ZypColors.controlOff,
-                style: settings.seekbarStyle == 'Gradient'
-                    ? SeekbarStyle.gradient
-                    : (settings.seekbarStyle == 'Waveform'
-                        ? SeekbarStyle.waveform
-                        : (settings.seekbarStyle == 'Wavy'
-                            ? SeekbarStyle.wavy
-                            : (settings.seekbarStyle == 'Minimal'
-                                ? SeekbarStyle.minimal
-                                : SeekbarStyle.prism))),
-                invertColor: false,
+                style: SeekbarStyle.named(settings.seekbarStyle),
+                invertColor: settings.invertSeekbarColor,
                 isPlaying: player.isActuallyPlaying,
                 onChangeStart: () {
                   _resetLyricsExpansionTimer();
@@ -1516,7 +1508,7 @@ class _PlayingScreenState extends State<PlayingScreen>
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.close_rounded),
+            icon: const Icon(PhosphorIconsRegular.x),
             tooltip: 'Cancel selection',
             onPressed: _cancelSelectionMode,
           ),
@@ -1534,7 +1526,7 @@ class _PlayingScreenState extends State<PlayingScreen>
           ),
           if (count > 0)
             IconButton(
-              icon: const Icon(Icons.share_rounded),
+              icon: const Icon(PhosphorIconsRegular.shareNetwork),
               tooltip: 'Share selected lyrics',
               onPressed: () => _openShareSheet(player),
             ),

@@ -1,7 +1,6 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:io';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/services.dart';
@@ -10,55 +9,29 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../presentation/providers/miniplayer_visibility_provider.dart';
 import '../../core/utils/app_logger.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:filesystem_picker/filesystem_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../../presentation/providers/settings_provider.dart';
 import '../../presentation/providers/equalizer_provider.dart';
-import '../../service/auth_service.dart';
-import '../../service/oauth_service.dart';
-import '../../service/listenbrainz_service.dart';
-import '../../data/datasources/remote/youtube_remote_datasource.dart';
-import 'youtube_login_webview.dart';
+import '../../core/constants/stream_quality.dart';
 import '../../core/services/artist_learner.dart';
-import '../../core/services/audio_cache_service.dart';
+import '../../core/services/hybrid_cache_service.dart';
 import '../../core/services/update_service.dart';
+import '../../presentation/providers/player_provider.dart';
 import 'equalizer_screen.dart';
-import 'search_screen.dart';
-import '../widgets/aurora_glass.dart';
+import 'settings_accounts.dart';
 import '../../core/theme/app_theme.dart';
 
 enum SettingsCategory {
-  look,
-  homeUi,
-  audio,
-  downloads,
-  connections,
-  system,
-  about,
-}
+  look('Look'),
+  home('Home'),
+  playback('Playback'),
+  storage('Storage'),
+  accounts('Accounts'),
+  about('About');
 
-extension SettingsCategoryLabel on SettingsCategory {
-  String get label {
-    switch (this) {
-      case SettingsCategory.look:
-        return 'Look';
-      case SettingsCategory.homeUi:
-        return 'Home & UI';
-      case SettingsCategory.audio:
-        return 'Audio';
-      case SettingsCategory.downloads:
-        return 'Downloads';
-      case SettingsCategory.connections:
-        return 'Connections';
-      case SettingsCategory.system:
-        return 'System';
-      case SettingsCategory.about:
-        return 'About';
-    }
-  }
+  const SettingsCategory(this.label);
+  final String label;
 }
 
 class SettingsScreen extends StatefulWidget {
@@ -168,15 +141,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
           ),
-          SettingIconButton(
-            icon: PhosphorIconsRegular.magnifyingGlass,
-            tooltip: 'Search music',
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => const SearchScreen()),
-              );
-            },
-          ),
           const SizedBox(width: 4),
         ],
       ),
@@ -233,726 +197,476 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _buildCategoryContent(SettingsProvider provider) {
-    switch (_selectedCategory) {
-      case SettingsCategory.look:
-        return _buildLookContent(provider);
-      case SettingsCategory.homeUi:
-        return _buildHomeUiContent(provider);
-      case SettingsCategory.audio:
-        return _buildAudioContent(provider);
-      case SettingsCategory.downloads:
-        return _buildDownloadsContent(provider);
-      case SettingsCategory.connections:
-        return _buildConnectionsContent(provider);
-      case SettingsCategory.system:
-        return _buildSystemContent(provider);
-      case SettingsCategory.about:
-        return _buildAboutContent();
-    }
+    return switch (_selectedCategory) {
+      SettingsCategory.look => _buildLook(provider),
+      SettingsCategory.home => _buildHome(provider),
+      SettingsCategory.playback => _buildPlayback(provider),
+      SettingsCategory.storage => _buildStorage(provider),
+      SettingsCategory.accounts => const AccountsSettings(),
+      SettingsCategory.about => _buildAbout(),
+    };
   }
 
   // ---------------------------------------------------------------------------
-  // Categories Page Builders
+  // Tabs
   // ---------------------------------------------------------------------------
 
-  Widget _buildLookContent(SettingsProvider provider) {
-    return Column(
-      key: const ValueKey('look_content'),
-      children: [
-        SettingGroup(
-          title: 'Colour and motion',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Colour from artwork',
-                subtitle: 'Tint the mini player and sleep timer with the colour of the song\'s artwork.',
-                glowColor: ZypColors.accent,
-                right: SettingSwitch(
-                  value: provider.dynamicAccentColor,
-                  onChanged: (v) => provider.setBoolSetting('dynamicAccentColor', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Light progress bar',
-                subtitle: 'Use a light progress bar instead of the accent colour.',
-                glowColor: ZypColors.accent,
-                right: SettingSwitch(
-                  value: provider.invertSeekbarColor,
-                  onChanged: (v) => provider.setInvertSeekbarColor(v),
-                ),
-              ),
-              SettingRow(
+  Widget _switchRow(
+    SettingsProvider provider, {
+    required String title,
+    required String subtitle,
+    required bool value,
+    required String settingKey,
+  }) {
+    return SettingRow(
+      title: title,
+      subtitle: subtitle,
+      right: SettingSwitch(
+        value: value,
+        onChanged: (v) => provider.setBoolSetting(settingKey, v),
+      ),
+    );
+  }
+
+  Widget _buildLook(SettingsProvider provider) {
+    return SettingGroup(
+      title: 'Player',
+      child: Column(
+        children: [
+          _switchRow(
+            provider,
+            title: 'Colour from artwork',
+            subtitle: 'Tints the mini player\'s progress and sleep timer to '
+                'match the song\'s cover.',
+            value: provider.dynamicAccentColor,
+            settingKey: 'dynamicAccentColor',
+          ),
+          _switchRow(
+            provider,
+            title: 'Light progress bar',
+            subtitle: 'White in both players, whatever the cover.',
+            value: provider.invertSeekbarColor,
+            settingKey: 'invertSeekbarColor',
+          ),
+          SettingRow(
+            title: 'Progress bar style',
+            subtitle: 'The shape of the bar in the full player.',
+            right: SettingSelectPill(
+              value: provider.seekbarStyle,
+              onTap: () => _pick(
                 title: 'Progress bar style',
-                subtitle: 'How the progress bar in the player looks.',
-                glowColor: ZypColors.accent,
-                right: SettingSelectPill(
-                  value: provider.seekbarStyle,
-                  onTap: () => _showSeekbarStylePicker(provider),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHomeUiContent(SettingsProvider provider) {
-    return Column(
-      key: const ValueKey('home_ui_content'),
-      children: [
-        SettingGroup(
-          title: 'Home',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Suggested songs',
-                subtitle: 'Show on Home.',
-                right: SettingSwitch(
-                  value: provider.showRecommendedSongs,
-                  onChanged: (v) => provider.setBoolSetting('showRecommendedSongs', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Albums from artists you play',
-                subtitle: 'Show on Home.',
-                right: SettingSwitch(
-                  value: provider.showRecommendedAlbums,
-                  onChanged: (v) => provider.setBoolSetting('showRecommendedAlbums', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Artists you like',
-                subtitle: 'Show on Home.',
-                right: SettingSwitch(
-                  value: provider.showRecommendedArtists,
-                  onChanged: (v) => provider.setBoolSetting('showRecommendedArtists', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Songs you like',
-                subtitle: 'Show on Home.',
-                right: SettingSwitch(
-                  value: provider.showJumpBackIn,
-                  onChanged: (v) => provider.setBoolSetting('showJumpBackIn', v),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Music tab',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Trending now',
-                subtitle: 'Show on the Music tab.',
-                right: SettingSwitch(
-                  value: provider.showTrendingNow,
-                  onChanged: (v) => provider.setBoolSetting('showTrendingNow', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Suggested artists',
-                subtitle: 'Show on the Music tab.',
-                right: SettingSwitch(
-                  value: provider.showSuggestedArtists,
-                  onChanged: (v) => provider.setBoolSetting('showSuggestedArtists', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Start listening',
-                subtitle: 'Show on the Music tab.',
-                right: SettingSwitch(
-                  value: provider.showStartListening,
-                  onChanged: (v) => provider.setBoolSetting('showStartListening', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Top artists',
-                subtitle: 'Show on the Music tab.',
-                right: SettingSwitch(
-                  value: provider.showTopArtists,
-                  onChanged: (v) => provider.setBoolSetting('showTopArtists', v),
-                ),
-              ),
-              SettingRow(
-                title: 'Popular albums and singles',
-                subtitle: 'Show on the Music tab.',
-                right: SettingSwitch(
-                  value: provider.showPopularAlbums,
-                  onChanged: (v) => provider.setBoolSetting('showPopularAlbums', v),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Search sources',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'YouTube',
-                subtitle: 'Include YouTube results.',
-                right: SettingSwitch(
-                  value: provider.searchSourceYoutube,
-                  onChanged: (v) => provider.setBoolSetting('searchSourceYoutube', v),
-                ),
-              ),
-              SettingRow(
-                title: 'YouTube Music',
-                subtitle: 'Include YouTube Music results.',
-                right: SettingSwitch(
-                  value: provider.searchSourceYTMusic,
-                  onChanged: (v) => provider.setBoolSetting('searchSourceYTMusic', v),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAudioContent(SettingsProvider provider) {
-    return Column(
-      key: const ValueKey('audio_content'),
-      children: [
-        SettingGroup(
-          title: 'Sound',
-          child: Column(
-            children: [
-              const InlineEqualizerSettingCard(),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Streaming',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Streaming quality',
-                subtitle: 'Higher quality uses more data.',
-                right: SettingSelectPill(
-                  value: provider.youtubeMusicQuality == 'adaptive' ? 'Adaptive' : provider.youtubeMusicQuality.replaceAll('yt', '') + ' kbps',
-                  onTap: () => _showBitratePicker(provider),
-                ),
-              ),
-              SettingRow(
-                title: 'Streaming format',
-                subtitle: 'Preferred audio file format.',
-                right: SettingSelectPill(
-                  value: provider.youtubeMusicFormat == 'Any' ? 'Any' : provider.youtubeMusicFormat.toUpperCase(),
-                  onTap: () => _showAudioFormatPicker(provider),
-                ),
-              ),
-              SettingRow(
-                title: 'Explicit songs',
-                subtitle: 'Choose which versions of songs to play.',
-                right: SettingSelectPill(
-                  value: provider.explicitFilter == 'both' ? 'Both' : provider.explicitFilter == 'clean' ? 'Clean' : 'Explicit',
-                  onTap: () => _showExplicitPicker(provider),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Caching',
-          child: SettingSlider(
-            title: 'Songs to load ahead',
-            subtitle: 'How many upcoming songs to download in advance (1 to 5).',
-            value: provider.prebufferCountClamped.toDouble(),
-            min: 1,
-            max: 5,
-            divisions: 4,
-            label: provider.prebufferCountClamped.toString(),
-            onChanged: (val) {
-              provider.setPrebufferCount(val.toInt());
-            },
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDownloadsContent(SettingsProvider provider) {
-    return Column(
-      key: const ValueKey('downloads_content'),
-      children: [
-        SettingGroup(
-          title: 'Download settings',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Download quality',
-                subtitle: 'Quality of downloaded songs.',
-                right: SettingSelectPill(
-                  value: provider.downloadQuality,
-                  onTap: () => _showDownloadQualityPicker(provider),
-                ),
-              ),
-              SettingRow(
-                title: 'Download folder',
-                subtitle: provider.androidDownloadFolder.isEmpty
-                    ? 'Default download path'
-                    : provider.androidDownloadFolder,
-                right: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (provider.androidDownloadFolder.isNotEmpty) ...[
-                      SettingIconButton(
-                        icon: PhosphorIconsRegular.x,
-                        onTap: () {
-                          provider.setStringSetting('androidDownloadFolder', '');
-                        },
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                    SettingIconButton(
-                      icon: PhosphorIconsRegular.folderSimple,
-                      onTap: () async {
-                        if (await Permission.manageExternalStorage.isDenied) {
-                          await Permission.manageExternalStorage.request();
-                        }
-                        if (await Permission.storage.isDenied) {
-                          await Permission.storage.request();
-                        }
-                        
-                        final Directory rootDir = Platform.isAndroid 
-                            ? Directory('/storage/emulated/0') 
-                            : await getApplicationDocumentsDirectory();
-
-                        String? selectedDirectory = await FilesystemPicker.open(
-                          title: 'Save to folder',
-                          context: context,
-                          rootDirectory: rootDir,
-                          fsType: FilesystemType.folder,
-                          pickText: 'Save here',
-                          folderIconColor: Theme.of(context).colorScheme.primary,
-                        );
-
-                        if (selectedDirectory != null) {
-                          provider.setStringSetting('androidDownloadFolder', selectedDirectory);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-              SettingRow(
-                title: 'Downloading several songs',
-                subtitle: 'How to save several songs at once.',
-                right: SettingSelectPill(
-                  value: provider.bulkDownloadMethod,
-                  onTap: () => _showBulkDownloadPicker(provider),
-                ),
-              ),
-              SettingRow(
-                title: 'Save as a single ZIP file',
-                subtitle: 'Use this if saving to a folder fails.',
-                right: SettingSwitch(
-                  value: provider.forceZipAsBlob,
-                  onChanged: (v) => provider.setBoolSetting('forceZipAsBlob', v),
-                ),
-              ),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Smart cache',
-          child: Column(
-            children: [
-              SettingRow(
-                title: 'Clear temporary files',
-                subtitle: 'Removes partly downloaded songs.',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.trash,
-                  onTap: () async {
-                    await AudioCacheService().clearCache();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Temporary files cleared')),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildConnectionsContent(SettingsProvider provider) {
-    return Column(
-      key: const ValueKey('connections_content'),
-      children: [
-        SettingGroup(
-          title: 'Scrobbling',
-          child: Column(
-            children: [
-              SettingSlider(
-                title: 'Scrobble after',
-                subtitle: 'How much of a song plays before it is scrobbled.',
-                value: provider.scrobbleThreshold.toDouble(),
-                min: 1,
-                max: 100,
-                divisions: 99,
-                label: '${provider.scrobbleThreshold}%',
-                onChanged: (val) {
-                  provider.setIntSetting('scrobbleThreshold', val.toInt());
+                options: const {
+                  'Prism': 'Prism',
+                  'Gradient': 'Gradient',
+                  'Minimal': 'Minimal',
+                  'Wavy': 'Wavy',
+                  'Segmented': 'Segmented',
                 },
-              ),
-              SettingRow(
-                title: 'ListenBrainz',
-                subtitle: 'Scrobble with your ListenBrainz token.',
-                right: _buildListenBrainzButton(context),
-              ),
-            ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Streaming accounts',
-          child: Column(
-            children: [
-              FutureBuilder<bool>(
-                future: AuthService().validateYoutubeCookies(),
-                initialData: false,
-                builder: (ctx, snap) {
-                  final connected = snap.data ?? false;
-                  return SettingRow(
-                    title: 'YouTube',
-                    subtitle: connected ? 'Connected' : 'Not connected',
-                    right: connected
-                        ? _buildDisconnectButton(
-                            onTap: () async {
-                              await AuthService().clearCookies();
-                              await YoutubeRemoteDataSource.instance?.refreshNetworkClientHeaders();
-                              setState(() {});
-                            },
-                          )
-                        : _buildConnectButton(
-                            onTap: () async {
-                              final result = await Navigator.of(context).push<bool>(
-                                MaterialPageRoute(builder: (_) => const YoutubeLoginWebview()),
-                              );
-                              if (result == true) {
-                                await YoutubeRemoteDataSource.instance?.refreshNetworkClientHeaders();
-                                setState(() {});
-                              }
-                            },
-                          ),
-                  );
-                },
-              ),
-              SettingRow(
-                title: 'Spotify',
-                subtitle: 'Adds tempo, energy and genre details for Smart DJ.',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextFormField(
-                  initialValue: provider.spotifyClientId,
-                  style: const TextStyle(color: ZypColors.text, fontSize: 14),
-                  decoration: InputDecoration(
-                    labelText: 'Spotify Client ID',
-                    labelStyle: TextStyle(color: ZypColors.text2),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: ZypColors.line),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: ZypColors.accent),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    filled: true,
-                    fillColor: ZypColors.raised,
-                  ),
-                  onChanged: (val) => provider.setSpotifyClientId(val),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: TextFormField(
-                  initialValue: provider.spotifyClientSecret,
-                  style: const TextStyle(color: ZypColors.text, fontSize: 14),
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'Spotify Client Secret',
-                    labelStyle: TextStyle(color: ZypColors.text2),
-                    enabledBorder: OutlineInputBorder(
-                      borderSide: BorderSide(color: ZypColors.line),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderSide: const BorderSide(color: ZypColors.accent),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    filled: true,
-                    fillColor: ZypColors.raised,
-                  ),
-                  onChanged: (val) => provider.setSpotifyClientSecret(val),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildConnectButton({required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          color: ZypColors.accent,
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'Connect',
-          style: TextStyle(
-            color: ZypColors.ground,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDisconnectButton({required VoidCallback onTap}) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          color: ZypColors.liveText.withOpacity(0.12),
-          border: Border.all(color: ZypColors.liveText.withOpacity(0.35)),
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          'Disconnect',
-          style: TextStyle(
-            color: ZypColors.liveText,
-            fontWeight: FontWeight.w700,
-            fontSize: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildListenBrainzButton(BuildContext context) {
-    return FutureBuilder<bool>(
-      future: ListenBrainzService().hasToken(),
-      builder: (ctx, snap) {
-        final connected = snap.data ?? false;
-        if (connected) {
-          return GestureDetector(
-            onTap: () => _showListenBrainzTokenDialog(context, hasToken: true),
-            child: Container(
-              height: 38,
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: ZypColors.liveText.withValues(alpha: 0.6)),
-              ),
-              alignment: Alignment.center,
-              child: const Text(
-                'Disconnect',
-                style: TextStyle(
-                  color: ZypColors.liveText,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
+                current: provider.seekbarStyle,
+                onSelected: provider.setSeekbarStyle,
               ),
             ),
-          );
-        }
-        return _buildConnectButton(
-          onTap: () => _showListenBrainzTokenDialog(context, hasToken: false),
-        );
-      },
-    );
-  }
-
-  Future<void> _showListenBrainzTokenDialog(BuildContext context,
-      {required bool hasToken}) async {
-    final controller = TextEditingController();
-    if (hasToken) {
-      controller.text = (await ListenBrainzService().getToken()) ?? '';
-    }
-
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: ZypColors.panel,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'ListenBrainz Token',
-          style: TextStyle(color: ZypColors.text, fontWeight: FontWeight.w700),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your ListenBrainz API token from\n'
-              'https://listenbrainz.org/settings/',
-              style: TextStyle(color: ZypColors.text2, fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              style: const TextStyle(color: ZypColors.text),
-              decoration: InputDecoration(
-                hintText: 'Paste your token here',
-                hintStyle: const TextStyle(color: ZypColors.text3),
-                filled: true,
-                fillColor: ZypColors.raised2,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (hasToken)
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Disconnect',
-                  style: TextStyle(color: ZypColors.liveText)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, null),
-            child: const Text('Cancel',
-                style: TextStyle(color: ZypColors.text2)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Save',
-                style: TextStyle(color: ZypColors.accent)),
           ),
         ],
       ),
     );
-
-    if (saved == null) return;
-
-    if (saved == false) {
-      await ListenBrainzService().clearToken();
-    } else {
-      final token = controller.text.trim();
-      if (token.isEmpty) return;
-      await ListenBrainzService().setToken(token);
-    }
-    if (context.mounted) setState(() {});
   }
 
-  Widget _buildSystemContent(SettingsProvider provider) {
+  Widget _buildHome(SettingsProvider provider) {
+    final region = provider.preferredGl;
+    final regionName = region == null
+        ? 'Not set'
+        : SettingsProvider.countryOptions.firstWhere(
+            (c) => c['code'] == region,
+            orElse: () => {'name': region},
+          )['name']!;
     return Column(
-      key: const ValueKey('system_content'),
       children: [
         SettingGroup(
-          title: 'System and storage',
+          title: 'Region',
           child: Column(
             children: [
               SettingRow(
-                title: 'Keep playing in the background',
-                subtitle: 'Stops Android from closing ZYP Music while it plays.',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.batteryWarning,
-                  onTap: () async {
-                    if (await Permission.ignoreBatteryOptimizations.isDenied) {
-                      await Permission.ignoreBatteryOptimizations.request();
-                    }
-                  },
-                ),
-              ),
-              SettingRow(
-                title: 'Check for updates',
-                subtitle: 'Look for a newer version of ZYP Music.',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.downloadSimple,
-                  onTap: () => UpdateService.checkForUpdatesManual(context),
-                ),
-              ),
-              SettingRow(
-                title: 'Region',
-                subtitle: provider.preferredGl != null
-                    ? SettingsProvider.countryOptions.firstWhere(
-                        (c) => c['code'] == provider.preferredGl,
-                        orElse: () => {'name': provider.preferredGl!},
-                      )['name']!
-                    : 'Not set',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.globeHemisphereWest,
+                title: 'Your region',
+                subtitle: 'Sets the chart behind Suggested songs and Trending '
+                    'now, and guides search and Smart DJ.',
+                right: SettingSelectPill(
+                  value: regionName,
                   onTap: () => _showRegionPicker(provider),
                 ),
               ),
               SettingRow(
                 title: 'Only artists from my region',
-                subtitle:
-                    'Leave out chart songs by artists from other countries.',
+                subtitle: 'Leaves artists known to be from elsewhere out of '
+                    'the chart, when enough songs remain.',
                 right: SettingSwitch(
                   value: provider.chartsLocalOnly,
                   onChanged: provider.setChartsLocalOnly,
-                ),
-              ),
-              SettingRow(
-                title: 'Clear cache and reset',
-                subtitle: 'Deletes cached songs and resets all settings.',
-                danger: true,
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.trash,
-                  color: ZypColors.liveText,
-                  onTap: () => _handleClearCacheAndReset(),
                 ),
               ),
             ],
           ),
         ),
         SettingGroup(
-          title: 'Diagnostics',
+          title: 'Show on Home',
           child: Column(
             children: [
-              SettingRow(
-                title: 'Share app logs',
-                subtitle: 'Send the app\'s log file to help fix a problem.',
-                right: SettingIconButton(
-                  icon: PhosphorIconsRegular.shareNetwork,
-                  onTap: () async {
-                    final file = AppLogger.logFile;
-                    if (file != null && await file.exists()) {
-                      await Share.shareXFiles([XFile(file.path)], text: 'ZYPMusic App Logs');
-                    } else {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Log file not found or empty.')),
-                      );
-                    }
-                  },
-                ),
+              _switchRow(
+                provider,
+                title: 'Suggested songs',
+                subtitle: 'From your region\'s chart.',
+                value: provider.showRecommendedSongs,
+                settingKey: 'showRecommendedSongs',
               ),
-              if (_learner case final learner?)
-                SettingRow(
-                  title: 'Artists learned',
-                  subtitle: '${learner.learnedCount} on this phone · '
-                      '${learner.outbox.pending} waiting to send',
-                ),
+              _switchRow(
+                provider,
+                title: 'Albums from artists you play',
+                subtitle: 'Picked from your listening history.',
+                value: provider.showRecommendedAlbums,
+                settingKey: 'showRecommendedAlbums',
+              ),
+              _switchRow(
+                provider,
+                title: 'Artists you like',
+                subtitle: 'Artists you have liked.',
+                value: provider.showRecommendedArtists,
+                settingKey: 'showRecommendedArtists',
+              ),
+              _switchRow(
+                provider,
+                title: 'Songs you like',
+                subtitle: 'Songs you have liked.',
+                value: provider.showJumpBackIn,
+                settingKey: 'showJumpBackIn',
+              ),
+            ],
+          ),
+        ),
+        SettingGroup(
+          title: 'Show on the Music tab',
+          child: Column(
+            children: [
+              _switchRow(
+                provider,
+                title: 'Trending now',
+                subtitle: 'Your region\'s chart.',
+                value: provider.showTrendingNow,
+                settingKey: 'showTrendingNow',
+              ),
+              _switchRow(
+                provider,
+                title: 'Suggested artists',
+                subtitle: 'Artists you play most.',
+                value: provider.showSuggestedArtists,
+                settingKey: 'showSuggestedArtists',
+              ),
+              _switchRow(
+                provider,
+                title: 'Start listening',
+                subtitle: 'Mixes by mood. Appears once you have some history.',
+                value: provider.showStartListening,
+                settingKey: 'showStartListening',
+              ),
+              _switchRow(
+                provider,
+                title: 'Top artists',
+                subtitle: 'Artists you have liked.',
+                value: provider.showTopArtists,
+                settingKey: 'showTopArtists',
+              ),
+              _switchRow(
+                provider,
+                title: 'Popular albums and singles',
+                subtitle: 'Picked from your listening history.',
+                value: provider.showPopularAlbums,
+                settingKey: 'showPopularAlbums',
+              ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  static const _qualities = {
+    StreamQuality.best: 'Best (up to 256 kbps)',
+    StreamQuality.normal: 'Normal (about 128 kbps)',
+    StreamQuality.low: 'Low (about 48 kbps)',
+  };
+
+  static const _shortQualities = {
+    StreamQuality.best: 'Best',
+    StreamQuality.normal: 'Normal',
+    StreamQuality.low: 'Low',
+    StreamQuality.sameAsPlayback: 'Same as playback',
+  };
+
+  Widget _buildPlayback(SettingsProvider provider) {
+    const formats = {'Any': 'Any', 'm4a': 'M4A (AAC)', 'webm': 'WebM (Opus)'};
+    const versions = {
+      'both': 'No preference',
+      'clean': 'Clean',
+      'explicit': 'Explicit',
+    };
+    return Column(
+      children: [
+        const SettingGroup(title: 'Sound', child: InlineEqualizerSettingCard()),
+        SettingGroup(
+          title: 'Songs from YouTube',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Audio quality',
+                subtitle: 'For songs you play from now on. Higher uses more '
+                    'data. Songs already loaded stay as they are.',
+                right: SettingSelectPill(
+                  value: _shortQualities[provider.playbackQuality]!,
+                  onTap: () => _pick(
+                    title: 'Audio quality',
+                    options: _qualities,
+                    current: provider.playbackQuality,
+                    onSelected: (v) => provider.setStringSetting(
+                        StreamQuality.playbackKey, v),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Preferred format',
+                subtitle: 'Used when YouTube has the song in it.',
+                right: SettingSelectPill(
+                  value: formats[provider.youtubeMusicFormat] ?? 'Any',
+                  onTap: () => _pick(
+                    title: 'Preferred format',
+                    options: formats,
+                    current: provider.youtubeMusicFormat,
+                    onSelected: (v) =>
+                        provider.setStringSetting('youtubeMusicFormat', v),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Preferred version',
+                subtitle: 'Searches ask for this version first. Others can '
+                    'still appear.',
+                right: SettingSelectPill(
+                  value: versions[provider.explicitFilter] ?? 'No preference',
+                  onTap: () => _pick(
+                    title: 'Preferred version',
+                    options: versions,
+                    current: provider.explicitFilter,
+                    onSelected: (v) =>
+                        provider.setStringSetting('explicitFilter', v),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SettingGroup(
+          title: 'Uninterrupted playback',
+          child: Column(
+            children: [
+              SettingSlider(
+                title: 'Songs to load ahead',
+                subtitle: 'Upcoming songs fetched early, so they start at once '
+                    'and survive a lost connection.',
+                value: provider.prebufferCountClamped.toDouble(),
+                min: SettingsProvider.minPrebufferCount.toDouble(),
+                max: SettingsProvider.maxPrebufferCount.toDouble(),
+                divisions: SettingsProvider.maxPrebufferCount -
+                    SettingsProvider.minPrebufferCount,
+                label: '${provider.prebufferCountClamped}',
+                onChanged: (v) => provider.setPrebufferCount(v.round()),
+              ),
+              const BackgroundPlaybackRow(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStorage(SettingsProvider provider) {
+    return Column(
+      children: [
+        SettingGroup(
+          title: 'Downloads',
+          child: SettingRow(
+            title: 'Download quality',
+            subtitle: 'For songs you download or export from now on.',
+            right: SettingSelectPill(
+              value: _shortQualities[provider.downloadQuality]!,
+              onTap: () => _pick(
+                title: 'Download quality',
+                options: const {
+                  StreamQuality.sameAsPlayback: 'Same as playback',
+                  ..._qualities,
+                },
+                current: provider.downloadQuality,
+                onSelected: (v) =>
+                    provider.setStringSetting(StreamQuality.downloadKey, v),
+              ),
+            ),
+          ),
+        ),
+        SettingGroup(
+          title: 'Export to folder',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Export folder',
+                subtitle: provider.exportFolder
+                    .replaceFirst('/storage/emulated/0', 'Phone storage'),
+                right: SettingIconButton(
+                  icon: PhosphorIconsRegular.folderSimple,
+                  tooltip: 'Choose a folder',
+                  onTap: () => _chooseExportFolder(provider),
+                ),
+              ),
+              SettingRow(
+                title: 'Albums and playlists',
+                subtitle: 'How several songs are exported at once.',
+                right: SettingSelectPill(
+                  value: provider.exportAsZip ? 'One ZIP file' : 'Separate files',
+                  onTap: () => _pick(
+                    title: 'Albums and playlists',
+                    options: const {
+                      'files': 'Separate files',
+                      'zip': 'One ZIP file',
+                    },
+                    current: provider.exportAsZip ? 'zip' : 'files',
+                    onSelected: (v) =>
+                        provider.setBoolSetting('exportAsZip', v == 'zip'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SettingGroup(
+          title: 'Space on this phone',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Clear loaded songs',
+                subtitle: 'Removes songs kept from listening. Liked and '
+                    'downloaded songs stay.',
+                right: SettingIconButton(
+                  icon: PhosphorIconsRegular.broom,
+                  tooltip: 'Clear loaded songs',
+                  onTap: _clearLoadedSongs,
+                ),
+              ),
+              SettingRow(
+                title: 'Erase all app data',
+                subtitle: 'Removes everything and closes the app.',
+                danger: true,
+                right: SettingIconButton(
+                  icon: PhosphorIconsRegular.trash,
+                  tooltip: 'Erase all app data',
+                  color: ZypColors.liveText,
+                  onTap: _eraseEverything,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  void _say(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _chooseExportFolder(SettingsProvider provider) async {
+    for (final permission in [
+      Permission.manageExternalStorage,
+      Permission.storage,
+    ]) {
+      if (await permission.isDenied) await permission.request();
+    }
+    if (!await Permission.manageExternalStorage.isGranted &&
+        !await Permission.storage.isGranted) {
+      _say('Allow access to files to choose a folder.');
+      return;
+    }
+    if (!mounted) return;
+    final folder = await FilesystemPicker.open(
+      title: 'Export folder',
+      context: context,
+      rootDirectory: Directory('/storage/emulated/0'),
+      fsType: FilesystemType.folder,
+      pickText: 'Use this folder',
+      folderIconColor: ZypColors.accent,
+    );
+    if (folder != null) {
+      await provider.setStringSetting('androidDownloadFolder', folder);
+    }
+  }
+
+  Future<void> _clearLoadedSongs() async {
+    final cache = context.read<HybridCacheService>();
+    final player = context.read<PlayerProvider>();
+    // The player may be about to open the songs that come next.
+    final from = player.currentIndex < 0 ? 0 : player.currentIndex;
+    final keep = {
+      if (player.currentTrack case final track?) track.id,
+      for (final t in player.queue
+          .skip(from)
+          .take(SettingsProvider.maxPrebufferCount + 1))
+        t.id,
+    };
+    try {
+      final cleared = await cache.clearLoadedSongs(keep: keep);
+      final size = (cleared.bytes / (1024 * 1024)).toStringAsFixed(0);
+      _say(cleared.songs == 0
+          ? 'Nothing to clear.'
+          : 'Cleared ${cleared.songs} '
+              '${cleared.songs == 1 ? 'song' : 'songs'} ($size MB).');
+    } catch (_) {
+      _say('The loaded songs could not be cleared.');
+    }
+  }
+
+  Future<void> _eraseEverything() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: ZypColors.panel,
+        title: const Text('Erase all app data?',
+            style: TextStyle(color: ZypColors.text, fontSize: 18)),
+        content: const Text(
+          'Your playlists, likes, downloads, listening history, sign-ins and '
+          'settings will be removed from this phone. This can\'t be undone. '
+          'Songs in your export folder stay.',
+          style: TextStyle(color: ZypColors.text2, fontSize: 14, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child:
+                const Text('Cancel', style: TextStyle(color: ZypColors.text2)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Erase everything',
+                style: TextStyle(color: ZypColors.liveText)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await const MethodChannel('com.benjamindarko.monochrome/system')
+          .invokeMethod('clearAppData');
+    } catch (_) {
+      _say('Android did not allow this. Use Clear storage in the app\'s '
+          'system settings.');
+    }
   }
 
   ArtistLearner? get _learner {
@@ -963,174 +677,96 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _handleClearCacheAndReset() async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      barrierColor: Colors.black.withOpacity(0.5),
-      builder: (ctx) => SizedBox(
- child: AlertDialog(
-          backgroundColor: ZypColors.panel,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: ZypColors.line, width: 0.5),
-          ),
-          title: const Text('Clear Cache?', style: TextStyle(color: ZypColors.text)),
-          content: const Text('This will delete all cached audio and reset settings. This action cannot be undone.', style: TextStyle(color: ZypColors.text2)),
-          actions: [
-            TextButton(
-              child: const Text('Cancel', style: TextStyle(color: ZypColors.text2)),
-              onPressed: () => Navigator.pop(ctx, false),
-            ),
-            TextButton(
-              child: const Text('Clear', style: TextStyle(color: ZypColors.liveText)),
-              onPressed: () => Navigator.pop(ctx, true),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (confirm == true) {
-      if (Platform.isAndroid) {
-        try {
-          const channel = MethodChannel('com.benjamindarko.monochrome/system');
-          await channel.invokeMethod('clearAppData');
-        } catch (e) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.clear();
-          await AudioCacheService().clearCache();
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Cache cleared. Please restart the app.')),
-            );
-          }
-        }
-      } else {
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.clear();
-        await AudioCacheService().clearCache();
-        
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Cache cleared. Please restart the app to apply default settings.')),
-          );
-        }
-      }
+  Future<void> _shareLogs() async {
+    final file = AppLogger.logFile;
+    if (file == null || !await file.exists()) {
+      _say('There are no logs yet.');
+      return;
     }
+    await Share.shareXFiles([XFile(file.path)], text: 'ZYP Music logs');
   }
 
-  Widget _buildAboutContent() {
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
+
+  Widget _linkRow(String title, String subtitle, String url) => SettingRow(
+        title: title,
+        subtitle: subtitle,
+        right: const Icon(PhosphorIconsRegular.arrowUpRight,
+            color: ZypColors.text2, size: 20),
+        onTap: () async {
+          final opened = await launchUrl(Uri.parse(url),
+                  mode: LaunchMode.externalApplication)
+              .catchError((_) => false);
+          if (!opened) _say('No app could open this link.');
+        },
+      );
+
+  Widget _buildAbout() {
     return Column(
-      key: const ValueKey('about_content'),
       children: [
-        Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(ZypRadius.surface),
-            border: Border.all(color: ZypColors.line),
-            color: ZypColors.raised,
+        const SizedBox(height: 24),
+        SvgPicture.asset(
+          'assets/branding/zyp-music-icon.svg',
+          width: 88,
+          height: 88,
+          semanticsLabel: 'ZYP Music logo',
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'ZYP Music',
+          style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: ZypColors.text),
+        ),
+        const SizedBox(height: 4),
+        FutureBuilder<PackageInfo>(
+          future: _packageInfo,
+          builder: (context, snap) => Text(
+            snap.hasData ? 'Version ${snap.data!.version}' : ' ',
+            style: const TextStyle(fontSize: 14, color: ZypColors.text2),
           ),
-          padding: const EdgeInsets.all(22),
+        ),
+        SettingGroup(
+          title: 'This app',
           child: Column(
             children: [
-              SvgPicture.asset(
-                'assets/branding/zyp-music-icon.svg',
-                width: 112,
-                height: 112,
-                semanticsLabel: 'ZYP Music logo',
+              SettingRow(
+                title: 'Check for updates',
+                subtitle: 'Looks for a newer version on GitHub.',
+                right: const Icon(PhosphorIconsRegular.arrowsClockwise,
+                    color: ZypColors.text2, size: 20),
+                onTap: () => UpdateService.checkForUpdatesManual(context),
               ),
-              const SizedBox(height: 22),
-              const Text(
-                'ZYP Music',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
+              SettingRow(
+                title: 'Share app logs',
+                subtitle: 'Opens the share sheet with the log file, to help '
+                    'fix a problem.',
+                right: const Icon(PhosphorIconsRegular.shareNetwork,
+                    color: ZypColors.text2, size: 20),
+                onTap: _shareLogs,
+              ),
+              if (_learner case final learner?)
+                SettingRow(
+                  title: 'Artists learned',
+                  subtitle: '${learner.learnedCount} on this phone, '
+                      '${learner.outbox.pending} waiting to send',
                 ),
-              ),
-              const SizedBox(height: 7),
-              FutureBuilder<PackageInfo>(
-                future: PackageInfo.fromPlatform(),
-                builder: (context, snap) => Text(
-                  snap.hasData ? 'Version ${snap.data!.version}' : ' ',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: ZypColors.text2,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-              const Text(
-                'About the project',
-                style: TextStyle(
-                  color: ZypColors.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'ZYP Music is a premium open-source native audio streaming application designed for Android. It features high-fidelity YouTube audio streaming, robust offline caching, gapless crossfade transitions, synchronized lyrics, and smart Auto-DJ recommendations.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: ZypColors.text2,
-                  fontSize: 13,
-                  height: 1.58,
-                ),
-              ),
             ],
           ),
         ),
         SettingGroup(
-          title: 'Creator',
+          title: 'Made by',
           child: Column(
             children: [
-              SettingRow(
-                title: 'Benjamin Akuffo Darko',
-                subtitle: 'Lead developer and creator',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
-                onTap: () async {
-                  final uri = Uri.parse('https://github.com/BENJAMINDARKO');
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
-              SettingRow(
-                title: 'Antwi Isaac Benoah',
-                subtitle: 'Co-creator',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
-                onTap: () async {
-                  final uri = Uri.parse('https://github.com/iykex');
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
-              SettingRow(
-                title: 'NiiAbe',
-                subtitle: 'Co-creator',
-                right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
-                onTap: () async {
-                  final uri = Uri.parse('https://github.com/niiabe');
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-              ),
+              _linkRow('Benjamin Akuffo Darko', 'Lead developer and creator',
+                  'https://github.com/BENJAMINDARKO'),
+              _linkRow('Antwi Isaac Benoah', 'Co-creator',
+                  'https://github.com/iykex'),
+              _linkRow('NiiAbe', 'Co-creator', 'https://github.com/niiabe'),
+              _linkRow('Source code', 'github.com/BENJAMINDARKO/zyp_music',
+                  'https://github.com/BENJAMINDARKO/zyp_music'),
             ],
-          ),
-        ),
-        SettingGroup(
-          title: 'Links',
-          child: SettingRow(
-            title: 'Source code on GitHub',
-            subtitle: 'github.com/BENJAMINDARKO/zyp_music',
-            right: const Icon(PhosphorIconsRegular.arrowUpRight, color: ZypColors.text2, size: 20),
-            onTap: () async {
-              final uri = Uri.parse('https://github.com/BENJAMINDARKO/zyp_music');
-              if (await canLaunchUrl(uri)) {
-                await launchUrl(uri, mode: LaunchMode.externalApplication);
-              }
-            },
           ),
         ),
       ],
@@ -1138,114 +774,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   // ---------------------------------------------------------------------------
-  // Option Picker Sheets
+  // Pickers
   // ---------------------------------------------------------------------------
 
-  void _showSeekbarStylePicker(SettingsProvider provider) {
-    showModalBottomSheet(
+  void _pick({
+    required String title,
+    required Map<String, String> options,
+    required String current,
+    required ValueChanged<String> onSelected,
+  }) {
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Progress bar style',
-        options: ['Prism', 'Gradient', 'Minimal', 'Wavy', 'Segmented'],
-        currentValue: provider.seekbarStyle,
-        onSelected: (val) {
-          provider.setSeekbarStyle(val);
-        },
-      ),
-    );
-  }
-
-  void _showBitratePicker(SettingsProvider provider) {
-    final Map<String, String> items = {
-      'adaptive': 'Adaptive (Auto-switching)',
-      'yt48': 'Low (~48-50 kbps)',
-      'yt128': 'Medium (~128 kbps)',
-      'yt256': 'High (~160-256 kbps)',
-    };
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Streaming quality',
-        options: items.keys.toList(),
-        currentValue: provider.youtubeMusicQuality,
-        displayMapper: (key) => items[key]!,
-        onSelected: (val) {
-          provider.setStringSetting('youtubeMusicQuality', val);
-        },
-      ),
-    );
-  }
-
-  void _showAudioFormatPicker(SettingsProvider provider) {
-    final Map<String, String> items = {
-      'Any': 'Any (Best Compatible)',
-      'm4a': 'M4A (AAC)',
-      'webm': 'WebM (Opus)',
-    };
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Streaming format',
-        options: items.keys.toList(),
-        currentValue: provider.youtubeMusicFormat,
-        displayMapper: (key) => items[key]!,
-        onSelected: (val) {
-          provider.setStringSetting('youtubeMusicFormat', val);
-        },
-      ),
-    );
-  }
-
-  void _showExplicitPicker(SettingsProvider provider) {
-    final Map<String, String> items = {
-      'both': 'Both',
-      'clean': 'Clean Only',
-      'explicit': 'Explicit Only',
-    };
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Explicit songs',
-        options: items.keys.toList(),
-        currentValue: provider.explicitFilter,
-        displayMapper: (key) => items[key]!,
-        onSelected: (val) {
-          provider.setStringSetting('explicitFilter', val);
-        },
-      ),
-    );
-  }
-
-  void _showDownloadQualityPicker(SettingsProvider provider) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Download quality',
-        options: const ['AAC 320kbps', 'FLAC Lossless', 'M4A 128kbps'],
-        currentValue: provider.downloadQuality,
-        onSelected: (val) {
-          provider.setStringSetting('downloadQuality', val);
-        },
-      ),
-    );
-  }
-
-  void _showBulkDownloadPicker(SettingsProvider provider) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => _buildSelectionSheet(
-        title: 'Downloading several songs',
-        options: const ['ZIP Archive', 'Individual Files'],
-        currentValue: provider.bulkDownloadMethod,
-        onSelected: (val) {
-          provider.setStringSetting('bulkDownloadMethod', val);
-        },
+      builder: (_) => _buildSelectionSheet(
+        title: title,
+        options: options.keys.toList(),
+        currentValue: current,
+        displayMapper: (key) => options[key]!,
+        onSelected: onSelected,
       ),
     );
   }
@@ -1309,7 +855,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 children: options.map((opt) {
                   final displayStr = displayMapper != null ? displayMapper(opt) : opt;
                   final isSelected = opt == currentValue;
-                  return ListTile(
+                  return Material(
+                    type: MaterialType.transparency,
+                    child: ListTile(
                     selected: isSelected,
                     title: Text(
                       displayStr,
@@ -1326,6 +874,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       onSelected(opt);
                       Navigator.pop(context);
                     },
+                    ),
                   );
                 }).toList(),
               ),
@@ -1576,7 +1125,7 @@ class SettingSlider extends StatelessWidget {
   final double max;
   final int divisions;
   final String label;
-  final ValueChanged<double> onChanged;
+  final ValueChanged<double>? onChanged;
 
   const SettingSlider({
     super.key,
@@ -1682,7 +1231,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Select Region',
+                        'Your region',
                         style: TextStyle(
                           color: ZypColors.text,
                           fontSize: 20,
@@ -1691,7 +1240,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Personalised music recommendations for your region',
+                        'Sets the chart on Home and the Music tab',
                         style: TextStyle(color: ZypColors.text2, fontSize: 14),
                       ),
                     ],
@@ -1759,6 +1308,65 @@ class InlineEqualizerSettingCard extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Says whether Android may stop the app while music plays, and asks for the
+/// exemption when it may.
+class BackgroundPlaybackRow extends StatefulWidget {
+  const BackgroundPlaybackRow({super.key});
+
+  @override
+  State<BackgroundPlaybackRow> createState() => _BackgroundPlaybackRowState();
+}
+
+class _BackgroundPlaybackRowState extends State<BackgroundPlaybackRow>
+    with WidgetsBindingObserver {
+  bool? _allowed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    try {
+      final allowed = await Permission.ignoreBatteryOptimizations.isGranted;
+      if (mounted) setState(() => _allowed = allowed);
+    } catch (_) {}
+  }
+
+  Future<void> _ask() async {
+    await Permission.ignoreBatteryOptimizations.request();
+    await _check();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allowed = _allowed ?? false;
+    return SettingRow(
+      title: 'Keep playing in the background',
+      subtitle: allowed
+          ? 'Allowed. Battery saving won\'t stop your music.'
+          : 'Battery saving may stop your music when the screen is off.',
+      right: allowed
+          ? const Icon(PhosphorIconsRegular.check,
+              color: ZypColors.ok, size: 22)
+          : TextButton(onPressed: _ask, child: const Text('Allow')),
     );
   }
 }

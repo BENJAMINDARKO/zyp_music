@@ -5,6 +5,8 @@ import 'package:zyp_music/core/utils/app_logger.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
+import '../../core/constants/stream_quality.dart';
+import '../../core/utils/audio_container.dart';
 import '../../domain/entities/video.dart';
 import '../../domain/repositories/audio_repository.dart';
 import '../datasources/remote/youtube_remote_datasource.dart';
@@ -143,7 +145,8 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
   @override
   Future<({String url, bool fromCache})> getAudioUrl(
     Track track, {
-    String quality = 'adaptive',
+    String quality = StreamQuality.asSet,
+    String? format,
   }) async {
     try {
       if (track.id.startsWith('local_')) {
@@ -159,8 +162,13 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
 
       // 1. Local downloaded file takes priority over everything
       final localPath = await _database.getDownloadedFilePath(track.id);
+      // A copy on the phone in another format; used if nothing better loads.
+      String? otherCopy;
       if (localPath != null && File(localPath).existsSync()) {
-        return (url: localPath, fromCache: true);
+        if (await _isInFormat(localPath, format)) {
+          return (url: localPath, fromCache: true);
+        }
+        otherCopy = localPath;
       }
 
       // 2. LRU cache (skip obviously broken paths)
@@ -168,30 +176,48 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
       if (cachedUri != null) {
         if (cachedUri.endsWith('/.mp3') || cachedUri == '.mp3') {
           AppLogger.log('Invalid cache path detected: $cachedUri. Skipping.', name: 'AudioRepository');
-        } else {
+        } else if (!StreamQuality.isOverride(quality) &&
+            await _isInFormat(cachedUri, format)) {
           AppLogger.log('Playing from cache: $cachedUri', name: 'AudioRepository');
           return (url: cachedUri, fromCache: true);
+        } else {
+          // Loaded for playback, at the playback quality.
+          otherCopy ??= cachedUri;
         }
       }
 
       // 3. YouTube-only stream retrieval (hardcoded).
-      final youtubeUrl = await _getYouTubeUrl(track, quality);
-      return (url: youtubeUrl, fromCache: false);
+      try {
+        final youtubeUrl = await _getYouTubeUrl(track, quality, format);
+        return (url: youtubeUrl, fromCache: false);
+      } catch (_) {
+        if (otherCopy == null) rethrow;
+        return (url: otherCopy, fromCache: true);
+      }
     } catch (e) {
       throw Exception('YouTube stream failed: $e');
     }
+  }
+
+  static Future<bool> _isInFormat(String path, String? format) async {
+    if (format == null) return true;
+    final file =
+        File(path.startsWith('file:') ? Uri.parse(path).toFilePath() : path);
+    return await audioFileExtension(file) == format;
   }
 
   /// Resolve a YouTube stream URL for [track].
   ///
   /// For native YouTube tracks with an 11-char ID, tries direct URL resolution first.
   /// Falls back to a search query for any other track or if the direct call fails.
-  Future<String> _getYouTubeUrl(Track track, String quality) async {
+  Future<String> _getYouTubeUrl(
+      Track track, String quality, String? format) async {
     final rawId = stripTrackIdPrefixes(track.id);
     if ((track.source == TrackSource.youtube || track.source == TrackSource.youtube_music) &&
         rawId.length == 11) {
       try {
-        return await remoteDataSource.getAudioUrl(rawId, quality: quality);
+        return await remoteDataSource.getAudioUrl(rawId,
+            quality: quality, format: format);
       } catch (e) {
         AppLogger.log('Direct YT URL failed, falling back to search: $e', name: 'AudioRepository');
       }
@@ -202,7 +228,8 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
     AppLogger.log('Mapping track via YouTube search: $query', name: 'AudioRepository');
     final results = await remoteDataSource.search(query);
     if (results.isNotEmpty) {
-      return await remoteDataSource.getAudioUrl(results.first.id, quality: quality);
+      return await remoteDataSource.getAudioUrl(results.first.id,
+          quality: quality, format: format);
     }
     throw Exception('Could not find "${track.title}" on YouTube');
   }

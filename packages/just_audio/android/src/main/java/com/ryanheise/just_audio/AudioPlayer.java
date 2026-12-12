@@ -101,6 +101,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private Map<String, Object> pendingPlaybackEvent;
 
     private ExoPlayer player;
+    private final DjTransitionProcessor djProcessor = new DjTransitionProcessor();
     private Integer audioSessionId;
     private MediaSource mediaSource;
     private Integer currentIndex;
@@ -510,6 +511,18 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 equalizerBandSetGain(call.argument("bandIndex"), call.argument("gain"));
                 result.success(new HashMap<String, Object>());
                 break;
+            case "djClock": {
+                Map<String, Object> clock = new HashMap<String, Object>();
+                clock.put("positionMs", player.getCurrentPosition());
+                clock.put("nanos", System.nanoTime());
+                clock.put("bufferMs", djProcessor.getBufferMs());
+                result.success(clock);
+                break;
+            }
+            case "djMove":
+                djMove(call);
+                result.success(new HashMap<String, Object>());
+                break;
             default:
                 result.notImplemented();
                 break;
@@ -523,6 +536,30 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         } finally {
             broadcastPendingPlaybackEvent();
         }
+    }
+
+    private static Double toDouble(Object o) {
+        return o == null ? null : ((Number) o).doubleValue();
+    }
+
+    private void djMove(MethodCall call) {
+        Double inMs = toDouble(call.argument("inMs"));
+        Double rampMs = toDouble(call.argument("rampMs"));
+        Double captureMs = toDouble(call.argument("echoCaptureMs"));
+        DjTransitionProcessor.Echo echo = captureMs == null ? null : new DjTransitionProcessor.Echo(
+                captureMs, toDouble(call.argument("echoDelayMs")), toDouble(call.argument("echoFeedback")));
+        Double washMs = toDouble(call.argument("washCaptureMs"));
+        Double spinMs = toDouble(call.argument("spinMs"));
+        djProcessor.setSpeed(player.getPlaybackParameters().speed);
+        djProcessor.post(new DjTransitionProcessor.Move(
+                System.nanoTime() + (long) ((inMs == null ? 0 : inMs) * 1e6),
+                rampMs == null ? 0 : rampMs,
+                toDouble(call.argument("bassDb")),
+                toDouble(call.argument("filter")),
+                echo,
+                Boolean.TRUE.equals(call.argument("reset")),
+                washMs == null ? null : new DjTransitionProcessor.Wash(washMs),
+                spinMs == null ? null : new DjTransitionProcessor.Spin(spinMs)));
     }
 
     private ShuffleOrder decodeShuffleOrder(List<Integer> indexList) {
@@ -780,7 +817,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                         androidx.media3.exoplayer.audio.AudioSink customAudioSink = new androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
                                 .setAudioProcessors(new androidx.media3.common.audio.AudioProcessor[]{
                                         new com.ryanheise.just_audio.AdvancedVocalRemoverProcessor(),
-                                        new com.ryanheise.just_audio.AdvancedEqualizerProcessor()
+                                        new com.ryanheise.just_audio.AdvancedEqualizerProcessor(),
+                                        djProcessor
                                 })
                                 .build();
                         super.buildAudioRenderers(context, extensionRendererMode, mediaCodecSelector, enableDecoderFallback, customAudioSink, eventHandler, eventListener, out);
@@ -818,6 +856,17 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             );
             setAudioSessionId(player.getAudioSessionId());
             player.addListener(this);
+            player.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+                @Override
+                public void onAudioTrackInitialized(EventTime eventTime,
+                        androidx.media3.exoplayer.audio.AudioSink.AudioTrackConfig config) {
+                    // Audio handed to the device waits in this buffer before it is heard.
+                    int frameBytes = Util.getPcmFrameSize(config.encoding, Integer.bitCount(config.channelConfig));
+                    if (frameBytes > 0 && config.sampleRate > 0) {
+                        djProcessor.setBufferMs(config.bufferSize * 1000.0 / (frameBytes * (double) config.sampleRate));
+                    }
+                }
+            });
         }
     }
 

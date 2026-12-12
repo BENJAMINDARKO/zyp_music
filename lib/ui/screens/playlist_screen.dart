@@ -21,6 +21,7 @@ import '../widgets/library/playlist_hero.dart';
 import '../widgets/track_context_menu.dart';
 import '../widgets/track_download_icon.dart';
 import '../widgets/track_export_icon.dart';
+import '../widgets/export_actions.dart';
 import '../widgets/playing_track_mask.dart';
 import '../widgets/explicit_icon.dart';
 
@@ -148,6 +149,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                   Navigator.pop(sheetContext);
                   context.read<PlayerProvider>().appendToQueue(_playlist!.tracks);
                   ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Added ${_playlist!.tracks.length} tracks to queue')));
+                },
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.folderSimple, color: ZypColors.text),
+                title: const Text('Export to Folder', style: TextStyle(color: ZypColors.text)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ExportActions.playlist(context, _playlist!);
                 },
               ),
               ListTile(

@@ -33,6 +33,7 @@ void main() {
       required String artistName,
       int count = 1,
       String genre = 'Pop',
+      String? thumbnailUrl,
     }) async {
       final d = await db.database;
       final now = DateTime.now().millisecondsSinceEpoch;
@@ -42,27 +43,9 @@ void main() {
           'artist_name': artistName,
           'primary_genre': genre,
           'timestamp': now + i,
+          'thumbnail_url': thumbnailUrl,
         });
       }
-    }
-
-    Future<void> _insertDownloadedTrack({
-      required String trackId,
-      String title = 'Sample Track',
-      String? thumbnailUrl,
-      String author = 'Artist',
-    }) async {
-      final d = await db.database;
-      await d.insert('downloaded_tracks', {
-        'id': trackId,
-        'playlistId': 'pl_test',
-        'title': title,
-        'thumbnailUrl': thumbnailUrl,
-        'durationSeconds': 200,
-        'author': author,
-        'filePath': '/fake/path/$trackId.mp3',
-        'downloadedAt': DateTime.now().millisecondsSinceEpoch,
-      });
     }
 
     test('returns empty for empty history', () async {
@@ -110,13 +93,12 @@ void main() {
       expect(result.any((a) => a.artistName == 'ArtistB'), isTrue);
     });
 
-    test('populates sample track and thumbnail when downloaded_tracks row exists', () async {
-      await _insertHistory(trackId: 't1', artistName: 'ArtistA', count: 5);
-      await _insertDownloadedTrack(
+    test('populates sample track and thumbnail from the history', () async {
+      await _insertHistory(
         trackId: 't1',
-        title: 'Big Hit',
+        artistName: 'ArtistA',
+        count: 5,
         thumbnailUrl: 'http://example.com/thumb.jpg',
-        author: 'ArtistA',
       );
 
       final result = await db.getTopArtistsFromHistory();
@@ -126,7 +108,7 @@ void main() {
       expect(result.first.thumbnailUrl, equals('http://example.com/thumb.jpg'));
     });
 
-    test('returns null thumbnail when no downloaded_tracks row exists', () async {
+    test('returns null thumbnail when the history has no artwork', () async {
       await _insertHistory(trackId: 't1', artistName: 'ArtistA', count: 5);
 
       final result = await db.getTopArtistsFromHistory();

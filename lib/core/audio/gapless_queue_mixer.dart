@@ -150,6 +150,11 @@ class GaplessQueueMixer {
     );
   }
 
+  /// Where the move to the next song is expected to start.
+  int plannedTransitionMs(String trackId, int durationMs) =>
+      _cutPointFor(trackId, durationMs) ??
+      max(0, durationMs - _getDynamicCrossfadeMs(trackId).clamp(5000, 10000));
+
   /// True while a `player.setAudioSource()` call is in flight.
   /// During this window the native [ConcatenatingMediaSource]
   /// reference is transiently detached, so any concurrent
