@@ -1,3 +1,30 @@
+## [1.5.0] - 2026-12-12
+
+### Smart DJ
+- **Beat-matched blends**: Smart DJ lines up the beats of two songs and keeps nudging the next one into place.
+- **New transitions**: Echo out, backspin and reverb wash join the scratch cuts, with airhorn and other drops on hard changes.
+- **Remembers your mode**: The Auto DJ mode is still on after you restart the app.
+
+### Equalizer
+- **New page**: All 16 bands fit on one screen. Drag a band, or use + and − for exact steps.
+- **Accurate sound**: Each band now plays as loud as its slider says, and loud songs no longer distort.
+- **Presets**: Flat now leaves the song unchanged, and the other presets are retuned.
+- **Your own presets**: Save your sound as a preset. Custom settings are remembered for each speaker or pair of headphones.
+
+### Albums and artists
+- **Go to album**: No longer crashes or opens the wrong album.
+- **New pages**: Album and artist pages have larger covers and more room for song titles.
+- **Nothing hidden**: The last item on every page now scrolls clear of the mini player.
+
+### Settings and accounts
+- **YouTube sign-in**: The sign-in page no longer freezes.
+- **ListenBrainz**: Plays are sent once you pass the limit you chose, and wait until you are back online.
+- **Downloads and exports**: Download quality now works, and albums and playlists can be exported as separate files or one ZIP.
+- **Clearer settings**: Tabs are named after what they hold, and settings that did nothing are gone.
+
+### Updates
+- **Release notes**: The update window shows headings and bold text instead of # and * signs.
+
 ## [1.4.5] - 2026-12-11
 
 ### Fixed

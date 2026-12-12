@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:ota_update/ota_update.dart';
 import 'package:permission_handler/permission_handler.dart';
+import '../../ui/widgets/release_notes.dart';
 import '../utils/app_logger.dart';
 
 class UpdateService {
@@ -289,14 +290,7 @@ class UpdateService {
                           width: 0.5,
                         ),
                       ),
-                      child: Text(
-                        changelog,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.white.withOpacity(0.85),
-                          height: 1.4,
-                        ),
-                      ),
+                      child: ReleaseNotes(changelog),
                     ),
                   ],
                 ],
