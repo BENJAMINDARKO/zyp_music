@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/js_challenge.dart';
 
+import 'youtube_audio_extractor.dart';
 import '../../../core/services/youtube_web/web_po_token_service.dart';
 import '../../../core/services/youtube_web/webview_challenge_solver.dart';
 import '../../../core/utils/app_logger.dart';
@@ -266,19 +267,8 @@ class YoutubeMusicWebResolver {
 
     num bitrate(Map<String, dynamic> f) =>
         (f['bitrate'] ?? f['averageBitrate'] ?? 0) as num;
-    final target = switch (qualityPref) {
-      'yt48' => 48000,
-      'yt128' => 128000,
-      _ => null,
-    };
-    if (target != null) {
-      candidates.sort((a, b) => (bitrate(a) - target)
-          .abs()
-          .compareTo((bitrate(b) - target).abs()));
-    } else {
-      candidates.sort((a, b) => bitrate(b).compareTo(bitrate(a)));
-    }
-    return candidates.first;
+    return YoutubeAudioExtractor.closestToQuality(
+        candidates, qualityPref, bitrate);
   }
 
   /// The format's base URL, with the encoded signature and the name of the

@@ -1,14 +1,10 @@
 import 'package:flutter/services.dart';
 import '../../presentation/providers/equalizer_provider.dart';
+import '../utils/app_logger.dart';
 
 class EqualizerService {
   static const MethodChannel _channel = MethodChannel('com.benjamindarko.monochrome/equalizer_control');
   static EqualizerSettings _currentSettings = EqualizerSettings.defaults();
-
-  static Future<void> init(EqualizerSettings settings) async {
-    _currentSettings = settings;
-    await applyToNative();
-  }
 
   static Future<void> update(EqualizerSettings settings) async {
     _currentSettings = settings;
@@ -25,8 +21,8 @@ class EqualizerService {
         'virtualizer': _currentSettings.virtualizer,
         'limiterEnabled': _currentSettings.limiterEnabled,
       });
-    } on PlatformException catch (e) {
-      print('[EqualizerService] Failed to update native DSP: ${e.message}');
+    } catch (e) {
+      AppLogger.warning('Could not reach the sound engine: $e', name: 'Equalizer');
     }
   }
 }

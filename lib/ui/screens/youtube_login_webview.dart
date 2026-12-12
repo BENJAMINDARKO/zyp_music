@@ -1,12 +1,16 @@
-import 'package:zyp_music/core/theme/app_theme.dart';
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:zyp_music/core/theme/app_theme.dart';
 
+import '../../service/auth/stored_cookie.dart';
 import '../../service/auth_service.dart';
 
+/// Signs in to YouTube on Google's own page. Pops `true` once a session has
+/// been saved.
+///
+/// The page is never covered or blocked: anything the app has to say goes in
+/// the bar underneath it.
 class YoutubeLoginWebview extends StatefulWidget {
   const YoutubeLoginWebview({super.key});
 
@@ -15,304 +19,167 @@ class YoutubeLoginWebview extends StatefulWidget {
 }
 
 class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
+  static final _signInUrl = Uri.https('accounts.google.com', '/ServiceLogin', {
+    'service': 'youtube',
+    'continue': 'https://music.youtube.com/',
+  });
+
   InAppWebViewController? _controller;
-  String? _statusText;
-  bool _foundCookies = false;
-  bool _showingFallback = false;
-  bool _pageLoaded = false;
-  Timer? _fallbackTimer;
-  String? _lastError;
+  double _progress = 0;
+  String? _message;
+  bool _canRetry = false;
+  bool _checking = false;
+  bool _done = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _statusText = 'Opening Google sign-in...';
-    _fallbackTimer = Timer(const Duration(seconds: 10), () {
-      if (mounted && !_pageLoaded) {
-        setState(() {
-          _showingFallback = true;
-          _statusText = 'Google login may be blocked in embedded WebView.';
-        });
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _fallbackTimer?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _saveCookies() async {
-    final cookies = await _collectCookies();
-    if (cookies.isEmpty) {
-      setState(() => _statusText = 'No session cookies found yet.');
-      return;
+  Future<List<StoredCookie>> _readCookies() async {
+    final cookies = <Cookie>[];
+    for (final host in const ['music.youtube.com', 'www.youtube.com']) {
+      cookies.addAll(await CookieManager.instance()
+          .getCookies(url: WebUri('https://$host/')));
     }
-    await AuthService().setCookiesFromWebView(cookies);
-    _foundCookies = true;
-    setState(() => _statusText = 'Validating session...');
-
-    final valid = await AuthService().validateYoutubeCookies();
-    if (!mounted) return;
-
-    if (valid) {
-      Navigator.of(context).pop(true);
-    } else {
-      setState(() => _statusText = 'Session saved but validation failed.');
-    }
+    return AuthService.fromWebView(cookies);
   }
 
-  Future<List<Cookie>> _collectCookies() async {
-    final cm = CookieManager.instance();
-    final urls = [
-      'https://www.youtube.com',
-      'https://music.youtube.com',
-      'https://accounts.google.com',
-      'https://google.com',
-    ];
-    final all = <Cookie>[];
-    for (final url in urls) {
-      try {
-        all.addAll(await cm.getCookies(url: WebUri(url)));
-      } catch (_) {}
-    }
-    return all;
-  }
-
-  bool _hasRequiredCookies(List<Cookie> cookies) {
-    final names = cookies.map((c) => c.name).toSet();
-    return names.contains('SAPISID') ||
-        names.contains('__Secure-3PAPISID') ||
-        names.contains('LOGIN_INFO') ||
-        names.contains('__Secure-1PSID') ||
-        names.contains('__Secure-3PSID');
-  }
-
-  Future<void> _onPageLoad(String url) async {
-    _pageLoaded = true;
-    final uri = Uri.tryParse(url);
-    final host = uri?.host ?? '';
-
-    if (!host.contains('youtube.com')) return;
-
-    await Future.delayed(const Duration(seconds: 1));
-    final cookies = await _collectCookies();
-
-    if (!mounted) return;
-
-    if (_hasRequiredCookies(cookies)) {
-      setState(() => _statusText = 'YouTube session detected. Validating...');
-      await _saveCookies();
-    } else {
+  /// Runs on every page change; does something only once Google has handed
+  /// over to YouTube with a session.
+  Future<void> _onPage(String? url) async {
+    if (_checking || _done || !AuthService.isSignedInLandingPage(url)) return;
+    _checking = true;
+    try {
+      final cookies = await _readCookies();
+      if (!AuthService.hasSigningCookie(cookies)) return;
+      if (!mounted) return;
       setState(() {
-        _showingFallback = true;
-        _statusText = 'Signed in? Import session below.';
+        _message = 'Finishing sign-in…';
+        _canRetry = false;
       });
+      final result = await AuthService.checkSession(cookies);
+      if (!mounted) return;
+      if (result == SessionCheck.signedOut) {
+        setState(() {
+          _message = 'YouTube did not accept the sign-in.';
+          _canRetry = true;
+        });
+        return;
+      }
+      await AuthService().saveCookies(cookies);
+      _finish();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _message = 'The sign-in could not be saved.';
+        _canRetry = true;
+      });
+    } finally {
+      _checking = false;
     }
   }
 
-  void _openCookieImportSheet() {
-    showModalBottomSheet(
+  void _finish() {
+    if (_done || !mounted) return;
+    _done = true;
+    Navigator.of(context).pop(true);
+  }
+
+  void _retry() {
+    setState(() {
+      _message = null;
+      _canRetry = false;
+    });
+    _controller?.loadUrl(
+        urlRequest: URLRequest(url: WebUri.uri(_signInUrl)));
+  }
+
+  Future<void> _paste() async {
+    final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: ZypColors.panel,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
-      builder: (_) => _CookieImportSheet(
-        onImported: (success) {
-          if (success && mounted) Navigator.of(context).pop(true);
-        },
-      ),
+      builder: (_) => const PasteSessionSheet(),
     );
+    if (saved == true) _finish();
   }
 
   @override
   Widget build(BuildContext context) {
-    final loginUrl =
-        'https://accounts.google.com/ServiceLogin'
-        '?service=youtube'
-        '&continue=https://www.youtube.com/';
-
+    final message = _message;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Connect YouTube'),
+        title: const Text('Sign in to YouTube'),
         actions: [
-          TextButton(
-            onPressed: () async {
-              await _saveCookies();
-              if (mounted) Navigator.of(context).pop(_foundCookies);
-            },
-            child: const Text('Use session',
-                style: TextStyle(
-                    color: ZypColors.accent, fontWeight: FontWeight.w700)),
+          IconButton(
+            tooltip: 'Paste a session instead',
+            icon: const Icon(PhosphorIconsRegular.clipboardText),
+            onPressed: _paste,
           ),
         ],
-      ),
-      body: Stack(
-        children: [
-          // WebView layer
-          Positioned.fill(
-            child: Opacity(
-              opacity: _showingFallback ? 0.3 : 1.0,
-              child: AbsorbPointer(
-                absorbing: _showingFallback,
-                child: InAppWebView(
-                  initialUrlRequest: URLRequest(url: WebUri(loginUrl)),
-                  initialSettings: InAppWebViewSettings(
-                    javaScriptEnabled: true,
-                    domStorageEnabled: true,
-                    thirdPartyCookiesEnabled: true,
-                    sharedCookiesEnabled: true,
-                    useShouldOverrideUrlLoading: true,
-                    userAgent:
-                        'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 '
-                        '(KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
-                  ),
-                  onWebViewCreated: (c) => _controller = c,
-                  onLoadStop: (c, url) async {
-                    await _onPageLoad(url?.toString() ?? '');
-                  },
-                  onReceivedError: (c, req, err) {
-                    _lastError = err.description;
-                    if (mounted) setState(() {});
-                  },
-                  onLoadError: (c, url, code, msg) {
-                    _lastError = 'HTTP $code: $msg';
-                    if (mounted) setState(() {});
-                  },
-                  onConsoleMessage: (c, msg) {
-                    // Log WebView console for debugging
-                  },
-                ),
-              ),
-            ),
-          ),
-
-          // Fallback overlay
-          if (_showingFallback)
-            Positioned.fill(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.warning_amber_rounded,
-                      color: ZypColors.warn, size: 48),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Login blocked',
-                    style: TextStyle(
-                        color: ZypColors.text,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 32),
-                    child: Text(
-                      'Google may block sign-in inside embedded browsers.\n'
-                      'Use "Import cookies" instead:',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: ZypColors.text2, fontSize: 13),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  _buildActionButton(
-                    icon: PhosphorIconsRegular.fileText,
-                    label: 'Import cookies',
-                    onTap: _openCookieImportSheet,
-                  ),
-                  const SizedBox(height: 12),
-                  _buildActionButton(
-                    icon: PhosphorIconsRegular.arrowClockwise,
-                    label: 'Retry WebView',
-                    onTap: () {
-                      setState(() {
-                        _showingFallback = false;
-                        _pageLoaded = false;
-                        _statusText = 'Retrying...';
-                      });
-                      _controller?.reload();
-                      _fallbackTimer?.cancel();
-                      _fallbackTimer = Timer(const Duration(seconds: 10), () {
-                        if (mounted && !_pageLoaded) {
-                          setState(() {
-                            _showingFallback = true;
-                            _statusText = 'Still blocked. Try importing cookies.';
-                          });
-                        }
-                      });
-                    },
-                  ),
-                  if (_lastError != null) ...[
-                    const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Text(
-                        'Error: $_lastError',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: ZypColors.liveText, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-
-          // Status bar at bottom
-          if (_statusText != null)
-            Positioned(
-              left: 16,
-              right: 16,
-              bottom: 24,
-              child: Material(
-                color: Colors.black.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(16),
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    _statusText!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: ZypColors.text, fontSize: 13),
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 220,
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          gradient: const LinearGradient(
-            colors: [ZypColors.accent, ZypColors.ok],
-          ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: _progress < 1
+              ? LinearProgressIndicator(
+                  value: _progress == 0 ? null : _progress,
+                  minHeight: 2,
+                  color: ZypColors.accent,
+                  backgroundColor: Colors.transparent,
+                )
+              : const SizedBox(height: 2),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          mainAxisSize: MainAxisSize.min,
+      ),
+      body: SafeArea(
+        top: false,
+        child: Column(
           children: [
-            Icon(icon, color: ZypColors.ground, size: 18),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: ZypColors.ground,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
+            Expanded(
+              child: InAppWebView(
+                initialUrlRequest: URLRequest(url: WebUri.uri(_signInUrl)),
+                initialSettings: InAppWebViewSettings(
+                  javaScriptEnabled: true,
+                  domStorageEnabled: true,
+                  thirdPartyCookiesEnabled: true,
+                  // With this on and no handler, the plugin reloads every
+                  // step of the sign-in itself and loses form posts.
+                  useShouldOverrideUrlLoading: false,
+                ),
+                onWebViewCreated: (c) => _controller = c,
+                onProgressChanged: (_, p) {
+                  if (mounted) setState(() => _progress = p / 100);
+                },
+                onLoadStop: (_, url) => _onPage(url?.toString()),
+                onUpdateVisitedHistory: (_, url, __) => _onPage(url?.toString()),
+                onReceivedError: (_, request, error) {
+                  if (!mounted || request.isForMainFrame != true) return;
+                  if (error.type == WebResourceErrorType.CANCELLED) return;
+                  setState(() {
+                    _message = 'The page could not be loaded. '
+                        'Check your connection.';
+                    _canRetry = true;
+                  });
+                },
               ),
             ),
+            if (message != null)
+              Container(
+                width: double.infinity,
+                color: ZypColors.panel,
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                constraints: const BoxConstraints(minHeight: 56),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(message,
+                          style: const TextStyle(
+                              color: ZypColors.text, fontSize: 14)),
+                    ),
+                    if (_canRetry)
+                      TextButton(
+                          onPressed: _retry, child: const Text('Try again')),
+                  ],
+                ),
+              ),
           ],
         ),
       ),
@@ -320,22 +187,18 @@ class _YoutubeLoginWebviewState extends State<YoutubeLoginWebview> {
   }
 }
 
-// ──────────────────────────────────────────────────────────────
-// Cookie Import Bottom Sheet
-// ──────────────────────────────────────────────────────────────
-
-class _CookieImportSheet extends StatefulWidget {
-  final void Function(bool success) onImported;
-  const _CookieImportSheet({required this.onImported});
+/// Takes a session copied from a browser. Pops `true` once it is saved.
+class PasteSessionSheet extends StatefulWidget {
+  const PasteSessionSheet({super.key});
 
   @override
-  State<_CookieImportSheet> createState() => _CookieImportSheetState();
+  State<PasteSessionSheet> createState() => _PasteSessionSheetState();
 }
 
-class _CookieImportSheetState extends State<_CookieImportSheet> {
+class _PasteSessionSheetState extends State<PasteSessionSheet> {
   final _controller = TextEditingController();
-  bool _importing = false;
-  String? _resultText;
+  bool _busy = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -343,85 +206,76 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
     super.dispose();
   }
 
-  Future<void> _import() async {
+  Future<void> _submit() async {
     final raw = _controller.text.trim();
-    if (raw.isEmpty) return;
-
+    if (raw.isEmpty || _busy) return;
     setState(() {
-      _importing = true;
-      _resultText = 'Validating...';
+      _busy = true;
+      _error = null;
     });
-
+    String? error;
     try {
-      // Try JSON array format first
-      if (raw.startsWith('[')) {
-        await AuthService().setCookiesFromJson(raw);
+      final cookies = AuthService.parsePasted(raw);
+      if (!AuthService.hasSigningCookie(cookies)) {
+        error = 'No YouTube sign-in found in that text. It has to include the '
+            'SAPISID cookie.';
       } else {
-        await AuthService().setCookiesFromString(raw);
+        switch (await AuthService.checkSession(cookies)) {
+          case SessionCheck.signedOut:
+            error = 'YouTube says this session is signed out. Copy it again '
+                'from a browser where you are signed in.';
+          case SessionCheck.unknown:
+            error = 'YouTube could not be reached to check this session.';
+          case SessionCheck.signedIn:
+            await AuthService().saveCookies(cookies);
+            if (mounted) Navigator.of(context).pop(true);
+            return;
+        }
       }
-
-      final valid = await AuthService().validateYoutubeCookies();
-      if (!mounted) return;
-
-      if (valid) {
-        widget.onImported(true);
-      } else {
-        setState(() {
-          _resultText = 'Cookies saved but YouTube rejected the session.\n'
-              'Make sure you copied fresh cookies from a signed-in browser.';
-        });
-      }
-    } catch (e) {
-      setState(() => _resultText = 'Failed to parse cookies: $e');
-    } finally {
-      if (mounted) setState(() => _importing = false);
+    } on FormatException {
+      error = 'That text could not be read.';
+    } catch (_) {
+      error = 'The session could not be saved.';
     }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 20,
-      ),
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+          20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              const Icon(PhosphorIconsRegular.cookie,
-                  color: ZypColors.accent, size: 24),
-              const SizedBox(width: 8),
-              const Text('Import YouTube Cookies',
-                  style: TextStyle(
-                      color: ZypColors.text,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700)),
-            ],
-          ),
-          const SizedBox(height: 12),
+          const Text('Paste a session',
+              style: TextStyle(
+                  color: ZypColors.text,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
           const Text(
-            'On your desktop or phone, sign into YouTube in Chrome, '
-            'then copy the cookies and paste them below.\n\n'
-            'From Chrome DevTools → Application → Cookies → '
-            'youtube.com → right-click any cookie → '
-            '"Copy as cURL" or use a cookie-export extension.',
-            style: TextStyle(color: ZypColors.text2, fontSize: 12),
+            'On a computer, open music.youtube.com while signed in. In the '
+            'developer tools, open Network, right-click the first request and '
+            'choose Copy as cURL. Paste it here. The list from a cookie '
+            'exporter works too.',
+            style: TextStyle(color: ZypColors.text2, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _controller,
-            maxLines: 6,
-            style: const TextStyle(color: ZypColors.text, fontSize: 12),
+            maxLines: 5,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: const TextStyle(color: ZypColors.text, fontSize: 13),
             decoration: InputDecoration(
-              hintText: 'Paste cookies here…\n'
-                  'Format: name=value; name=value; …\n'
-                  'Or paste JSON from a cookie exporter.',
-              hintStyle: const TextStyle(color: ZypColors.text3, fontSize: 12),
+              labelText: 'Copied text',
+              alignLabelWithHint: true,
               filled: true,
               fillColor: ZypColors.raised2,
               border: OutlineInputBorder(
@@ -430,50 +284,21 @@ class _CookieImportSheetState extends State<_CookieImportSheet> {
               ),
             ),
           ),
-          if (_resultText != null) ...[
+          if (_error != null) ...[
             const SizedBox(height: 12),
-            Text(
-              _resultText!,
-              style: TextStyle(
-                color: _resultText!.contains('rejected') ||
-                        _resultText!.contains('Failed')
-                    ? ZypColors.liveText
-                    : ZypColors.ok,
-                fontSize: 12,
-              ),
-            ),
+            Text(_error!,
+                style:
+                    const TextStyle(color: ZypColors.liveText, fontSize: 13)),
           ],
           const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: GestureDetector(
-              onTap: _importing ? null : _import,
-              child: Container(
-                height: 48,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  gradient: const LinearGradient(
-                    colors: [ZypColors.accent, ZypColors.ok],
-                  ),
-                ),
-                child: _importing
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: ZypColors.ground),
-                      )
-                    : const Text(
-                        'Import & Validate',
-                        style: TextStyle(
-                          color: ZypColors.ground,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-              ),
+          FilledButton(
+            onPressed: _busy ? null : _submit,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
+              backgroundColor: ZypColors.accent,
+              foregroundColor: ZypColors.ground,
             ),
+            child: Text(_busy ? 'Checking…' : 'Sign in'),
           ),
         ],
       ),

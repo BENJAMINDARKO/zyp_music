@@ -21,6 +21,7 @@ import '../widgets/library/playlist_hero.dart';
 import '../widgets/track_context_menu.dart';
 import '../widgets/track_download_icon.dart';
 import '../widgets/track_export_icon.dart';
+import '../widgets/export_actions.dart';
 import '../widgets/playing_track_mask.dart';
 import '../widgets/explicit_icon.dart';
 
@@ -151,6 +152,14 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 },
               ),
               ListTile(
+                leading: const Icon(PhosphorIconsRegular.folderSimple, color: ZypColors.text),
+                title: const Text('Export to Folder', style: TextStyle(color: ZypColors.text)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  ExportActions.playlist(context, _playlist!);
+                },
+              ),
+              ListTile(
                 leading: const Icon(PhosphorIconsRegular.trash, color: ZypColors.liveText),
                 title: const Text('Delete Playlist', style: TextStyle(color: ZypColors.liveText)),
                 onTap: () async {
@@ -238,7 +247,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 
                 // Tracks list
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 8, 16, MediaQuery.paddingOf(context).bottom + 16),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {

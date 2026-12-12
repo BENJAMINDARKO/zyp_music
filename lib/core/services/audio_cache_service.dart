@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../constants/stream_quality.dart';
 import '../../data/datasources/local/playlist_database.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/video.dart';
@@ -275,7 +276,12 @@ class AudioCacheService {
       //    getAudioUrl() consults the local download table and the
       //    LRU cache before falling through to the YouTube extractor,
       //    so a previously-cached file never re-downloads.
-      final urlResult = await repo.getAudioUrl(track);
+      final urlResult = await repo.getAudioUrl(
+        track,
+        quality: writeToLibraryOnSuccess
+            ? await StreamQuality.forDownloads()
+            : StreamQuality.asSet,
+      );
       final streamUrl = urlResult.url;
       // If the resolved URL is a local file (e.g. the
       // track is already permanently downloaded) just register it in

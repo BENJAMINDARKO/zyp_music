@@ -194,7 +194,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No tracks found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 120),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
       itemCount: tracks.length,
       itemBuilder: (context, index) {
         final track = tracks[index];
@@ -281,7 +282,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No albums found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 120),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
       itemCount: _albumResults.length,
       itemBuilder: (context, index) {
         final album = _albumResults[index];
@@ -361,7 +363,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No artists found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 120),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
       itemCount: _artistResults.length,
       itemBuilder: (context, index) {
         final artist = _artistResults[index];
@@ -426,7 +429,8 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       return Center(child: Text(_currentQuery.isEmpty ? "Search for songs, albums, artists or playlists." : "No playlists found for \"$_currentQuery\".", textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: ZypColors.text3)));
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 120),
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 16),
       itemCount: _playlistResults.length,
       itemBuilder: (context, index) {
         final playlist = _playlistResults[index];

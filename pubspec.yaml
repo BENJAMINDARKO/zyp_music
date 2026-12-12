@@ -1,7 +1,7 @@
 name: zyp_music
 description: ZYPMusic - Native Audio Streamer
 publish_to: 'none'
-version: 1.4.5+43
+version: 1.5.0+44
 
 environment:
   sdk: ^3.12.0
@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  archive: ^4.0.9
+  characters: ^1.4.0
   http: ^1.2.0
   hive: ^2.2.3
   hive_flutter: ^1.1.0

@@ -102,6 +102,11 @@ jobs:
                   if started:
                       notes.append(line)
               notes_str = "\n".join(notes).strip()
+              # Versions up to 1.4.5 show the notes as plain text when they
+              # offer the update, so publish them without Markdown signs.
+              notes_str = re.sub(r"(?m)^#+\s*", "", notes_str)
+              notes_str = re.sub(r"(?m)^[-*]\s+", "• ", notes_str)
+              notes_str = notes_str.replace("**", "").replace("`", "")
               if not notes_str:
                   notes_str = f"Release notes for v{version}"
               with open("release_notes.md", "w") as f:

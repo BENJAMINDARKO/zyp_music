@@ -20,7 +20,7 @@ class _MockAudioRepository implements AudioRepository {
   @override Stream<void> get onSkipPreviousRequested => _skipPrevCtrl.stream;
   double lastSetSpeed = 1.0;
 
-  @override Future<({String url, bool fromCache})> getAudioUrl(Track track, {String quality = 'adaptive'}) async => (url: '', fromCache: false);
+  @override Future<({String url, bool fromCache})> getAudioUrl(Track track, {String quality = 'adaptive', String? format}) async => (url: '', fromCache: false);
   @override Future<void> playTrack(Track track, String audioUrl, {bool fromCache = true}) async {}
   @override Future<void> play(String url) async {}
   @override Future<void> pause() async {}

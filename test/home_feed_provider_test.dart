@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:zyp_music/data/datasources/local/playlist_database.dart';
+import 'package:zyp_music/data/datasources/remote/youtube_remote_datasource.dart';
 import 'package:zyp_music/presentation/providers/home_feed_provider.dart';
 
 void main() {
@@ -31,7 +32,8 @@ void main() {
     });
 
     test('initial state is null for all results', () {
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       expect(provider.topSongsPerTopGenre, isNull);
       expect(provider.popularAlbumsAndSingles, isNull);
       expect(provider.listeningStats, isNull);
@@ -49,7 +51,8 @@ void main() {
         'timestamp': now,
       });
 
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       var notified = false;
       provider.addListener(() => notified = true);
 
@@ -70,7 +73,8 @@ void main() {
         'timestamp': now,
       });
 
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       // Fire 3 concurrent loads
       await Future.wait([
         provider.loadTopSongsPerTopGenre(),
@@ -92,7 +96,8 @@ void main() {
         'timestamp': now,
       });
 
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       await provider.loadAll();
 
       expect(provider.listeningStats, isNotNull);
@@ -113,7 +118,8 @@ void main() {
         'timestamp': now,
       });
 
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       await provider.loadAll();
 
       expect(provider.topSongsPerTopGenre, isNotNull);
@@ -128,7 +134,8 @@ void main() {
         await File(dbPath).delete();
       } catch (_) {}
 
-      final provider = HomeFeedProvider(database: database);
+      final provider = HomeFeedProvider(
+          database: database, dataSource: YoutubeRemoteDataSource());
       // Should not throw
       await provider.loadTopSongsPerTopGenre();
 

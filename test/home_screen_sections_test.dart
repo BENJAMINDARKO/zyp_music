@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:zyp_music/data/datasources/local/playlist_database.dart';
+import 'package:zyp_music/presentation/providers/daily_prism_provider.dart';
+import 'package:zyp_music/presentation/providers/jump_back_in_provider.dart';
+import 'package:zyp_music/presentation/providers/player_provider.dart';
+import 'package:zyp_music/presentation/providers/settings_provider.dart';
 
 import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/domain/entities/album.dart';
@@ -19,6 +26,9 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override List<Track> globalTopSongs = [];
   @override List<Album> featuredAlbums = [];
   @override List<String> regionTopArtists = [];
+  @override String get region => 'GH';
+  @override void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
+  @override void setTopArtistsSource(Future<List<String>> Function() source) {}
   @override bool isLoadingRegion = false;
   @override bool isLoadingGlobal = false;
   @override bool isLoadingAlbums = false;
@@ -55,6 +65,18 @@ class _MockDownloadProvider extends ChangeNotifier implements DownloadProvider {
   @override bool isAlbumCached(Album album) => false;
   @override Future<int> getTotalCacheSize() async => 0;
   @override Future<int> getPlaylistCacheSize(String playlistId) async => 0;
+  // Export methods
+  @override Map<String, DownloadProgress> get activeExports => {};
+  @override Set<String> get exportedTrackIds => {};
+  @override Future<ExportResult> exportAlbum(Album album, {Future<Album> Function(String albumId)? load}) async => const ExportResult();
+  @override Future<ExportResult> exportPlaylist(Playlist playlist) async => const ExportResult();
+  @override Future<void> checkAlbumExported(Album album) async {}
+  @override Future<ExportResult> exportTrack(Track track) async => const ExportResult();
+  @override bool isAlbumExported(Album album) => false;
+  @override bool isAlbumExporting(Album album) => false;
+  @override Future<bool> isExported(Track track) async => false;
+  @override Future<void> unexportAlbum(Album album) async {}
+  @override Future<void> unexportTrack(Track track) async {}
   @override void dispose() { super.dispose(); }
 }
 
@@ -83,6 +105,7 @@ class _MockPlaylistRepo implements PlaylistRepository {
   @override Future<List<Album>> searchAlbums(String q) async => [];
   @override Future<List<Artist>> searchArtists(String q) async => [];
   @override Future<List<Playlist>> searchPlaylists(String q) async => [];
+  @override Future<String?> findAlbumId(Track track) async => null;
   @override Future<Album> getAlbum(String id) => throw UnimplementedError();
   @override Future<Artist> getArtist(String id) => throw UnimplementedError();
   @override Future<List<Track>> getEditorsPicks() async => [];
@@ -126,6 +149,26 @@ class _SeededPlaylistProvider extends PlaylistProvider {
   Future<void> loadFavorites() async {}
 }
 
+class _NoPrism extends DailyPrismProvider {
+  _NoPrism() : super(database: PlaylistDatabase());
+  @override
+  Future<void> load() async {}
+}
+
+class _NoJumpBackIn extends ChangeNotifier implements JumpBackInProvider {
+  @override
+  bool get hasData => false;
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
+class _IdlePlayer extends ChangeNotifier implements PlayerProvider {
+  @override
+  Track? get currentTrack => null;
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
+}
+
 final _testTracks = [
   Track(id: 's1', title: 'Suggested One', author: 'Artist A'),
   Track(id: 's2', title: 'Suggested Two', author: 'Artist B'),
@@ -152,7 +195,7 @@ void main() {
     FlutterError.onError = FlutterError.presentError;
   });
 
-  testWidgets('renders 5 section headers in order', (tester) async {
+  testWidgets('shows its sections in order', (tester) async {
     tester.view.physicalSize = const Size(480, 844);
     tester.view.devicePixelRatio = 1.0;
 
@@ -165,6 +208,11 @@ void main() {
     playlistProvider.seededFavTracks = _testTracks;
     playlistProvider.seededFavArtists = _testArtists;
 
+    // A chosen country, or Home opens its country picker.
+    SharedPreferences.setMockInitialValues({'preferredGl': 'GH'});
+    final settings = SettingsProvider();
+    await settings.load();
+
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -172,6 +220,12 @@ void main() {
           ChangeNotifierProvider<PlaylistProvider>.value(value: playlistProvider),
           ChangeNotifierProvider.value(value: _MockDownloadProvider()),
           ChangeNotifierProvider.value(value: HybridCacheService()),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider<DailyPrismProvider>.value(
+              value: _NoPrism()),
+          ChangeNotifierProvider<JumpBackInProvider>.value(
+              value: _NoJumpBackIn()),
+          ChangeNotifierProvider<PlayerProvider>.value(value: _IdlePlayer()),
         ],
         child: const MaterialApp(
           home: HomeScreen(),
@@ -179,8 +233,6 @@ void main() {
       ),
     );
     await tester.pump();
-    // Drain any RenderFlex overflow errors from card layouts
-    while (tester.takeException() != null) {}
 
     final headerTexts = tester
         .widgetList<Text>(find.byType(Text))
@@ -190,11 +242,10 @@ void main() {
         .toList();
 
     final expected = [
-      'Suggested Songs',
-      'Liked Songs',
-      'Featured Albums',
-      'Favourite Artists',
-      'Global Hot',
+      'Suggested songs',
+      'Albums from artists you play',
+      'Artists you like',
+      'Songs you like',
     ];
 
     for (final h in expected) {

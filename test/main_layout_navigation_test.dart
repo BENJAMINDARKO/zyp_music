@@ -23,7 +23,13 @@ import 'package:zyp_music/domain/entities/artist.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/presentation/providers/settings_provider.dart';
 import 'package:zyp_music/core/services/hybrid_cache_service.dart';
+import 'package:zyp_music/presentation/providers/daily_prism_provider.dart';
+import 'package:zyp_music/presentation/providers/jump_back_in_provider.dart';
+import 'package:zyp_music/ui/screens/home_screen.dart';
+import 'package:zyp_music/ui/screens/library_screen.dart';
 import 'package:zyp_music/ui/screens/music_now_screen.dart';
+import 'package:zyp_music/ui/screens/search_screen.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:hive/hive.dart';
 import 'package:zyp_music/ui/layout/main_layout.dart';
@@ -33,7 +39,7 @@ class _MockAudioRepository implements AudioRepository {
   final _skipPrevCtrl = StreamController<void>.broadcast();
   @override Stream<void> get onSkipNextRequested => _skipNextCtrl.stream;
   @override Stream<void> get onSkipPreviousRequested => _skipPrevCtrl.stream;
-  @override Future<({String url, bool fromCache})> getAudioUrl(Track track, {String quality = 'adaptive'}) => throw UnimplementedError();
+  @override Future<({String url, bool fromCache})> getAudioUrl(Track track, {String quality = 'adaptive', String? format}) => throw UnimplementedError();
   @override Future<void> playTrack(Track track, String audioUrl, {bool fromCache = true}) => throw UnimplementedError();
   @override Future<void> play(String url) => throw UnimplementedError();
   @override Future<void> pause() async {}
@@ -87,6 +93,7 @@ class _MockPlaylistRepository implements PlaylistRepository {
   @override Future<List<Album>> searchAlbums(String query) async => [];
   @override Future<List<Artist>> searchArtists(String query) async => [];
   @override Future<List<Playlist>> searchPlaylists(String query) async => [];
+  @override Future<String?> findAlbumId(Track track) async => null;
   @override Future<Album> getAlbum(String albumId) => throw UnimplementedError();
   @override Future<Artist> getArtist(String artistId) => throw UnimplementedError();
   @override Future<List<Track>> getEditorsPicks() async => [];
@@ -136,8 +143,10 @@ class _MockDownloadProvider extends ChangeNotifier implements DownloadProvider {
   // Export methods
   @override Map<String, DownloadProgress> get activeExports => {};
   @override Set<String> get exportedTrackIds => {};
-  @override Future<void> exportAlbum(Album album) async {}
-  @override Future<void> exportTrack(Track track, {String quality = 'medium'}) async {}
+  @override Future<ExportResult> exportAlbum(Album album, {Future<Album> Function(String albumId)? load}) async => const ExportResult();
+  @override Future<ExportResult> exportPlaylist(Playlist playlist) async => const ExportResult();
+  @override Future<void> checkAlbumExported(Album album) async {}
+  @override Future<ExportResult> exportTrack(Track track) async => const ExportResult();
   @override bool isAlbumExported(Album album) => false;
   @override bool isAlbumExporting(Album album) => false;
   @override Future<bool> isExported(Track track) async => false;
@@ -172,7 +181,10 @@ void main() {
     tester.view.physicalSize = const Size(480, 844);
     tester.view.devicePixelRatio = 1.0;
     Hive.init('/tmp/zyp_test_hive');
-    SharedPreferences.setMockInitialValues({});
+    // A chosen country, or Home opens its country picker over everything.
+    SharedPreferences.setMockInitialValues({'preferredGl': 'GH'});
+    final settings = SettingsProvider();
+    await settings.load();
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -184,17 +196,27 @@ void main() {
             ),
           )),
           ChangeNotifierProvider(create: (_) => PlaylistProvider(mockPlaylistRepo)),
-          ChangeNotifierProvider.value(value: SettingsProvider()),
+          ChangeNotifierProvider.value(value: settings),
           ChangeNotifierProvider(create: (_) => PlayerProvider(
             mockAudioRepo,
-            SettingsProvider(),
+            settings,
             HybridCacheService(),
           )),
           ChangeNotifierProvider.value(value: _MockDownloadProvider()),
           ChangeNotifierProvider(create: (_) => HomeFeedProvider(
             database: PlaylistDatabase(),
+            dataSource: YoutubeRemoteDataSource(),
           )),
           ChangeNotifierProvider(create: (_) => MiniplayerVisibilityProvider()),
+          ChangeNotifierProvider(create: (_) => DailyPrismProvider(
+            database: PlaylistDatabase(),
+          )),
+          ChangeNotifierProvider(create: (context) => JumpBackInProvider(
+            database: PlaylistDatabase(),
+            playerProvider: context.read<PlayerProvider>(),
+            playlistProvider: context.read<PlaylistProvider>(),
+          )),
+          ChangeNotifierProvider(create: (_) => HybridCacheService()),
         ],
         child: const MaterialApp(home: MainLayout()),
       ),
@@ -202,119 +224,57 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('renders 3 bottom navigation items: Home, Music Now, Library',
-      (tester) async {
-    await pumpApp(tester);
+  Finder title(String text) =>
+      find.descendant(of: find.byType(AppBar), matching: find.text(text));
 
-    // Debug: check tree
-    expect(find.byType(Scaffold), findsOneWidget, reason: 'Scaffold should exist');
-    expect(find.byType(BottomNavigationBar), findsOneWidget, reason: 'BottomNavBar should exist on mobile');
-    final navBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    expect(navBar.items.length, 3);
-    expect(navBar.items[0].label, 'Home');
-    expect(navBar.items[1].label, 'Music Now');
-    expect(navBar.items[2].label, 'Library');
-  });
-
-  testWidgets('Home (index 0) is shown initially', (tester) async {
-    await pumpApp(tester);
-    await tester.pumpAndSettle();
-
-    // BottomNavigationBar should exist at index 0 on mobile layout
-    expect(find.byType(BottomNavigationBar), findsOneWidget);
-    final navBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    expect(navBar.currentIndex, 0);
-  });
-
-  testWidgets('tapping Music Now shows MusicNowScreen', (tester) async {
-    await pumpApp(tester);
+  Future<void> open(WidgetTester tester, String tab) async {
+    await tester.tap(find.text(tab).last);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+  }
 
-    await tester.tap(find.text('Music Now'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.byType(BottomNavigationBar), findsOneWidget);
-    final navBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    expect(navBar.currentIndex, 1);
-    expect(find.byType(MusicNowScreen), findsOneWidget);
-  });
-
-  testWidgets('tapping Library shows LibraryScreen', (tester) async {
-    await pumpApp(tester);
-    await tester.pump();
-
-    await tester.tap(find.text('Library'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.byType(BottomNavigationBar), findsOneWidget);
-    final navBar = tester.widget<BottomNavigationBar>(
-      find.byType(BottomNavigationBar),
-    );
-    expect(navBar.currentIndex, 2);
-    expect(find.textContaining('No liked songs'), findsOneWidget);
-  });
-
-  // --- Phase 6.1: AppBar restructure tests ---
-
-  testWidgets('AppBar shows logo asset as leading widget', (tester) async {
+  testWidgets('starts on Home, with four tabs', (tester) async {
     await pumpApp(tester);
 
-    expect(find.byType(AppBar), findsOneWidget);
-    expect(find.image(AssetImage('assets/logo.png')), findsOneWidget);
+    expect(title('ZYP Music'), findsOneWidget);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    for (final tab in ['Home', 'Search', 'Music', 'Library']) {
+      expect(find.text(tab), findsWidgets, reason: tab);
+    }
   });
 
-  testWidgets('AppBar shows search bar placeholder', (tester) async {
+  // Only the open tab is on stage, and finders skip what is off it.
+  for (final (tab, screen) in [
+    ('Search', SearchScreen),
+    ('Music', MusicNowScreen),
+    ('Library', LibraryScreen),
+  ]) {
+    testWidgets('tapping $tab opens it, and Home goes back', (tester) async {
+      await pumpApp(tester);
+      expect(find.byType(screen), findsNothing);
+
+      await open(tester, tab);
+      expect(title(tab), findsOneWidget);
+      expect(find.byType(screen), findsOneWidget);
+      expect(find.byType(HomeScreen), findsNothing);
+
+      await open(tester, 'Home');
+      expect(title('ZYP Music'), findsOneWidget);
+      expect(find.byType(HomeScreen), findsOneWidget);
+    });
+  }
+
+  testWidgets('the app bar shows the logo and settings', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('Search for tracks, artists...'), findsOneWidget);
+    final bar = find.byType(AppBar);
+    expect(find.descendant(of: bar, matching: find.byType(SvgPicture)),
+        findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
   });
 
-  testWidgets('AppBar shows settings gear icon button', (tester) async {
+  testWidgets('there is no drawer on a phone', (tester) async {
     await pumpApp(tester);
-
-    expect(find.byKey(const Key('settings-button')), findsOneWidget);
-  });
-
-  testWidgets('Drawer is not present in mobile layout', (tester) async {
-    await pumpApp(tester);
-
-    // GlassSidebar should not appear as drawer content on mobile
-    // (desktop GlassSidebar is inline in body, not as drawer)
     expect(find.byType(Drawer), findsNothing);
-  });
-
-  testWidgets('tapping logo sets index to 0 (Home)', (tester) async {
-    await pumpApp(tester);
-    await tester.pump();
-
-    // Navigate to Music Now first
-    await tester.tap(find.text('Music Now'));
-    await tester.pump();
-
-    expect(
-      tester.widget<BottomNavigationBar>(
-        find.byType(BottomNavigationBar),
-      ).currentIndex,
-      1,
-    );
-
-    // Tap logo
-    await tester.tap(find.image(AssetImage('assets/logo.png')));
-    await tester.pump();
-
-    expect(
-      tester.widget<BottomNavigationBar>(
-        find.byType(BottomNavigationBar),
-      ).currentIndex,
-      0,
-    );
   });
 }

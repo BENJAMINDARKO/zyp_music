@@ -1,18 +1,43 @@
-import 'package:zyp_music/core/utils/app_logger.dart';
-import 'dart:convert';
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:audio_session/audio_session.dart';
+import 'package:zyp_music/core/utils/app_logger.dart';
+
 import '../../core/services/equalizer_service.dart';
+
+List<double> _gains(Object? value) {
+  final list = value is List ? value : const [];
+  return List.generate(
+    EqualizerSettings.bandCount,
+    (i) => i < list.length && list[i] is num
+        ? (list[i] as num)
+            .toDouble()
+            .clamp(-EqualizerSettings.maxGain, EqualizerSettings.maxGain)
+        : 0,
+  );
+}
+
+double _number(Object? value) => value is num ? value.toDouble() : 0;
 
 class EqualizerPreset {
   final String id;
   final String name;
   final String description;
+
+  /// Gain of each band in dB, lowest first.
   final List<double> bandGains;
+
+  /// Level before the bands, in dB. The built-in presets turn down here what
+  /// they turn up in the bands, so loud songs don't lean on the limiter.
   final double preamp;
+
+  /// 0 to 100.
   final double bassBoost;
+
+  /// Stereo width, 0 to 100.
   final double virtualizer;
 
   const EqualizerPreset({
@@ -20,15 +45,14 @@ class EqualizerPreset {
     required this.name,
     required this.description,
     required this.bandGains,
-    required this.preamp,
-    required this.bassBoost,
-    required this.virtualizer,
+    this.preamp = 0,
+    this.bassBoost = 0,
+    this.virtualizer = 0,
   });
 
   Map<String, dynamic> toMap() => {
         'id': id,
         'name': name,
-        'description': description,
         'bandGains': bandGains,
         'preamp': preamp,
         'bassBoost': bassBoost,
@@ -38,16 +62,21 @@ class EqualizerPreset {
   factory EqualizerPreset.fromMap(Map<String, dynamic> m) => EqualizerPreset(
         id: m['id'] as String,
         name: m['name'] as String,
-        description: m['description'] as String,
-        bandGains: (m['bandGains'] as List<dynamic>).map((e) => (e as num).toDouble()).toList(),
-        preamp: (m['preamp'] as num).toDouble(),
-        bassBoost: (m['bassBoost'] as num).toDouble(),
-        virtualizer: (m['virtualizer'] as num).toDouble(),
+        description: 'Saved by you',
+        bandGains: _gains(m['bandGains']),
+        preamp: _number(m['preamp']),
+        bassBoost: _number(m['bassBoost']),
+        virtualizer: _number(m['virtualizer']),
       );
 }
 
 class EqualizerSettings {
+  static const bandCount = 16;
+  static const maxGain = 12.0;
+
   final bool enabled;
+
+  /// A preset's id, or [EqualizerProvider.customId] for unsaved changes.
   final String selectedPresetId;
   final List<double> bandGains;
   final double preamp;
@@ -67,16 +96,19 @@ class EqualizerSettings {
     required this.perDeviceEnabled,
   });
 
-      factory EqualizerSettings.defaults() => EqualizerSettings(
-        enabled: true,
-        selectedPresetId: 'prism',
-        bandGains: const [2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1],
-        preamp: 0,
-        bassBoost: 15,
-        virtualizer: 15,
-        limiterEnabled: true,
-        perDeviceEnabled: true,
-      );
+  factory EqualizerSettings.defaults() {
+    final p = EqualizerProvider.builtIn('prism')!;
+    return EqualizerSettings(
+      enabled: true,
+      selectedPresetId: p.id,
+      bandGains: p.bandGains,
+      preamp: p.preamp,
+      bassBoost: p.bassBoost,
+      virtualizer: p.virtualizer,
+      limiterEnabled: true,
+      perDeviceEnabled: true,
+    );
+  }
 
   EqualizerSettings copyWith({
     bool? enabled,
@@ -98,348 +130,432 @@ class EqualizerSettings {
         limiterEnabled: limiterEnabled ?? this.limiterEnabled,
         perDeviceEnabled: perDeviceEnabled ?? this.perDeviceEnabled,
       );
+
+  EqualizerSettings withPreset(EqualizerPreset p) => copyWith(
+        selectedPresetId: p.id,
+        bandGains: p.bandGains,
+        preamp: p.preamp,
+        bassBoost: p.bassBoost,
+        virtualizer: p.virtualizer,
+      );
+
+  Map<String, dynamic> toMap() => {
+        'enabled': enabled,
+        'preset': selectedPresetId,
+        'bandGains': bandGains,
+        'preamp': preamp,
+        'bassBoost': bassBoost,
+        'virtualizer': virtualizer,
+        'limiter': limiterEnabled,
+      };
 }
 
 class EqualizerProvider extends ChangeNotifier {
-  static const _keyEnabled = 'equalizer.enabled';
-  static const _keySelectedPresetId = 'equalizer.selectedPresetId';
-  static const _keyCustomBandGains = 'equalizer.customBandGains';
-  static const _keyPreamp = 'equalizer.preamp';
-  static const _keyBassBoost = 'equalizer.bassBoost';
-  static const _keyVirtualizer = 'equalizer.virtualizer';
-  static const _keyLimiterEnabled = 'equalizer.limiterEnabled';
-  static const _keyPerDeviceEnabled = 'equalizer.perDeviceEnabled';
+  static const customId = 'custom';
 
-  EqualizerSettings _settings = EqualizerSettings.defaults();
-  EqualizerSettings get settings => _settings;
+  static const _keyPerDevice = 'equalizer.perDeviceEnabled';
+  static const _keySaved = 'equalizer.savedPresets';
 
-  StreamSubscription? _deviceChangeSub;
-  String _currentDeviceKey = 'speaker';
-  bool _disposed = false;
+  /// What is in use now. Each device also keeps its own under
+  /// `equalizer.state.<device>`.
+  static const _keyState = 'equalizer.state';
 
-  EqualizerProvider() {
-    _initDeviceListener();
-  }
-
-  void _initDeviceListener() async {
-    try {
-      final session = await AudioSession.instance;
-      if (_disposed) return; // provider was disposed while await was pending
-      _deviceChangeSub = session.devicesChangedEventStream.listen((_) {
-        _onDeviceChanged();
-      });
-      _currentDeviceKey = await _getActiveDeviceKey();
-    } catch (e) {
-      AppLogger.log('Ignored error at equalizer_provider:131: $e', name: 'Ignored');
-    }
-  }
-
-  Future<void> _onDeviceChanged() async {
-    if (_disposed) return;
-    final newKey = await _getActiveDeviceKey();
-    if (_disposed) return; // re-check after the await
-    if (newKey != _currentDeviceKey) {
-      _currentDeviceKey = newKey;
-      if (_settings.perDeviceEnabled) {
-        await load();
-      }
-    }
-  }
-
-  Future<String> _getActiveDeviceKey() async {
-    try {
-      final session = await AudioSession.instance;
-      final devices = await session.getDevices();
-      final outputs = devices.where((d) => d.isOutput).toList();
-      if (outputs.isEmpty) return 'speaker';
-
-      for (final d in outputs) {
-        final t = d.type;
-        if (t == AudioDeviceType.bluetoothA2dp ||
-            t == AudioDeviceType.bluetoothLe ||
-            t == AudioDeviceType.bluetoothSco) {
-          final name = d.name.trim().replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
-          return 'bluetooth_${name.isNotEmpty ? name : "device"}';
-        }
-      }
-
-      for (final d in outputs) {
-        final t = d.type;
-        if (t == AudioDeviceType.wiredHeadset ||
-            t == AudioDeviceType.wiredHeadphones ||
-            t == AudioDeviceType.usbAudio) {
-          return 'wired';
-        }
-      }
-
-      return 'speaker';
-    } catch (_) {
-      return 'speaker';
-    }
-  }
-
-  String _getPrefKey(String baseKey) {
-    if (_settings.perDeviceEnabled) {
-      return '$baseKey.$_currentDeviceKey';
-    }
-    return baseKey;
-  }
-
-  @override
-  void dispose() {
-    _disposed = true;
-    _deviceChangeSub?.cancel();
-    super.dispose();
-  }
-
-  final List<EqualizerPreset> presets = const [
+  static const presets = [
+    EqualizerPreset(
+      id: 'flat',
+      name: 'Flat',
+      description: 'The song as it was made',
+      bandGains: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    ),
     EqualizerPreset(
       id: 'prism',
       name: 'ZYP Prism',
-      description: 'Balanced glass shine',
-      bandGains: [2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2, 1, 1],
-      preamp: 0,
+      description: 'A little more bass and sparkle',
+      bandGains: [2, 2, 1.5, 1, 0.5, 0, 0, -0.5, -0.5, 0, 0, 0.5, 1, 1.5, 2, 2],
+      preamp: -1.5,
+      bassBoost: 10,
+      virtualizer: 10,
+    ),
+    EqualizerPreset(
+      id: 'afrobeats',
+      name: 'Afrobeats',
+      description: 'Warm log drums, crisp percussion',
+      bandGains: [3, 3.5, 3.5, 3, 2, 0.5, -1, -1, 0, 0.5, 1, 1.5, 2, 2, 1.5, 1],
+      preamp: -3.5,
       bassBoost: 15,
       virtualizer: 15,
     ),
     EqualizerPreset(
       id: 'bass',
-      name: 'Subwoofer Rumble',
-      description: 'Deep physical low-end thump',
-      bandGains: [4, 3, 2, 1, 0, -1, -1, 0, 0, 0, 0, 0, -1, -1, 0, 1],
-      preamp: -2,
-      bassBoost: 60,
-      virtualizer: 0,
-    ),
-    EqualizerPreset(
-      id: 'acoustic',
-      name: 'Acoustic Air',
-      description: 'Clear vocals, breathy natural highs',
-      bandGains: [-2, -1, -1, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 3, 3, 2],
-      preamp: 0,
-      bassBoost: 5,
-      virtualizer: 10,
-    ),
-    EqualizerPreset(
-      id: 'afrobeats',
-      name: 'Afrobeat',
-      description: 'Warm punchy bass, percussion clarity',
-      bandGains: [3, 3, 2, 1, 0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 1, 1],
-      preamp: -1,
-      bassBoost: 35,
-      virtualizer: 20,
+      name: 'Bass',
+      description: 'Heavy low end, everything else left alone',
+      bandGains: [5, 5, 4.5, 4, 3, 1.5, 0, -1, -1, 0, 0, 0, 0, 0.5, 1, 1],
+      preamp: -5,
+      bassBoost: 20,
     ),
     EqualizerPreset(
       id: 'night',
-      name: 'Neon Club',
-      description: 'Vibrant energetic V-shaped details',
-      bandGains: [5, 4, 3, 1, 0, -2, -3, -2, -1, 0, 0, 1, 2, 3, 3, 3],
-      preamp: -1,
-      bassBoost: 45,
-      virtualizer: 12,
-    ),
-    EqualizerPreset(
-      id: 'ambient',
-      name: 'Starlight Ambient',
-      description: 'Lush, wide, immersive soundstage',
-      bandGains: [2, 2, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1, 2],
-      preamp: -1,
-      bassBoost: 20,
-      virtualizer: 55,
+      name: 'Club',
+      description: 'Big bass and bright highs',
+      bandGains: [4.5, 4.5, 4, 3, 1, -1, -2, -2.5, -2, -1, 0, 1, 2, 3, 3.5, 3],
+      preamp: -4.5,
+      bassBoost: 15,
+      virtualizer: 10,
     ),
     EqualizerPreset(
       id: 'vocal',
-      name: 'Pure Glass',
-      description: 'Ultra-high-definition details',
-      bandGains: [-1, -1, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3, 3, 2, 2, 3],
-      preamp: -1,
-      bassBoost: 8,
-      virtualizer: 30,
+      name: 'Vocals',
+      description: 'Brings singers forward',
+      bandGains: [-3, -2.5, -2, -1.5, -1, -1, -1, 0, 1, 1.5, 2.5, 3, 3.5, 3, 1, 0],
+      preamp: -2.5,
+    ),
+    EqualizerPreset(
+      id: 'acoustic',
+      name: 'Acoustic',
+      description: 'Clear strings and airy highs',
+      bandGains: [-1, 0, 0.5, 1, 1.5, 1, 0, 0, 0, 0.5, 1, 1.5, 1.5, 2, 2.5, 2],
+      preamp: -1.5,
+      virtualizer: 10,
+    ),
+    EqualizerPreset(
+      id: 'ambient',
+      name: 'Wide',
+      description: 'A wider stereo picture',
+      bandGains: [1, 1, 1, 0.5, 0.5, 0, 0, -0.5, -0.5, 0, 0, 0, 0.5, 1, 1.5, 2],
+      preamp: -2,
+      bassBoost: 5,
+      virtualizer: 50,
     ),
     EqualizerPreset(
       id: 'podcast',
-      name: 'Speech Clear',
-      description: 'Cut rumble and hiss, voice focused',
-      bandGains: [-6, -5, -4, -3, -1, 1, 3, 4, 4, 3, 2, 1, 0, -1, -2, -3],
-      preamp: 1,
-      bassBoost: 0,
-      virtualizer: 0,
+      name: 'Speech',
+      description: 'Cuts rumble and hiss around a voice',
+      bandGains: [-10, -8, -6, -4, -2, -1, 0, 0, 1, 1.5, 2, 3, 3.5, 3, 0, -4],
+      preamp: -2.5,
     ),
   ];
 
-  List<double> _customGains = const [2, 2, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 2];
-  List<double> get customGains => _customGains;
-  set customGains(List<double> val) {
-    _customGains = List.from(val);
-    notifyListeners();
+  /// Preamp, bass and width the presets had before they were retuned. A stored
+  /// value that differs was set by the listener.
+  static const _before = {
+    'prism': (0.0, 15.0, 15.0),
+    'bass': (-2.0, 60.0, 0.0),
+    'acoustic': (0.0, 5.0, 10.0),
+    'afrobeats': (-1.0, 35.0, 20.0),
+    'night': (-1.0, 45.0, 12.0),
+    'ambient': (-1.0, 20.0, 55.0),
+    'vocal': (-1.0, 8.0, 30.0),
+    'podcast': (1.0, 0.0, 0.0),
+  };
+
+  static EqualizerPreset? builtIn(String id) {
+    for (final p in presets) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  EqualizerProvider({Future<String> Function()? activeDevice})
+      : _activeDevice = activeDevice ?? _findActiveDevice {
+    _listenForDevices();
+  }
+
+  final Future<String> Function() _activeDevice;
+  StreamSubscription? _deviceChangeSub;
+  Timer? _saveTimer;
+  bool _disposed = false;
+  String _device = 'speaker';
+
+  EqualizerSettings _settings = EqualizerSettings.defaults();
+  EqualizerSettings get settings => _settings;
+
+  List<EqualizerPreset> _saved = const [];
+
+  /// Presets the listener saved.
+  List<EqualizerPreset> get savedPresets => _saved;
+
+  List<EqualizerPreset> get allPresets => [...presets, ..._saved];
+
+  /// The preset in use, or null when it has been changed since.
+  EqualizerPreset? get activePreset {
+    for (final p in allPresets) {
+      if (p.id == _settings.selectedPresetId) return p;
+    }
+    return null;
+  }
+
+  String get activeName => activePreset?.name ?? 'Custom';
+
+  /// What the sound is coming out of, in plain words.
+  String get deviceName {
+    if (_device == 'speaker') return 'Phone speaker';
+    if (_device == 'wired') return 'Wired headphones';
+    final name = _device
+        .replaceFirst('bluetooth_', '')
+        .replaceAll(RegExp('_+'), ' ')
+        .trim();
+    return name.isEmpty || name == 'device' ? 'Bluetooth device' : name;
+  }
+
+  Future<void> _listenForDevices() async {
+    try {
+      final session = await AudioSession.instance;
+      if (_disposed) return;
+      _deviceChangeSub =
+          session.devicesChangedEventStream.listen((_) => deviceChanged());
+    } catch (e) {
+      AppLogger.log('No device changes for the equalizer: $e', name: 'Equalizer');
+    }
+  }
+
+  /// Loads the settings of a speaker or headphones that was just connected.
+  @visibleForTesting
+  Future<void> deviceChanged() async {
+    final device = await _activeDevice();
+    if (_disposed || device == _device) return;
+    if (_saveTimer?.isActive ?? false) await _saveNow();
+    _device = device;
+    if (_settings.perDeviceEnabled) {
+      await _restore(await SharedPreferences.getInstance());
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  static Future<String> _findActiveDevice() async {
+    try {
+      final session = await AudioSession.instance;
+      final outputs =
+          (await session.getDevices()).where((d) => d.isOutput).toList();
+      for (final d in outputs) {
+        if (d.type == AudioDeviceType.bluetoothA2dp ||
+            d.type == AudioDeviceType.bluetoothLe ||
+            d.type == AudioDeviceType.bluetoothSco) {
+          final name = d.name.trim().replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
+          return 'bluetooth_${name.isNotEmpty ? name : "device"}';
+        }
+      }
+      for (final d in outputs) {
+        if (d.type == AudioDeviceType.wiredHeadset ||
+            d.type == AudioDeviceType.wiredHeadphones ||
+            d.type == AudioDeviceType.usbAudio) {
+          return 'wired';
+        }
+      }
+    } catch (_) {
+      // No audio session: treat it as the speaker.
+    }
+    return 'speaker';
   }
 
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
-
-    final perDeviceEnabled = prefs.getBool(_keyPerDeviceEnabled) ?? true;
-    _settings = _settings.copyWith(perDeviceEnabled: perDeviceEnabled);
-
-    if (perDeviceEnabled) {
-      _currentDeviceKey = await _getActiveDeviceKey();
-    } else {
-      _currentDeviceKey = 'default';
+    _device = await _activeDevice();
+    _settings = _settings.copyWith(
+      perDeviceEnabled: prefs.getBool(_keyPerDevice) ?? true,
+    );
+    try {
+      _saved = [
+        for (final m in jsonDecode(prefs.getString(_keySaved) ?? '[]') as List)
+          EqualizerPreset.fromMap(Map<String, dynamic>.from(m as Map)),
+      ];
+    } catch (e) {
+      AppLogger.log('Could not read saved presets: $e', name: 'Equalizer');
     }
+    await _restore(prefs);
+    if (!_disposed) notifyListeners();
+  }
 
-    final enabledKey = _getPrefKey(_keyEnabled);
-    final presetIdKey = _getPrefKey(_keySelectedPresetId);
-    final preampKey = _getPrefKey(_keyPreamp);
-    final bassKey = _getPrefKey(_keyBassBoost);
-    final virtKey = _getPrefKey(_keyVirtualizer);
-    final limiterKey = _getPrefKey(_keyLimiterEnabled);
-    final customGainsKey = _getPrefKey(_keyCustomBandGains);
+  Future<void> _restore(SharedPreferences prefs) async {
+    // A device seen for the first time starts with what is in use now.
+    _settings = (_settings.perDeviceEnabled
+            ? _read(prefs, '$_keyState.$_device') ?? _readOld(prefs, '.$_device')
+            : null) ??
+        _read(prefs, _keyState) ??
+        _readOld(prefs, '') ??
+        _settings;
+    await EqualizerService.update(_settings);
+  }
 
-    final enabled = prefs.getBool(enabledKey) ?? true;
-    final selectedPresetId = prefs.getString(presetIdKey) ?? 'prism';
-    final preamp = prefs.getDouble(preampKey) ?? 0.0;
-    final bassBoost = prefs.getDouble(bassKey) ?? 24.0;
-    final virtualizer = prefs.getDouble(virtKey) ?? 18.0;
-    final limiterEnabled = prefs.getBool(limiterKey) ?? true;
-
-    final customGainsStr = prefs.getString(customGainsKey);
-    if (customGainsStr != null) {
-      try {
-        final List<dynamic> decoded = jsonDecode(customGainsStr);
-        _customGains = decoded.map((e) => (e as num).toDouble()).toList();
-      } catch (e) {
-        AppLogger.log('Ignored error at equalizer_provider:306: $e', name: 'Ignored');
+  EqualizerSettings? _read(SharedPreferences prefs, String key) {
+    final raw = prefs.getString(key);
+    if (raw == null) return null;
+    try {
+      final m = jsonDecode(raw) as Map;
+      final id = m['preset'] as String? ?? customId;
+      final s = _settings.copyWith(
+        enabled: m['enabled'] as bool? ?? true,
+        limiterEnabled: m['limiter'] as bool? ?? true,
+        selectedPresetId: customId,
+        bandGains: _gains(m['bandGains']),
+        preamp: _number(m['preamp']),
+        bassBoost: _number(m['bassBoost']),
+        virtualizer: _number(m['virtualizer']),
+      );
+      for (final p in allPresets) {
+        if (p.id == id) return s.withPreset(p);
       }
-    } else {
-      _customGains = const [2, 2, 3, 2, 1, 0, 0, 1, 2, 3, 3, 2, 1, 0, 1, 2];
+      return s;
+    } catch (e) {
+      AppLogger.log('Could not read $key: $e', name: 'Equalizer');
+      return null;
     }
+  }
 
-    List<double> activeGains;
-    if (selectedPresetId == 'custom') {
-      activeGains = List.from(_customGains);
-    } else {
-      final preset = presets.firstWhere((p) => p.id == selectedPresetId, orElse: () => presets.first);
-      activeGains = List.from(preset.bandGains);
+  /// Settings saved before each device's were kept in one place.
+  EqualizerSettings? _readOld(SharedPreferences prefs, String suffix) {
+    final id = prefs.getString('equalizer.selectedPresetId$suffix');
+    final enabled = prefs.getBool('equalizer.enabled$suffix');
+    final preamp = prefs.getDouble('equalizer.preamp$suffix');
+    final bass = prefs.getDouble('equalizer.bassBoost$suffix');
+    final width = prefs.getDouble('equalizer.virtualizer$suffix');
+    final limiter = prefs.getBool('equalizer.limiterEnabled$suffix');
+    if ([id, enabled, preamp, bass, width, limiter].every((v) => v == null)) {
+      return null;
     }
-
-    _settings = EqualizerSettings(
-      enabled: enabled,
-      selectedPresetId: selectedPresetId,
-      bandGains: activeGains,
-      preamp: preamp,
-      bassBoost: bassBoost,
-      virtualizer: virtualizer,
-      limiterEnabled: limiterEnabled,
-      perDeviceEnabled: perDeviceEnabled,
+    // "Flat" used to play ZYP Prism; it now is what it says.
+    final preset = id == customId ? null : builtIn(id ?? 'prism') ?? presets[1];
+    var s = _settings.copyWith(
+      enabled: enabled ?? true,
+      limiterEnabled: limiter ?? true,
     );
-
-    await EqualizerService.init(_settings);
-    notifyListeners();
-  }
-
-  Future<void> setEnabled(bool enabled) async {
-    _settings = _settings.copyWith(enabled: enabled);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_getPrefKey(_keyEnabled), enabled);
-    EqualizerService.update(_settings);
-    notifyListeners();
-  }
-
-  Future<void> selectPreset(String presetId) async {
-    List<double> gains;
-    double preampVal = _settings.preamp;
-    double bassVal = _settings.bassBoost;
-    double virtVal = _settings.virtualizer;
-
-    if (presetId == 'custom') {
-      gains = List.from(_customGains);
-    } else {
-      final preset = presets.firstWhere((p) => p.id == presetId, orElse: () => presets.first);
-      gains = List.from(preset.bandGains);
-      preampVal = preset.preamp;
-      bassVal = preset.bassBoost;
-      virtVal = preset.virtualizer;
+    final was = _before[preset?.id];
+    final changed = was != null &&
+        ((preamp ?? was.$1) != was.$1 ||
+            (bass ?? was.$2) != was.$2 ||
+            (width ?? was.$3) != was.$3);
+    if (preset != null) s = s.withPreset(preset);
+    if (preset != null && !changed) return s;
+    var gains = s.bandGains;
+    if (preset == null) {
+      try {
+        gains = _gains(jsonDecode(
+            prefs.getString('equalizer.customBandGains$suffix') ?? '[]'));
+      } catch (_) {
+        gains = _gains(null);
+      }
     }
-
-    _settings = _settings.copyWith(
-      selectedPresetId: presetId,
+    return s.copyWith(
+      selectedPresetId: customId,
       bandGains: gains,
-      preamp: preampVal,
-      bassBoost: bassVal,
-      virtualizer: virtVal,
+      preamp: preamp ?? s.preamp,
+      bassBoost: bass ?? s.bassBoost,
+      virtualizer: width ?? s.virtualizer,
     );
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_getPrefKey(_keySelectedPresetId), presetId);
-    await prefs.setDouble(_getPrefKey(_keyPreamp), preampVal);
-    await prefs.setDouble(_getPrefKey(_keyBassBoost), bassVal);
-    await prefs.setDouble(_getPrefKey(_keyVirtualizer), virtVal);
-
-    EqualizerService.update(_settings);
-    notifyListeners();
   }
 
-  Future<void> setBandGain(int index, double gain) async {
-    final List<double> newGains = List.from(_settings.bandGains);
-    newGains[index] = gain;
+  /// Plays [next] at once and saves it when the sliders rest.
+  void _apply(EqualizerSettings next) {
+    _settings = next;
+    EqualizerService.update(next);
+    notifyListeners();
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 300), _saveNow);
+  }
 
-    _settings = _settings.copyWith(
-      selectedPresetId: 'custom',
-      bandGains: newGains,
+  Future<void> _saveNow() async {
+    _saveTimer?.cancel();
+    final state = jsonEncode(_settings.toMap());
+    final perDevice = _settings.perDeviceEnabled;
+    final device = _device;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyState, state);
+    if (perDevice) await prefs.setString('$_keyState.$device', state);
+  }
+
+  void setEnabled(bool enabled) => _apply(_settings.copyWith(enabled: enabled));
+
+  /// Choosing a preset turns the equalizer on.
+  void selectPreset(String id) {
+    for (final p in allPresets) {
+      if (p.id == id) {
+        _apply(_settings.withPreset(p).copyWith(enabled: true));
+        return;
+      }
+    }
+  }
+
+  void _change(EqualizerSettings next) =>
+      _apply(next.copyWith(selectedPresetId: customId, enabled: true));
+
+  void setBandGain(int index, double gain) {
+    final gains = List.of(_settings.bandGains);
+    gains[index] =
+        gain.clamp(-EqualizerSettings.maxGain, EqualizerSettings.maxGain);
+    if (gains[index] == _settings.bandGains[index]) return;
+    _change(_settings.copyWith(bandGains: gains));
+  }
+
+  void setPreamp(double preamp) => _change(_settings.copyWith(preamp: preamp));
+
+  void setBassBoost(double boost) =>
+      _change(_settings.copyWith(bassBoost: boost));
+
+  void setVirtualizer(double width) =>
+      _change(_settings.copyWith(virtualizer: width));
+
+  void setLimiterEnabled(bool enabled) =>
+      _apply(_settings.copyWith(limiterEnabled: enabled));
+
+  /// Keeps what is playing now as a preset. A saved preset with the same name
+  /// is replaced.
+  Future<void> savePreset(String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty) return;
+    final at = _saved
+        .indexWhere((p) => p.name.toLowerCase() == clean.toLowerCase());
+    final preset = EqualizerPreset(
+      id: at >= 0
+          ? _saved[at].id
+          : 'saved_${DateTime.now().microsecondsSinceEpoch}',
+      name: clean,
+      description: 'Saved by you',
+      bandGains: _settings.bandGains,
+      preamp: _settings.preamp,
+      bassBoost: _settings.bassBoost,
+      virtualizer: _settings.virtualizer,
     );
-
-    _customGains = List.from(newGains);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_getPrefKey(_keySelectedPresetId), 'custom');
-    await prefs.setString(_getPrefKey(_keyCustomBandGains), jsonEncode(_customGains));
-
-    EqualizerService.update(_settings);
-    notifyListeners();
+    _saved = at >= 0 ? (List.of(_saved)..[at] = preset) : [..._saved, preset];
+    _apply(_settings.copyWith(selectedPresetId: preset.id));
+    await _storeSaved();
   }
 
-  Future<void> saveCustomCurve() async {
-    _customGains = List.from(_settings.bandGains);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_getPrefKey(_keyCustomBandGains), jsonEncode(_customGains));
-    notifyListeners();
+  /// The sound stays as it is; only the saved preset goes.
+  Future<void> deletePreset(String id) async {
+    _saved = _saved.where((p) => p.id != id).toList();
+    if (_settings.selectedPresetId == id) {
+      _apply(_settings.copyWith(selectedPresetId: customId));
+    } else {
+      notifyListeners();
+    }
+    await _storeSaved();
   }
 
-  Future<void> setPreamp(double preamp) async {
-    _settings = _settings.copyWith(preamp: preamp);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_getPrefKey(_keyPreamp), preamp);
-    EqualizerService.update(_settings);
+  /// Puts a deleted preset back.
+  Future<void> restorePreset(EqualizerPreset preset) async {
+    if (_saved.any((p) => p.id == preset.id)) return;
+    _saved = [..._saved, preset];
     notifyListeners();
+    await _storeSaved();
   }
 
-  Future<void> setBassBoost(double boost) async {
-    _settings = _settings.copyWith(bassBoost: boost);
+  Future<void> _storeSaved() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_getPrefKey(_keyBassBoost), boost);
-    EqualizerService.update(_settings);
-    notifyListeners();
+    await prefs.setString(
+        _keySaved, jsonEncode([for (final p in _saved) p.toMap()]));
   }
 
-  Future<void> setVirtualizer(double virt) async {
-    _settings = _settings.copyWith(virtualizer: virt);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble(_getPrefKey(_keyVirtualizer), virt);
-    EqualizerService.update(_settings);
-    notifyListeners();
-  }
-
-  Future<void> setLimiterEnabled(bool enabled) async {
-    _settings = _settings.copyWith(limiterEnabled: enabled);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_getPrefKey(_keyLimiterEnabled), enabled);
-    EqualizerService.update(_settings);
-    notifyListeners();
-  }
-
+  /// Turning this on starts the current device with what is playing now.
   Future<void> setPerDeviceEnabled(bool enabled) async {
-    _settings = _settings.copyWith(perDeviceEnabled: enabled);
+    _apply(_settings.copyWith(perDeviceEnabled: enabled));
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyPerDeviceEnabled, enabled);
-    await load();
+    await prefs.setBool(_keyPerDevice, enabled);
+  }
+
+  @override
+  void dispose() {
+    if (_saveTimer?.isActive ?? false) _saveNow();
+    _disposed = true;
+    _deviceChangeSub?.cancel();
+    super.dispose();
   }
 }

@@ -13,6 +13,7 @@ import '../models/video_model.dart';
 import '../../core/services/audio_cache_service.dart';
 import '../../core/utils/normalise.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/album_match.dart';
 
 class PlaylistRepositoryImpl implements PlaylistRepository {
   final YoutubeRemoteDataSource remoteDataSource;
@@ -540,6 +541,21 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
   }
 
   @override
+  Future<String?> findAlbumId(Track track) async {
+    final artist = cleanArtistName(track.author);
+    // Songs come back with their album, so this finds singles and songs whose
+    // album has another name. Searching albums often puts other artists first.
+    final songs = await remoteDataSource
+        .searchSongAlbums('${track.title} $artist'.trim());
+    return albumIdFromSongs(track, songs) ??
+        albumIdFromAlbums(
+          track,
+          await remoteDataSource.searchAlbums(
+              '${track.album ?? track.title} $artist'.trim()),
+        );
+  }
+
+  @override
   Future<Album> getAlbum(String albumId) async {
     try {
       final a = await remoteDataSource.getAlbum(albumId);
@@ -560,7 +576,9 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
               ? null
               : Duration(seconds: s.duration!),
           author: s.artist.name,
-          albumId: s.album?.albumId,
+          albumId: s.album?.albumId ?? a.albumId,
+          album: a.name,
+          year: a.year,
           index: 0,
         )).toList(),
       );
@@ -601,6 +619,7 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
         duration: s.duration == null ? null : Duration(seconds: s.duration!),
         author: a.name,
         albumId: s.album?.albumId,
+        album: s.album?.name,
         index: 0,
       )).toList();
     } else {
@@ -611,6 +630,7 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
         duration: s.duration == null ? null : Duration(seconds: s.duration!),
         author: a.name,
         albumId: s.album?.albumId,
+        album: s.album?.name,
         index: 0,
       )).toList();
     }

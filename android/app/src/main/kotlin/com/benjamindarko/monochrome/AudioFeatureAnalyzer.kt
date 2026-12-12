@@ -31,6 +31,7 @@ object AudioFeatureAnalyzer {
     private const val SKIP_SECONDS = 20L
     private const val MAX_SECONDS = 120
     private const val HOP = 512
+    private const val GRID_HOP = 256
 
     data class Result(
         val bpm: Double?,
@@ -39,10 +40,25 @@ object AudioFeatureAnalyzer {
         val seconds: Double,
     )
 
+    /** Where the beats fall, in milliseconds from the start of the song. */
+    data class Grid(
+        val bpm: Double,
+        val beatMs: Double,
+        val barMs: Double,
+        val confidence: Double,
+    )
+
+    /** Decoded audio reduced to frames, and where in the song it begins. */
+    private class Decoded(val frames: Frames, val sampleRate: Int, val startMs: Double)
+
     /** Per-frame figures gathered while decoding. */
-    private class Frames(capacity: Int) {
+    private class Frames(capacity: Int, private val hop: Int = HOP) {
         var logE = DoubleArray(capacity)
         var logHi = DoubleArray(capacity)
+        var logLo = DoubleArray(capacity)
+        private var el = 0.0
+        private var lp1 = 0f
+        private var lp2 = 0f
         var count = 0
         var samples = 0L
         var sumSq = 0.0
@@ -60,24 +76,65 @@ object AudioFeatureAnalyzer {
             prevX = s
             e += s * s
             eh += hp * hp
+            // Two one-pole low-passes around 150 Hz for the kick and bass.
+            lp1 += 0.021f * (s - lp1)
+            lp2 += 0.021f * (lp1 - lp2)
+            el += lp2 * lp2
             if ((hp >= 0f) != (prevHp >= 0f)) crossings++
             prevHp = hp
             samples++
-            if (++inFrame == HOP) {
+            if (++inFrame == hop) {
                 if (count == logE.size) {
                     logE = logE.copyOf(count * 2)
                     logHi = logHi.copyOf(count * 2)
+                    logLo = logLo.copyOf(count * 2)
                 }
                 sumSq += e
-                logE[count] = ln(1e-9 + e / HOP)
-                logHi[count] = ln(1e-9 + eh / HOP)
+                logE[count] = ln(1e-9 + e / hop)
+                logHi[count] = ln(1e-9 + eh / hop)
+                logLo[count] = ln(1e-6 + el / hop)
                 count++
-                e = 0.0; eh = 0.0; inFrame = 0
+                e = 0.0; eh = 0.0; el = 0.0; inFrame = 0
             }
         }
     }
 
     fun analyze(path: String): Result? {
+        // Skip the intro only when the song is long enough to spare it.
+        val d = decode(path, MAX_SECONDS, HOP) { durationMs ->
+            if (durationMs > (SKIP_SECONDS + 60) * 1000) SKIP_SECONDS * 1000 else 0L
+        } ?: return null
+        return measure(d.frames, d.sampleRate)
+    }
+
+    /**
+     * Finds the beats between [startMs] and [startMs] + [lengthMs] of a song
+     * playing at about [bpm]. Works on a file that is still downloading, as
+     * far as it has got. Null when there isn't enough audio.
+     */
+    fun beatGrid(path: String, startMs: Long, lengthMs: Long, bpm: Double): Grid? {
+        if (bpm <= 0) return null
+        val d = decode(path, (lengthMs / 1000).toInt().coerceAtLeast(8), GRID_HOP) { startMs } ?: return null
+        val fr = d.frames
+        val frameRate = d.sampleRate.toDouble() / GRID_HOP
+        fun rises(log: DoubleArray) = DoubleArray(fr.count) {
+            if (it == 0) 0.0 else max(0.0, log[it] - log[it - 1])
+        }
+        val full = rises(fr.logE)
+        val high = rises(fr.logHi)
+        val onset = withoutTrend(DoubleArray(fr.count) { full[it] + high[it] }, 32)
+        val low = withoutTrend(rises(fr.logLo), 32)
+        val fit = BeatGrid.fit(onset, low, 60.0 * frameRate / bpm) ?: return null
+        val msPerFrame = 1000.0 / frameRate
+        return Grid(
+            60.0 * frameRate / fit.periodFrames,
+            d.startMs + fit.beatFrame * msPerFrame,
+            d.startMs + fit.barFrame * msPerFrame,
+            fit.confidence,
+        )
+    }
+
+    private fun decode(path: String, maxSeconds: Int, hop: Int, startFor: (Long) -> Long): Decoded? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -94,10 +151,11 @@ object AudioFeatureAnalyzer {
             extractor.selectTrack(track)
             val durationUs = if (format.containsKey(MediaFormat.KEY_DURATION))
                 format.getLong(MediaFormat.KEY_DURATION) else 0L
-            // Skip the intro only when the song is long enough to spare it.
-            if (durationUs > (SKIP_SECONDS + 60) * 1_000_000L) {
-                extractor.seekTo(SKIP_SECONDS * 1_000_000L, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            val startMs = startFor(durationUs / 1000)
+            if (startMs > 0) {
+                extractor.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
             }
+            var firstUs = -1L
 
             val mime = format.getString(MediaFormat.KEY_MIME)!!
             codec = MediaCodec.createDecoderByType(mime)
@@ -107,8 +165,8 @@ object AudioFeatureAnalyzer {
             var sampleRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
             var floatPcm = false
-            val frames = Frames(sampleRate * MAX_SECONDS / HOP + 16)
-            var limit = sampleRate.toLong() * MAX_SECONDS
+            val frames = Frames(sampleRate * maxSeconds / hop + 16, hop)
+            var limit = sampleRate.toLong() * maxSeconds
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
@@ -136,10 +194,11 @@ object AudioFeatureAnalyzer {
                         channels = of.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                         floatPcm = of.containsKey(MediaFormat.KEY_PCM_ENCODING) &&
                             of.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
-                        limit = sampleRate.toLong() * MAX_SECONDS
+                        limit = sampleRate.toLong() * maxSeconds
                     }
                     outIndex >= 0 -> {
                         val out = codec.getOutputBuffer(outIndex)!!
+                        if (firstUs < 0 && info.size > 0) firstUs = info.presentationTimeUs
                         out.position(info.offset)
                         out.limit(info.offset + info.size)
                         out.order(ByteOrder.LITTLE_ENDIAN)
@@ -164,7 +223,7 @@ object AudioFeatureAnalyzer {
                 }
             }
             if (frames.samples < sampleRate * 8L) return null // too little audio to judge
-            return measure(frames, sampleRate)
+            return Decoded(frames, sampleRate, max(0L, firstUs) / 1000.0)
         } catch (e: Exception) {
             return null
         } finally {
@@ -174,6 +233,18 @@ object AudioFeatureAnalyzer {
         }
     }
 
+    /** Removes the slow trend, so sustained loud passages don't dominate. */
+    private fun withoutTrend(onset: DoubleArray, w: Int): DoubleArray {
+        val out = DoubleArray(onset.size)
+        var run = 0.0
+        for (f in onset.indices) {
+            run += onset[f]
+            if (f >= w) run -= onset[f - w]
+            out[f] = max(0.0, onset[f] - run / min(f + 1, w))
+        }
+        return out
+    }
+
     private fun measure(fr: Frames, sr: Int): Result {
         val n = fr.count
         // Onset envelope: positive change in log energy, full band + high band.
@@ -181,15 +252,7 @@ object AudioFeatureAnalyzer {
         for (f in 1 until n) {
             onset[f] = max(0.0, fr.logE[f] - fr.logE[f - 1]) + max(0.0, fr.logHi[f] - fr.logHi[f - 1])
         }
-        // Remove the slow trend so sustained loud passages don't dominate.
-        val w = 16
-        val detr = DoubleArray(n)
-        var run = 0.0
-        for (f in 0 until n) {
-            run += onset[f]
-            if (f >= w) run -= onset[f - w]
-            detr[f] = max(0.0, onset[f] - run / min(f + 1, w))
-        }
+        val detr = withoutTrend(onset, 16)
 
         val frameRate = sr.toDouble() / HOP
         fun ac(lag: Int): Double {

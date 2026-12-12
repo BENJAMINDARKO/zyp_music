@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart' as yt_explode;
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../../core/constants/stream_quality.dart';
 import '../../../core/utils/app_logger.dart';
 import 'youtube_music_web_resolver.dart';
 
@@ -230,6 +231,7 @@ class YoutubeAudioExtractor {
     String formatPref,
     String qualityPref,
   ) async {
+    final cacheKey = '$videoId|$qualityPref|$formatPref';
     if (_isCutOff(_musicWeb)) return null;
     final visitorData = config.visitorData ?? await _fetchVisitorData();
     if (visitorData == null || visitorData.isEmpty) return null;
@@ -250,7 +252,7 @@ class YoutubeAudioExtractor {
         return null;
       }
       _log('$_musicWeb: using stream');
-      _streamCache[videoId] =
+      _streamCache[cacheKey] =
           _CachedStream(stream.url, stream.expiresAt, _musicWeb);
       return stream.url;
     } catch (e) {
@@ -377,13 +379,23 @@ class YoutubeAudioExtractor {
 
   /// Resolve a plaintext audio URL for [videoId]. Picks the highest-bitrate
   /// audio (adaptive preferred; falls back to progressive video+audio).
-  Future<String?> getAudioUrl(String videoId) async {
-    final cached = _streamCache[videoId];
-    if (cached != null && !cached.isExpired) return cached.url;
-
+  ///
+  /// [quality] and [format] override the user's playback settings; see
+  /// [StreamQuality]. [format] is `m4a` or `webm`.
+  Future<String?> getAudioUrl(
+    String videoId, {
+    String? quality,
+    String? format,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
-    final formatPref = prefs.getString('youtubeMusicFormat') ?? 'Any';
-    final qualityPref = prefs.getString('youtubeMusicQuality') ?? 'adaptive';
+    final formatPref = format ?? prefs.getString('youtubeMusicFormat') ?? 'Any';
+    final qualityPref = StreamQuality.isOverride(quality)
+        ? quality!
+        : StreamQuality.normalise(prefs.getString(StreamQuality.playbackKey));
+
+    final cacheKey = '$videoId|$qualityPref|$formatPref';
+    final cached = _streamCache[cacheKey];
+    if (cached != null && !cached.isExpired) return cached.url;
 
     final config = await _ensureConfig();
     for (final client in _clients) {
@@ -414,7 +426,7 @@ class YoutubeAudioExtractor {
             _markCutOff(client.key);
             continue;
           }
-          _streamCache[videoId] =
+          _streamCache[cacheKey] =
               _CachedStream(best.url, best.expiresAt, client.key);
           return best.url;
         }
@@ -425,7 +437,8 @@ class YoutubeAudioExtractor {
     // One retry with a forced config refresh (visitor_data / api key may have rotated).
     if (!config.forced) {
       _config = null;
-      final retryUrl = await _getAudioUrlForceRefresh(videoId);
+      final retryUrl = 
+          await _getAudioUrlForceRefresh(videoId, formatPref, qualityPref);
       if (retryUrl != null) return retryUrl;
     }
 
@@ -435,16 +448,21 @@ class YoutubeAudioExtractor {
       _log('InnerTube clients failed, falling back to youtube_explode_dart...');
       final yt = yt_explode.YoutubeExplode();
       final manifest = await yt.videos.streamsClient.getManifest(videoId);
-      final mp4Streams = manifest.audioOnly.where((s) => s.container.name == 'mp4');
-      final audioInfo = mp4Streams.isNotEmpty 
-          ? mp4Streams.withHighestBitrate() 
-          : manifest.audioOnly.withHighestBitrate();
+      final container =
+          formatPref.toLowerCase() == 'webm' ? 'webm' : 'mp4';
+      final preferred =
+          manifest.audioOnly.where((s) => s.container.name == container);
+      final audioInfo = closestToQuality(
+        (preferred.isNotEmpty ? preferred : manifest.audioOnly).toList(),
+        qualityPref,
+        (s) => s.bitrate.bitsPerSecond,
+      )!;
       yt.close();
 
       final explodeUrl = audioInfo.url.toString();
       if (await _servesWholeFile(
           explodeUrl, audioInfo.size.totalBytes, 'explode')) {
-        _streamCache[videoId] = _CachedStream(explodeUrl, null, 'explode');
+        _streamCache[cacheKey] = _CachedStream(explodeUrl, null, 'explode');
         return explodeUrl;
       }
       _markCutOff('explode');
@@ -468,11 +486,11 @@ class YoutubeAudioExtractor {
             final json = jsonDecode(resp.body);
             final audioStreams = _listOfMaps(json['audioStreams']);
             if (audioStreams.isNotEmpty) {
-              audioStreams.sort((a, b) => ((b['bitrate'] ?? 0) as num).compareTo((a['bitrate'] ?? 0) as num));
-              final best = audioStreams.first;
+              final best = closestToQuality(audioStreams, qualityPref,
+                  (s) => (s['bitrate'] ?? 0) as num)!;
               final url = _str(best, 'url');
               if (url != null) {
-                _streamCache[videoId] = _CachedStream(url, null, 'piped');
+                _streamCache[cacheKey] = _CachedStream(url, null, 'piped');
                 return url;
               }
             }
@@ -488,11 +506,13 @@ class YoutubeAudioExtractor {
     return null;
   }
 
-  Future<String?> _getAudioUrlForceRefresh(String videoId) async {
+  Future<String?> _getAudioUrlForceRefresh(
+    String videoId,
+    String formatPref,
+    String qualityPref,
+  ) async {
+    final cacheKey = '$videoId|$qualityPref|$formatPref';
     final config = await _ensureConfig(forceRefresh: true);
-    final prefs = await SharedPreferences.getInstance();
-    final formatPref = prefs.getString('youtubeMusicFormat') ?? 'Any';
-    final qualityPref = prefs.getString('youtubeMusicQuality') ?? 'adaptive';
 
     for (final client in _clients) {
       if (client.key == _firstOlderClient) {
@@ -516,7 +536,7 @@ class YoutubeAudioExtractor {
             _markCutOff(client.key);
             continue;
           }
-          _streamCache[videoId] =
+          _streamCache[cacheKey] =
               _CachedStream(best.url, best.expiresAt, client.key);
           return best.url;
         }
@@ -701,16 +721,29 @@ class YoutubeAudioExtractor {
 
     if (candidates.isEmpty) return null;
 
-    if (qualityPref == 'yt48') {
-      candidates.sort((a, b) => (a.bitrate - 48000).abs().compareTo((b.bitrate - 48000).abs()));
-      return candidates.first;
-    } else if (qualityPref == 'yt128') {
-      candidates.sort((a, b) => (a.bitrate - 128000).abs().compareTo((b.bitrate - 128000).abs()));
-      return candidates.first;
-    } else {
-      candidates.sort((a, b) => b.bitrate.compareTo(a.bitrate));
-      return candidates.first;
+    return closestToQuality(candidates, qualityPref, (c) => c.bitrate);
+  }
+
+  /// The stream in [streams] that fits [quality]: the nearest bitrate for a
+  /// fixed choice, otherwise the highest.
+  static T? closestToQuality<T>(
+    List<T> streams,
+    String quality,
+    num Function(T) bitsPerSecond,
+  ) {
+    final target = switch (quality) {
+      StreamQuality.low => 48000,
+      StreamQuality.normal => 128000,
+      _ => null,
+    };
+    num cost(T s) => target == null
+        ? -bitsPerSecond(s)
+        : (bitsPerSecond(s) - target).abs();
+    T? closest;
+    for (final s in streams) {
+      if (closest == null || cost(s) < cost(closest)) closest = s;
     }
+    return closest;
   }
 
   DateTime? _expiresAt(String url) {

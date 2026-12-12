@@ -6,7 +6,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../data/datasources/local/playlist_database.dart';
+import '../audio/beat_grid.dart';
 import '../utils/app_logger.dart';
+import 'local_http_proxy_server.dart';
 
 /// Measures tempo (BPM) and energy for songs that exist as local files
 /// (downloads or the playback cache) and stores them in `track_metadata`
@@ -25,27 +27,48 @@ class AudioFeatureService {
   static const _versionKey = 'audioFeaturesVersion';
 
   final PlaylistDatabase _db = PlaylistDatabase();
-  final Set<String> _inFlight = {};
+  final Map<String, Future<({double? bpm, double? energy})>> _inFlight = {};
   final Set<String> _noFile = {};
   bool _backfilling = false;
 
   /// Returns stored features, measuring the local file first when either
   /// value is missing. Null fields mean there was no local file to measure.
-  Future<({double? bpm, double? energy})> ensure(String trackId) async {
+  /// With [streaming], a song that isn't on the phone is measured from the
+  /// first part of its stream as it downloads.
+  Future<({double? bpm, double? energy})> ensure(
+    String trackId, {
+    bool streaming = false,
+  }) async {
     var bpm = await _db.getTrackBpm(trackId);
     var energy = await _db.getTrackEnergy(trackId);
     if (bpm != null && energy != null) {
       await _writeHistory(trackId, bpm, energy);
       return (bpm: bpm, energy: energy);
     }
-    if (_inFlight.contains(trackId) || _noFile.contains(trackId)) {
+    final running = _inFlight[trackId];
+    if (running != null) return running;
+    if (!streaming && _noFile.contains(trackId)) {
       return (bpm: bpm, energy: energy);
     }
-    _inFlight.add(trackId);
+    final work = _measure(trackId, bpm, energy, streaming);
+    _inFlight[trackId] = work;
     try {
-      final path = await _localFile(trackId);
+      return await work;
+    } finally {
+      _inFlight.remove(trackId);
+    }
+  }
+
+  Future<({double? bpm, double? energy})> _measure(
+    String trackId,
+    double? bpm,
+    double? energy,
+    bool streaming,
+  ) async {
+    try {
+      final path = await _audioPath(trackId, streaming: streaming);
       if (path == null) {
-        _noFile.add(trackId);
+        if (!streaming) _noFile.add(trackId);
         return (bpm: bpm, energy: energy);
       }
       final res = await _channel
@@ -80,8 +103,54 @@ class AudioFeatureService {
     } catch (e) {
       AppLogger.log('Measuring $trackId failed: $e', name: _tag);
       return (bpm: bpm, energy: energy);
-    } finally {
-      _inFlight.remove(trackId);
+    }
+  }
+
+  /// Tempos read clearly this session, to confirm weaker readings from
+  /// other parts of the same song.
+  final Map<String, double> _clearBpm = {};
+
+  /// Where the beats fall in the [length] of the song from [from], for
+  /// lining two songs up. Null when the tempo can't be measured there or the
+  /// beat isn't clear.
+  Future<BeatGrid?> beatGrid(
+    String trackId, {
+    Duration from = Duration.zero,
+    Duration length = const Duration(seconds: 40),
+  }) async {
+    try {
+      final bpm = (await ensure(trackId, streaming: true)).bpm;
+      if (bpm == null || bpm <= 0) return null;
+      final path = await _audioPath(trackId, streaming: true);
+      if (path == null) return null;
+      final res = await _channel.invokeMapMethod<String, dynamic>('beatGrid', {
+        'path': path,
+        'startMs': from.inMilliseconds,
+        'lengthMs': length.inMilliseconds,
+        'bpm': bpm,
+      }).timeout(const Duration(seconds: 30));
+      if (res == null) return null;
+      final grid = BeatGrid(
+        bpm: (res['bpm'] as num).toDouble(),
+        beatMs: (res['beatMs'] as num).toDouble(),
+        barMs: (res['barMs'] as num).toDouble(),
+        confidence: (res['confidence'] as num).toDouble(),
+      );
+      AppLogger.log(
+        'Beat grid $trackId from ${from.inSeconds}s: '
+        '${grid.bpm.toStringAsFixed(2)} BPM, bar at '
+        '${grid.barMs.round()}ms, confidence '
+        '${grid.confidence.toStringAsFixed(1)}',
+        name: _tag,
+      );
+      if (!grid.isTrusted(knownBpm: _clearBpm[trackId])) return null;
+      if (grid.confidence >= BeatGrid.kMinConfidence) {
+        _clearBpm[trackId] = grid.bpm;
+      }
+      return grid;
+    } catch (e) {
+      AppLogger.log('Beat grid for $trackId failed: $e', name: _tag);
+      return null;
     }
   }
 
@@ -190,6 +259,12 @@ class AudioFeatureService {
       'WHERE track_id = ?',
       [bpm, energy, trackId],
     );
+  }
+
+  Future<String?> _audioPath(String trackId, {required bool streaming}) async {
+    final local = await _localFile(trackId);
+    if (local != null || !streaming) return local;
+    return LocalHttpProxyServer.instance.audioForMeasuring(trackId);
   }
 
   Future<String?> _localFile(String trackId) async {

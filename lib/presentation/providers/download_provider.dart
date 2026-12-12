@@ -12,7 +12,14 @@ class DownloadProvider extends ChangeNotifier {
   final DownloadService _downloadService;
   final HybridCacheService _hybridCache;
 
-  DownloadProvider(this._downloadService, this._hybridCache);
+  /// Whether several songs are exported as one ZIP file.
+  final bool Function() _exportsAsZip;
+
+  DownloadProvider(
+    this._downloadService,
+    this._hybridCache, {
+    bool Function()? exportsAsZip,
+  }) : _exportsAsZip = exportsAsZip ?? (() => false);
 
   Set<String> _downloadedTrackIds = {};
   final Map<String, DownloadProgress> _activeDownloads = {};
@@ -22,6 +29,10 @@ class DownloadProvider extends ChangeNotifier {
 
   final Map<String, DownloadProgress> _activeExports = {};
   final Set<String> _exportedTrackIds = {};
+  final Set<String> _exportedZips = {};
+  final Set<String> _exportingAlbums = {};
+  final Set<String> _zipping = {};
+  final Map<String, Album> _loadedAlbums = {};
 
   Set<String> get downloadedTrackIds => _downloadedTrackIds;
   Map<String, DownloadProgress> get activeDownloads => _activeDownloads;
@@ -35,7 +46,6 @@ class DownloadProvider extends ChangeNotifier {
   StreamSubscription? _progressSub;
   StreamSubscription? _completedSub;
   StreamSubscription? _exportProgressSub;
-  StreamSubscription? _exportCompletedSub;
 
   bool isDownloadingPlaylist(String playlistId) =>
       _downloadingPlaylists.contains(playlistId);
@@ -96,24 +106,10 @@ class DownloadProvider extends ChangeNotifier {
       notifyListeners();
     });
 
-    _exportCompletedSub = _downloadService.exportCompletedStream.listen((trackId) {
-      _exportedTrackIds.add(trackId);
-      _activeExports.remove(trackId);
-      notifyListeners();
-    });
-
-    _downloadService.exportErrorStream.listen((errorMsg) {
-      print('\n\n--- EXPORT ERROR ---');
-      print(errorMsg);
-      print('--------------------\n\n');
-      _activeExports.clear();
-      notifyListeners();
-    });
-
     notifyListeners();
   }
 
-  Future<void> downloadPlaylist(Playlist playlist, {String quality = 'medium'}) async {
+  Future<void> downloadPlaylist(Playlist playlist) async {
     if (_downloadingPlaylists.contains(playlist.id)) return;
 
     _downloadingPlaylists.add(playlist.id);
@@ -138,7 +134,7 @@ class DownloadProvider extends ChangeNotifier {
       notifyListeners();
     });
 
-    await _downloadService.downloadPlaylist(playlist, quality: quality);
+    await _downloadService.downloadPlaylist(playlist);
 
     _downloadingPlaylists.remove(playlist.id);
     _playlistDownloadProgress.remove(playlist.id);
@@ -153,7 +149,7 @@ class DownloadProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> downloadTrack(Track track, String playlistId, {String quality = 'medium'}) async {
+  Future<void> downloadTrack(Track track, String playlistId) async {
     if (track.id.startsWith('local_')) return;
     if (_downloadedTrackIds.contains(track.id)) return;
     if (_activeDownloads.containsKey(track.id)) return;
@@ -173,7 +169,7 @@ class DownloadProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      await _downloadService.downloadTrack(track, playlistId, quality: quality);
+      await _downloadService.downloadTrack(track, playlistId);
     } catch (e) {
       _activeDownloads.remove(track.id);
       _hybridCache.markNotCaching(track.id);
@@ -181,29 +177,94 @@ class DownloadProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> exportTrack(Track track, {String quality = 'medium'}) async {
-    if (track.id.startsWith('local_')) return;
-    if (await _downloadService.isExported(track)) {
-      _exportedTrackIds.add(track.id);
-      notifyListeners();
-      return;
+  Future<ExportResult> exportTrack(Track track) => _export([track]);
+
+  /// Exports every song in [album], as one ZIP or as separate files
+  /// depending on the user's setting.
+  ///
+  /// Albums on cards and in search results come without their songs; [load]
+  /// fetches those.
+  Future<ExportResult> exportAlbum(
+    Album album, {
+    Future<Album> Function(String albumId)? load,
+  }) async {
+    if (!_exportingAlbums.add(album.id)) {
+      return const ExportResult(error: 'Already exporting.');
     }
-    if (_activeExports.containsKey(track.id)) return;
-
-    _activeExports[track.id] = DownloadProgress(
-      trackId: track.id,
-      trackTitle: track.title,
-      currentBytes: 0,
-      totalBytes: 0,
-      tracksCompleted: 0,
-      totalTracks: 1,
-    );
     notifyListeners();
-
     try {
-      await _downloadService.exportTrack(track, quality: quality);
-    } catch (e) {
-      _activeExports.remove(track.id);
+      var full = _withTracks(album);
+      if (full.tracks.isEmpty && load != null) {
+        try {
+          full = _loadedAlbums[album.id] = await load(album.id);
+        } catch (_) {
+          return const ExportResult(error: 'The album could not be loaded.');
+        }
+      }
+      return await _export(
+        // Songs listed on an album page don't say which album they are from.
+        [for (final t in full.tracks) t.copyWith(album: t.album ?? album.title)],
+        name: DownloadService.collectionName(album.title, album.artistName),
+        asZip: _exportsAsZip(),
+      );
+    } finally {
+      _exportingAlbums.remove(album.id);
+      notifyListeners();
+    }
+  }
+
+  Album _withTracks(Album album) =>
+      album.tracks.isEmpty ? _loadedAlbums[album.id] ?? album : album;
+
+  Future<ExportResult> exportPlaylist(Playlist playlist) => _export(
+        playlist.tracks,
+        name: DownloadService.collectionName(playlist.title, null),
+        asZip: _exportsAsZip(),
+      );
+
+  Future<ExportResult> _export(
+    List<Track> tracks, {
+    String name = '',
+    bool asZip = false,
+  }) async {
+    final waiting = tracks
+        .where((t) =>
+            !t.id.startsWith('local_') &&
+            (asZip || !_activeExports.containsKey(t.id)))
+        .toList();
+    if ((waiting.isEmpty &&
+            tracks.any((t) => _activeExports.containsKey(t.id))) ||
+        (asZip && !_zipping.add(name))) {
+      return const ExportResult(error: 'Already exporting.');
+    }
+    for (final t in waiting) {
+      _activeExports[t.id] = DownloadProgress(
+        trackId: t.id,
+        trackTitle: t.title,
+        currentBytes: 0,
+        totalBytes: 0,
+        totalTracks: waiting.length,
+      );
+    }
+    notifyListeners();
+    try {
+      final result = await _downloadService.exportTracks(
+        waiting,
+        name: name,
+        asZip: asZip,
+        onTrackDone: (track, saved) {
+          _activeExports.remove(track.id);
+          if (saved && !asZip) _exportedTrackIds.add(track.id);
+          notifyListeners();
+        },
+      );
+      if (asZip && result.complete) _exportedZips.add(name);
+      return result;
+    } finally {
+      if (asZip) _zipping.remove(name);
+      for (final t in waiting) {
+        _activeExports.remove(t.id);
+      }
       notifyListeners();
     }
   }
@@ -218,41 +279,28 @@ class DownloadProvider extends ChangeNotifier {
     return exported;
   }
 
-  Future<void> exportAlbum(Album album) async {
-    for (final track in album.tracks) {
-      if (track.id.startsWith('local_')) continue;
-      if (_exportedTrackIds.contains(track.id)) continue;
-      if (_activeExports.containsKey(track.id)) continue;
-      
-      _activeExports[track.id] = DownloadProgress(
-        trackId: track.id,
-        trackTitle: track.title,
-        currentBytes: 0,
-        totalBytes: 0,
-        tracksCompleted: 0,
-        totalTracks: 1,
-      );
-      notifyListeners();
-      
-      try {
-        // Run sequentially to avoid rate limits
-        await _downloadService.exportTrack(track);
-      } catch (e) {
-        _activeExports.remove(track.id);
-        notifyListeners();
-      }
+  /// Looks on the phone for what has been exported of [album].
+  Future<void> checkAlbumExported(Album album) async {
+    final name = DownloadService.collectionName(album.title, album.artistName);
+    if (await _downloadService.isCollectionZipped(name)) {
+      if (_exportedZips.add(name)) notifyListeners();
+      return;
+    }
+    for (final track in _withTracks(album).tracks) {
+      await isExported(track);
     }
   }
 
-  bool isAlbumExported(Album album) {
-    if (album.tracks.isEmpty) return false;
-    for (final track in album.tracks) {
-      if (!_exportedTrackIds.contains(track.id)) return false;
-    }
-    return true;
-  }
+  bool isAlbumExported(Album album) =>
+      _exportedZips.contains(
+          DownloadService.collectionName(album.title, album.artistName)) ||
+      (_withTracks(album).tracks.isNotEmpty &&
+          _withTracks(album)
+              .tracks
+              .every((t) => _exportedTrackIds.contains(t.id)));
 
   bool isAlbumExporting(Album album) {
+    if (_exportingAlbums.contains(album.id)) return true;
     for (final track in album.tracks) {
       if (_activeExports.containsKey(track.id)) return true;
     }
@@ -267,7 +315,10 @@ class DownloadProvider extends ChangeNotifier {
   }
 
   Future<void> unexportAlbum(Album album) async {
-    for (final track in album.tracks) {
+    final name = DownloadService.collectionName(album.title, album.artistName);
+    await _downloadService.removeCollectionZip(name);
+    _exportedZips.remove(name);
+    for (final track in _withTracks(album).tracks) {
       if (track.id.startsWith('local_')) continue;
       await _downloadService.removeExportedTrack(track);
       _exportedTrackIds.remove(track.id);
@@ -421,7 +472,6 @@ class DownloadProvider extends ChangeNotifier {
     _progressSub?.cancel();
     _completedSub?.cancel();
     _exportProgressSub?.cancel();
-    _exportCompletedSub?.cancel();
     _activeDownloads.clear();
     _activeExports.clear();
     _downloadingPlaylists.clear();

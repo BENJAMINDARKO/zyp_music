@@ -1,3 +1,4 @@
+import '../../../core/constants/stream_quality.dart';
 import '../../../core/utils/normalise.dart';
 
 import 'dart:async';
@@ -14,6 +15,7 @@ import '../../models/playlist_model.dart';
 import '../../models/video_model.dart';
 import '../../../service/auth_service.dart';
 import '../../../core/utils/thumbnail_url.dart';
+import '../../../core/utils/album_match.dart';
 import 'authenticated_client.dart';
 import 'youtube_audio_extractor.dart';
 
@@ -207,12 +209,17 @@ class YoutubeRemoteDataSource {
     );
   }
 
-  Future<String> getAudioUrl(String videoId, {String quality = 'medium'}) async {
+  Future<String> getAudioUrl(
+    String videoId, {
+    String quality = StreamQuality.asSet,
+    String? format,
+  }) async {
     var attempt = 0;
     final stopwatch = Stopwatch()..start();
     while (true) {
       try {
-        String? url = await YoutubeAudioExtractor.instance.getAudioUrl(videoId);
+        String? url = await YoutubeAudioExtractor.instance
+            .getAudioUrl(videoId, quality: quality, format: format);
         
         if (url == null) {
           try {
@@ -402,6 +409,17 @@ class YoutubeRemoteDataSource {
 
     return tracks;
   }
+
+  /// Songs matching [query] with the album each is on.
+  Future<List<SongOnAlbum>> searchSongAlbums(String query) async => [
+        for (final s in await _ytMusic.searchSongs(query))
+          (
+            id: s.videoId,
+            title: s.name,
+            artist: s.artist.name,
+            albumId: s.album?.albumId,
+          ),
+      ];
 
   Future<List<Album>> searchAlbums(String query) async {
     // Pagination: `dart_ytmusic_api` 1.3.6's `searchAlbums`

@@ -49,6 +49,7 @@ import 'core/audio/gapless_queue_mixer.dart';
 import 'core/audio/silence_scan_worker.dart';
 import 'core/audio/dsp_crossfade_engine.dart';
 import 'service/auth_service.dart';
+import 'service/listenbrainz_service.dart';
 import 'service/audio_handler.dart';
 import 'service/download_service.dart';
 import 'presentation/providers/download_provider.dart';
@@ -286,7 +287,12 @@ Future<void> main() async {
       settingsProvider: settingsProvider,
       cacheService: audioCacheService,
     );
-    final downloadProvider = DownloadProvider(downloadService, hybridCache);
+    final downloadProvider = DownloadProvider(
+      downloadService,
+      hybridCache,
+      exportsAsZip: () => settingsProvider.exportAsZip,
+    );
+    unawaited(ListenBrainzService().sendWaiting());
     await downloadProvider.init();
 
     final homeFeedProvider = HomeFeedProvider(
@@ -304,9 +310,11 @@ Future<void> main() async {
 
     // Listen for region changes at runtime — update YTMusic's gl
     // and refresh the home feed whenever the user picks a new country.
+    var region = settingsProvider.preferredGl;
     settingsProvider.addListener(() {
       final gl = settingsProvider.preferredGl;
-      if (gl != null) {
+      if (gl != null && gl != region) {
+        region = gl;
         remoteDataSource.setGl(gl);
         homeFeedProvider.refreshYTMusicHome();
         countryBonus.preferredFallbackGl = gl;

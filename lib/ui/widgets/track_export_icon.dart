@@ -4,6 +4,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../domain/entities/video.dart';
 import '../../presentation/providers/download_provider.dart';
+import 'export_actions.dart';
 
 class TrackExportIcon extends StatefulWidget {
   final Track track;
@@ -46,8 +47,8 @@ class _TrackExportIconState extends State<TrackExportIcon> {
     final downloadProvider = context.read<DownloadProvider>();
     if (downloadProvider.exportedTrackIds.contains(widget.track.id)) {
       downloadProvider.unexportTrack(widget.track);
-    } else {
-      downloadProvider.exportTrack(widget.track);
+    } else if (!downloadProvider.activeExports.containsKey(widget.track.id)) {
+      ExportActions.track(context, widget.track);
     }
   }
 

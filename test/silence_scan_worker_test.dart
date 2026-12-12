@@ -4,6 +4,8 @@
 // millisecond values inside the track_metadata tables."
 
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -46,11 +48,9 @@ void main() {
       // 2. Wrap it in a test playlist database.
       final playlistDb = _TestPlaylistDatabase(db);
 
-      // 3. Build a fake "compressed" file (a few bytes — the
-      //    test VM has no codec so the scanner takes the
-      //    heuristic path).
+      // 3. A second of tone, then a second of silence.
       final tmp = Directory.systemTemp.createTempSync('zyp_scan_');
-      final file = File('${tmp.path}/sample.bin')..writeAsBytesSync([1, 2, 3]);
+      final file = File('${tmp.path}/sample.wav')..writeAsBytesSync(_toneThenSilence());
       addTearDown(() {
         try {
           tmp.deleteSync(recursive: true);
@@ -61,7 +61,7 @@ void main() {
       final worker = SilenceScanWorker(playlistDb);
       final ms = await worker.scanAndPersist('track1', file.path);
       expect(ms, isNotNull);
-      expect(ms, greaterThan(0));
+      expect(ms, closeTo(1000, 150));
 
       // 5. SQL-inspector style assertion: read the row back.
       final row = await playlistDb.getTrackMetadata('track1');
@@ -92,7 +92,7 @@ void main() {
       );
       final playlistDb = _TestPlaylistDatabase(db);
       final tmp = Directory.systemTemp.createTempSync('zyp_scan_');
-      final file = File('${tmp.path}/sample.bin')..writeAsBytesSync([1, 2, 3]);
+      final file = File('${tmp.path}/sample.wav')..writeAsBytesSync(_toneThenSilence());
       addTearDown(() {
         try {
           tmp.deleteSync(recursive: true);
@@ -130,7 +130,7 @@ void main() {
       );
       final playlistDb = _TestPlaylistDatabase(db);
       final tmp = Directory.systemTemp.createTempSync('zyp_scan_sched_');
-      final file = File('${tmp.path}/sample.bin')..writeAsBytesSync([1]);
+      final file = File('${tmp.path}/sample.wav')..writeAsBytesSync(_toneThenSilence());
       addTearDown(() {
         try {
           tmp.deleteSync(recursive: true);
@@ -144,12 +144,61 @@ void main() {
       scheduler.enqueue('dup', file.path);
       scheduler.enqueue('dup', file.path);
       // Give the worker time to finish.
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      final row = await playlistDb.getTrackMetadata('dup');
+      Map<String, Object?>? row;
+      for (var i = 0; i < 100 && row == null; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        row = await playlistDb.getTrackMetadata('dup');
+      }
       expect(row, isNotNull);
+      expect(playlistDb.writes, 1);
       await db.close();
     });
+
+    test('a compressed song gives no answer and writes nothing', () async {
+      final tmp = Directory.systemTemp.createTempSync('zyp_scan_');
+      final file = File('${tmp.path}/sample.m4a')..writeAsBytesSync([1, 2, 3]);
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      // The fake database would throw if it were touched.
+      final worker = SilenceScanWorker(_UntouchedDatabase());
+      expect(await worker.scanAndPersist('track3', file.path), isNull);
+    });
   });
+}
+
+/// A 16-bit mono WAV file: a second of 440 Hz, then a second of nothing.
+Uint8List _toneThenSilence() {
+  const rate = 8000;
+  final b = ByteData(44 + rate * 4);
+  void tag(int at, String s) {
+    for (var i = 0; i < 4; i++) {
+      b.setUint8(at + i, s.codeUnitAt(i));
+    }
+  }
+
+  tag(0, 'RIFF');
+  b.setUint32(4, 36 + rate * 4, Endian.little);
+  tag(8, 'WAVE');
+  tag(12, 'fmt ');
+  b.setUint32(16, 16, Endian.little);
+  b.setUint16(20, 1, Endian.little);
+  b.setUint16(22, 1, Endian.little);
+  b.setUint32(24, rate, Endian.little);
+  b.setUint32(28, rate * 2, Endian.little);
+  b.setUint16(32, 2, Endian.little);
+  b.setUint16(34, 16, Endian.little);
+  tag(36, 'data');
+  b.setUint32(40, rate * 4, Endian.little);
+  for (var i = 0; i < rate; i++) {
+    b.setInt16(44 + i * 2, (12000 * sin(2 * pi * 440 * i / rate)).round(),
+        Endian.little);
+  }
+  return b.buffer.asUint8List();
+}
+
+class _UntouchedDatabase implements PlaylistDatabase {
+  @override
+  noSuchMethod(Invocation invocation) =>
+      throw StateError('touched: ${invocation.memberName}');
 }
 
 // ---------------------------------------------------------------------------
@@ -158,6 +207,7 @@ void main() {
 
 class _TestPlaylistDatabase implements PlaylistDatabase {
   final Database _raw;
+  int writes = 0;
   _TestPlaylistDatabase(this._raw);
 
   @override
@@ -174,6 +224,7 @@ class _TestPlaylistDatabase implements PlaylistDatabase {
   @override
   Future<void> upsertTrackMetadata(
       String trackId, int? silenceStartMs) async {
+    writes++;
     await _raw.insert('track_metadata', {
       'track_id': trackId,
       'silence_start_ms': silenceStartMs,

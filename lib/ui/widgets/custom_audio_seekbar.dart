@@ -3,7 +3,20 @@ import 'dart:math';
 import 'dart:ui';
 import 'package:zyp_music/core/theme/app_theme.dart';
 
-enum SeekbarStyle { gradient, waveform, minimal, wavy, segmented, prism }
+enum SeekbarStyle {
+  gradient,
+  waveform,
+  minimal,
+  wavy,
+  segmented,
+  prism;
+
+  /// The style saved in settings as [name].
+  static SeekbarStyle named(String name) => values.firstWhere(
+        (s) => s.name == name.toLowerCase(),
+        orElse: () => prism,
+      );
+}
 
 class CustomAudioSeekbar extends StatefulWidget {
   final double value;
@@ -143,9 +156,7 @@ class _CustomAudioSeekbarState extends State<CustomAudioSeekbar>
   Widget build(BuildContext context) {
     Color effectiveColor = widget.activeColor;
     if (widget.invertColor) {
-      effectiveColor = effectiveColor.computeLuminance() < 0.5
-          ? Colors.white
-          : Colors.black;
+      effectiveColor = ZypColors.text;
     }
 
     return LayoutBuilder(
@@ -389,7 +400,7 @@ class _SeekbarPainter extends CustomPainter {
     }
   }
 
-  /// The default bar: a flat track, the played part in the accent, and a
+  /// The default bar: a flat track, the played part in the active colour, and a
   /// solid thumb.
   void _paintPrism(Canvas canvas, Size size) {
     final cy = size.height / 2;
@@ -405,7 +416,7 @@ class _SeekbarPainter extends CustomPainter {
 
     if (value > 0) {
       final activePaint = Paint()
-        ..color = ZypColors.accent
+        ..color = activeColor
         ..strokeWidth = 4
         ..strokeCap = StrokeCap.round;
       canvas.drawLine(Offset(inset, cy), Offset(thumbX, cy), activePaint);
@@ -414,7 +425,7 @@ class _SeekbarPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(thumbX, cy),
       inset,
-      Paint()..color = ZypColors.accent,
+      Paint()..color = activeColor,
     );
   }
 

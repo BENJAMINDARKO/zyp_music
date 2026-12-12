@@ -33,7 +33,6 @@ import '../widgets/track_context_menu.dart';
 import '../widgets/playing_track_mask.dart';
 import '../widgets/explicit_icon.dart';
 import 'playlist_screen.dart';
-import 'album_screen.dart';
 import 'artist_screen.dart';
 import 'playlist_import_preview_screen.dart';
 
@@ -174,7 +173,13 @@ class _LibraryScreenState extends State<LibraryScreen> {
           children: [
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 165),
+                // On the playlists tab the button needs room too.
+                padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    MediaQuery.paddingOf(context).bottom +
+                        (_selectedTab == LibraryTab.playlists ? 88 : 16)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -205,14 +210,11 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ),
       ),
       floatingActionButton: _selectedTab == LibraryTab.playlists
-          ? Container(
-              margin: const EdgeInsets.only(bottom: 165), // Offset above bottom mini player
-              child: FloatingActionButton(
-                backgroundColor: ZypColors.accent,
-                onPressed: () => _showPlaylistActionMenu(context),
-                tooltip: 'New playlist',
-                child: const Icon(PhosphorIconsRegular.plus, color: ZypColors.onAccent),
-              ),
+          ? FloatingActionButton(
+              backgroundColor: ZypColors.accent,
+              onPressed: () => _showPlaylistActionMenu(context),
+              tooltip: 'New playlist',
+              child: const Icon(PhosphorIconsRegular.plus, color: ZypColors.onAccent),
             )
           : null,
     );

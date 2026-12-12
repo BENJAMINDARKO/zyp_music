@@ -597,7 +597,7 @@ void main() {
       },
     );
 
-    test('returns null when no genre match exists anywhere in the graph',
+    test('plays something from the library when no genre matches',
         () async {
       final stack = await _buildStack(
         crate: const [
@@ -612,10 +612,10 @@ void main() {
         // Genre graph: Stoner Metal -> Doom Metal -> Black Metal ->
         // Death Metal -> Thrash Metal -> Metal -> Hard Rock -> Rock
         // -> etc. None of those are K-Pop. After BFS exhausts
-        // (cap at 3 hops), we return null.
+        // (cap at 3 hops), any library song beats silence.
         recentIds: const {},
       );
-      expect(result, isNull);
+      expect(result?.id, 'x');
     });
   });
 

@@ -1,10 +1,17 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'package:archive/archive_io.dart';
+import 'package:characters/characters.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
+import '../core/constants/stream_quality.dart';
+import '../core/utils/app_logger.dart';
+import '../core/utils/audio_container.dart';
 import '../core/utils/network_utils.dart';
+import '../data/datasources/remote/youtube_audio_extractor.dart';
 import '../core/services/audio_cache_service.dart';
 import '../data/datasources/local/playlist_database.dart';
 import '../domain/repositories/audio_repository.dart';
@@ -34,6 +41,43 @@ class DownloadProgress {
   double get fraction => totalBytes > 0 ? currentBytes / totalBytes : 0.0;
 }
 
+/// What came of an export, in words the user can read.
+class ExportResult {
+  final int saved;
+  final int failed;
+
+  /// The ZIP file, or the folder holding the songs.
+  final String path;
+  final bool zipped;
+  final String? error;
+
+  const ExportResult({
+    this.saved = 0,
+    this.failed = 0,
+    this.path = '',
+    this.zipped = false,
+    this.error,
+  });
+
+  bool get complete => error == null && saved > 0 && failed == 0;
+
+  String get message {
+    if (error case final error?) return error;
+    if (saved == 0) return 'Nothing was exported. Check your connection.';
+    final total = saved + failed;
+    final songs = failed > 0
+        ? '$saved of $total songs'
+        : saved == 1
+            ? '1 song'
+            : '$saved songs';
+    return 'Exported $songs to $path';
+  }
+}
+
+class _Cancelled implements Exception {
+  const _Cancelled();
+}
+
 class DownloadService {
   late final AudioRepository _audioRepository;
   late final PlaylistDatabase _database;
@@ -56,12 +100,8 @@ class DownloadService {
   Stream<String> get errorStream => _errorController.stream;
 
   final _exportProgressController = StreamController<DownloadProgress>.broadcast();
-  final _exportCompletedController = StreamController<String>.broadcast();
-  final _exportErrorController = StreamController<String>.broadcast();
 
   Stream<DownloadProgress> get exportProgressStream => _exportProgressController.stream;
-  Stream<String> get exportCompletedStream => _exportCompletedController.stream;
-  Stream<String> get exportErrorStream => _exportErrorController.stream;
 
   bool _cancelled = false;
 
@@ -90,139 +130,202 @@ class DownloadService {
     return dir.path;
   }
 
-  Future<void> requestPermissionsIfNeeded() async {
-    if (Platform.isAndroid) {
-      if (await Permission.manageExternalStorage.isDenied) {
-        await Permission.manageExternalStorage.request();
-      }
-      if (await Permission.storage.isDenied) {
-        await Permission.storage.request();
-      }
+  /// Whether the app may write to shared storage. Asks when [ask] is true.
+  Future<bool> _mayWriteToFolder({bool ask = false}) async {
+    if (!Platform.isAndroid) return true;
+    for (final permission in [
+      Permission.manageExternalStorage,
+      Permission.storage,
+    ]) {
+      if (await permission.isGranted) return true;
     }
+    if (!ask) return false;
+    for (final permission in [
+      Permission.manageExternalStorage,
+      Permission.storage,
+    ]) {
+      if ((await permission.request()).isGranted) return true;
+    }
+    return false;
   }
 
-  Future<String> get _exportDir async {
-    if (_settingsProvider != null && _settingsProvider!.androidDownloadFolder.isNotEmpty) {
-      if (Platform.isAndroid) {
-        final hasManage = await Permission.manageExternalStorage.isGranted;
-        final hasStorage = await Permission.storage.isGranted;
-        if (!hasManage && !hasStorage) {
-          final appDir = await getApplicationDocumentsDirectory();
-          final dir = Directory(p.join(appDir.path, 'exports'));
-          if (!dir.existsSync()) dir.createSync(recursive: true);
-          return dir.path;
-        }
-      }
-      final folderPath = _settingsProvider!.androidDownloadFolder;
-      if (folderPath.startsWith('content://')) {
-        _settingsProvider!.setStringSetting('androidDownloadFolder', '');
-      } else {
-        final dir = Directory(folderPath);
-        if (!dir.existsSync()) dir.createSync(recursive: true);
-        return dir.path;
-      }
-    }
-    final appDir = await getApplicationDocumentsDirectory();
-    final dir = Directory(p.join(appDir.path, 'exports'));
+  /// The folder exports go to, or null when the app may not write there.
+  Future<String?> _exportDir({bool ask = false}) async {
+    if (!await _mayWriteToFolder(ask: ask)) return null;
+    final dir = Directory(
+        _settingsProvider?.exportFolder ?? SettingsProvider.defaultExportFolder);
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return dir.path;
   }
 
-  Future<bool> isExported(Track track) async {
-    final dir = await _exportDir;
-    final safeTitle = _sanitizeFilename(track.title ?? track.id);
-    if (File(p.join(dir, '$safeTitle.m4a')).existsSync()) return true;
-    if (File(p.join(dir, '$safeTitle.flac')).existsSync()) return true;
-    return false;
+  static const _exportExtensions = ['m4a', 'webm', 'mp3', 'ogg', 'flac'];
+
+  static String exportName(Track track) {
+    final artist = track.author?.trim() ?? '';
+    return sanitizeFilename(
+        artist.isEmpty ? track.title : '$artist - ${track.title}');
   }
+
+  static String collectionName(String title, String? artist) =>
+      sanitizeFilename(artist == null || artist.trim().isEmpty
+          ? title
+          : '${artist.trim()} - $title');
+
+  /// Files already exported for [track]. Older versions named them by title
+  /// only.
+  Future<List<File>> _exportedFiles(Track track) async {
+    final String? dir;
+    try {
+      dir = await _exportDir();
+    } catch (_) {
+      return const [];
+    }
+    if (dir == null) return const [];
+    return [
+      for (final name in {exportName(track), sanitizeFilename(track.title)})
+        for (final ext in _exportExtensions) File(p.join(dir, '$name.$ext')),
+    ].where((f) => f.existsSync()).toList();
+  }
+
+  Future<bool> isExported(Track track) async =>
+      (await _exportedFiles(track)).isNotEmpty;
 
   Future<void> removeExportedTrack(Track track) async {
-    final dir = await _exportDir;
-    final safeTitle = _sanitizeFilename(track.title ?? track.id);
-    final m4aFile = File(p.join(dir, '$safeTitle.m4a'));
-    final flacFile = File(p.join(dir, '$safeTitle.flac'));
-    if (m4aFile.existsSync()) m4aFile.deleteSync();
-    if (flacFile.existsSync()) flacFile.deleteSync();
-  }
-
-  Future<void> exportTrack(Track track, {String quality = 'medium'}) async {
-    if (track.id.startsWith('local_')) return;
-    if (await isExported(track)) return;
-    
-    final safeTitle = _sanitizeFilename(track.title ?? track.id);
-    final ext = quality.toLowerCase().contains('flac') ? '.flac' : '.m4a';
-    final fileName = '$safeTitle$ext';
-
-    try {
-      await requestPermissionsIfNeeded();
-      final dir = await _exportDir;
-      final filePath = p.join(dir, fileName);
-      final urlResult = await _audioRepository.getAudioUrl(
-        track,
-        quality: quality,
-      );
-      final audioUrl = urlResult.url;
-      final resolved = await _resolveRedirects(audioUrl);
-      await _downloadFile(resolved, filePath, track, 0, 1, isExport: true);
-      _exportCompletedController.add(track.id);
-    } catch (e) {
-      _exportErrorController.add('Failed to export ${track.title}: $e');
-      _exportProgressController.add(DownloadProgress(
-        trackId: track.id,
-        trackTitle: track.title,
-        currentBytes: 0,
-        totalBytes: 0,
-        tracksCompleted: 0,
-        totalTracks: 1,
-      ));
+    for (final file in await _exportedFiles(track)) {
+      await file.delete();
     }
   }
 
-  Future<void> exportPlaylist(Playlist playlist, {String quality = 'medium'}) async {
+  Future<File?> _exportedZip(String name) async {
+    try {
+      final dir = await _exportDir();
+      if (dir == null) return null;
+      final file = File(p.join(dir, '$name.zip'));
+      return file.existsSync() ? file : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<bool> isCollectionZipped(String name) async =>
+      await _exportedZip(name) != null;
+
+  Future<void> removeCollectionZip(String name) async =>
+      (await _exportedZip(name))?.delete();
+
+  /// Exports [tracks] to the export folder: as separate files, or as one ZIP
+  /// named [name] when [asZip] is true. A song that fails is left out and
+  /// counted; the rest still go through.
+  Future<ExportResult> exportTracks(
+    List<Track> tracks, {
+    String name = '',
+    bool asZip = false,
+    void Function(Track track, bool saved)? onTrackDone,
+  }) async {
+    final wanted =
+        tracks.where((t) => !t.id.startsWith('local_')).toList();
+    if (wanted.isEmpty) {
+      return const ExportResult(error: 'There are no songs to export.');
+    }
+    final String? dir;
+    try {
+      dir = await _exportDir(ask: true);
+    } catch (e) {
+      AppLogger.log('Export folder unavailable: $e', name: 'DownloadService');
+      return const ExportResult(
+          error: 'The export folder can\'t be used. Choose another one in '
+              'Settings, Storage.');
+    }
+    if (dir == null) {
+      return const ExportResult(
+          error: 'Allow access to files so ZYP Music can save to your folder.');
+    }
+
     _cancelled = false;
-    String dir;
+    final work = await (await getTemporaryDirectory()).createTemp('export_');
+    final zipPath = p.join(dir, '$name.zip');
+    final zipPart = File('$zipPath.part');
+    ZipFileEncoder? zip;
+    var saved = 0;
     try {
-      await requestPermissionsIfNeeded();
-      dir = await _exportDir;
-    } catch (e) {
-      _exportErrorController.add('Failed to export playlist: $e');
-      return;
-    }
-    final tracks = playlist.tracks;
-    final total = tracks.length;
-
-    for (var i = 0; i < total; i++) {
-      if (_cancelled) break;
-      final track = tracks[i];
-      if (await isExported(track)) continue;
-
-      final safeTitle = _sanitizeFilename(track.title ?? track.id);
-      final safeArtist = _sanitizeFilename(track.author ?? 'Unknown');
-      final ext = quality.toLowerCase().contains('flac') ? '.flac' : '.m4a';
-      final fileName = '$safeArtist - $safeTitle$ext';
-      final filePath = p.join(dir, fileName);
-
-      try {
-        final urlResult = await _audioRepository.getAudioUrl(
-          track,
-          quality: quality,
-        );
-        final audioUrl = urlResult.url;
-        final resolved = await _resolveRedirects(audioUrl);
-        await _downloadFile(resolved, filePath, track, i, total, isExport: true);
-        _exportCompletedController.add(track.id);
-      } catch (e) {
-        _exportErrorController.add('Failed to export ${track.title}: $e');
-        _exportProgressController.add(DownloadProgress(
-          trackId: track.id,
-          trackTitle: track.title,
-          currentBytes: 0,
-          totalBytes: 0,
-          tracksCompleted: i,
-          totalTracks: total,
-        ));
+      if (asZip) {
+        // Audio does not compress further, so it is only packed.
+        zip = ZipFileEncoder()
+          ..create(zipPart.path, level: ZipFileEncoder.store);
       }
+      for (var i = 0; i < wanted.length; i++) {
+        if (_cancelled) break;
+        final track = wanted[i];
+        var ok = false;
+        try {
+          if (zip != null) {
+            final file = await _fetchForExport(track, work, i, wanted.length);
+            final number = '${i + 1}'.padLeft(2, '0');
+            await zip.addFile(
+                file, '$number ${exportName(track)}${p.extension(file.path)}');
+            await file.delete();
+          } else if (!await isExported(track)) {
+            final file = await _fetchForExport(track, work, i, wanted.length);
+            final target =
+                p.join(dir, '${exportName(track)}${p.extension(file.path)}');
+            final part = await file.copy('$target.part');
+            await part.rename(target);
+            await file.delete();
+          }
+          ok = true;
+          saved++;
+        } catch (e) {
+          AppLogger.log('Export of ${track.id} failed: $e',
+              name: 'DownloadService');
+        }
+        onTrackDone?.call(track, ok);
+      }
+      if (zip != null) {
+        await zip.close();
+        zip = null;
+        if (saved > 0 && !_cancelled) {
+          await zipPart.rename(zipPath);
+        } else {
+          await zipPart.delete();
+          saved = 0;
+        }
+      }
+      return ExportResult(
+        saved: saved,
+        failed: wanted.length - saved,
+        path: asZip ? zipPath : dir,
+        zipped: asZip,
+      );
+    } catch (e) {
+      AppLogger.log('Export failed: $e', name: 'DownloadService');
+      try {
+        await zip?.close();
+      } catch (_) {}
+      if (zipPart.existsSync()) await zipPart.delete();
+      return const ExportResult(error: 'The export could not be saved.');
+    } finally {
+      try {
+        await work.delete(recursive: true);
+      } catch (_) {}
     }
+  }
+
+  /// Fetches [track] into [work] with its details and cover written in, named
+  /// after the audio that is really inside.
+  Future<File> _fetchForExport(
+      Track track, Directory work, int index, int total) async {
+    final raw = File(p.join(work.path, '$index.audio'));
+    final source = await _audioRepository.getAudioUrl(
+      track,
+      quality: await StreamQuality.forDownloads(),
+      format: 'm4a',
+    );
+    await _downloadFile(source.url, raw.path, track, index, total,
+        isExport: true);
+    final ext = await audioFileExtension(raw) ?? 'm4a';
+    final file = await raw.rename(p.join(work.path, '$index.$ext'));
+    await _writeTags(file.path, track);
+    return file;
   }
 
   Future<void> _cacheLyrics(Track track) async {
@@ -233,25 +336,34 @@ class DownloadService {
     }
   }
 
-  String _sanitizeFilename(String name) {
-    return name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+  /// [name] as a file name every phone and computer accepts.
+  static String sanitizeFilename(String name) {
+    var clean = name
+        .replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1F]'), '_')
+        .trim()
+        .replaceAll(RegExp(r'^\.+|[. ]+$'), '');
+    // File systems count bytes, and allow 255 of them.
+    while (utf8.encode(clean).length > 180) {
+      clean = clean.characters.skipLast(1).string.trimRight();
+    }
+    return clean.isEmpty ? 'Untitled' : clean;
   }
 
-  Future<void> downloadTrack(Track track, String playlistId, {String quality = 'medium'}) async {
+  Future<void> downloadTrack(Track track, String playlistId) async {
+    _cancelled = false;
     if (track.id.startsWith('local_')) return;
     if (await _database.isTrackDownloaded(track.id)) return;
     final dir = await _getDownloadDir(playlistId);
     
-    final safeTitle = _sanitizeFilename(track.title ?? track.id);
-    final safeArtist = _sanitizeFilename(track.author ?? 'Unknown');
-    final ext = quality.toLowerCase().contains('flac') ? '.flac' : '.m4a';
-    final fileName = '$safeArtist - $safeTitle$ext';
+    final safeTitle = sanitizeFilename(track.title);
+    final safeArtist = sanitizeFilename(track.author ?? 'Unknown');
+    final fileName = '$safeArtist - $safeTitle.m4a';
     final filePath = p.join(dir, fileName);
 
     try {
       final urlResult = await _audioRepository.getAudioUrl(
         track,
-        quality: quality,
+        quality: await StreamQuality.forDownloads(),
       );
       final audioUrl = urlResult.url;
       final resolved = await _resolveRedirects(audioUrl);
@@ -294,7 +406,7 @@ class DownloadService {
     }
   }
 
-  Future<void> downloadPlaylist(Playlist playlist, {String quality = 'medium'}) async {
+  Future<void> downloadPlaylist(Playlist playlist) async {
     _cancelled = false;
     final dir = await _getDownloadDir(playlist.id);
     final tracks = playlist.tracks;
@@ -303,10 +415,9 @@ class DownloadService {
     for (var i = 0; i < total; i++) {
       if (_cancelled) break;
       final track = tracks[i];
-      final safeTitle = _sanitizeFilename(track.title ?? track.id);
-      final safeArtist = _sanitizeFilename(track.author ?? 'Unknown');
-      final ext = quality.toLowerCase().contains('flac') ? '.flac' : '.m4a';
-      final fileName = '$safeArtist - $safeTitle$ext';
+      final safeTitle = sanitizeFilename(track.title);
+      final safeArtist = sanitizeFilename(track.author ?? 'Unknown');
+      final fileName = '$safeArtist - $safeTitle.m4a';
       final filePath = p.join(dir, fileName);
 
       if (await _database.isTrackDownloaded(track.id)) continue;
@@ -314,7 +425,7 @@ class DownloadService {
       try {
         final urlResult = await _audioRepository.getAudioUrl(
           track,
-          quality: quality,
+          quality: await StreamQuality.forDownloads(),
         );
         final audioUrl = urlResult.url;
         final resolved = await _resolveRedirects(audioUrl);
@@ -377,9 +488,6 @@ class DownloadService {
         final sourceFile = File(localPath);
         if (sourceFile.existsSync()) {
           sourceFile.copySync(savePath);
-          if (isExport) {
-            await _writeTags(savePath, track);
-          }
           final size = sourceFile.lengthSync();
           final progress = DownloadProgress(
             trackId: track.id,
@@ -398,7 +506,12 @@ class DownloadService {
         }
       }
 
-      final response = await _client.send(http.Request('GET', Uri.parse(url)));
+      final response = await _client.send(
+        http.Request('GET', Uri.parse(url))
+          ..headers.addAll(
+              YoutubeAudioExtractor.instance.streamHeadersFor(url))
+          ..headers['Range'] = 'bytes=0-',
+      );
       if (response.statusCode != 200 && response.statusCode != 206) {
         await response.stream.drain<void>();
         throw HttpException(
@@ -413,8 +526,7 @@ class DownloadService {
       await for (final chunk in response.stream) {
         if (_cancelled) {
           await sink.close();
-          if (tmpFile.existsSync()) tmpFile.deleteSync();
-          return;
+          throw const _Cancelled();
         }
         sink.add(chunk);
         downloaded += chunk.length;
@@ -444,9 +556,6 @@ class DownloadService {
       }
       if (!_cancelled) {
         await tmpFile.rename(savePath);
-        if (isExport) {
-          await _writeTags(savePath, track);
-        }
       }
     } catch (e) {
       if (tmpFile.existsSync()) tmpFile.deleteSync();
@@ -495,7 +604,7 @@ class DownloadService {
       );
       await AudioTags.write(filePath, tag);
     } catch (e) {
-      print('Failed to write ID3 tags: $e');
+      AppLogger.log('Could not write song details: $e', name: 'DownloadService');
     }
   }
 
@@ -574,7 +683,5 @@ class DownloadService {
     _completedController.close();
     _errorController.close();
     _exportProgressController.close();
-    _exportCompletedController.close();
-    _exportErrorController.close();
   }
 }

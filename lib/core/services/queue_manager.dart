@@ -41,6 +41,11 @@ class QueueManager extends ChangeNotifier {
   /// [Track] built from the trackId alone.
   Map<String, Track> Function() metadataResolver = () => const <String, Track>{};
 
+  /// The songs in the player's queue, played or not, so Auto DJ doesn't pick
+  /// them again. [_recentSessionIds] misses songs played before a restart or
+  /// with Auto DJ off.
+  Iterable<String> Function() queuedIds = () => const <String>[];
+
   bool _isAutoDJEnabled = false;
   NetworkState _networkState = NetworkState.unknown;
   StreamSubscription<NetworkState>? _connectivitySub;
@@ -327,14 +332,20 @@ void disableAutoDJ() {
         await pp.smartDjBootstrapInitialization;
       }
       try {
-        final pick = await router.resolveNext(
-          baseMode: _baseMode,
-          smartMode: _smartMode,
-          current: currentTrack,
-          recentIds: Set<String>.from(_recentSessionIds),
-          history: List<Track>.unmodifiable(_sessionHistory),
-        );
-        return pick;
+        Future<Track?> pick(Set<String> skip) => router.resolveNext(
+              baseMode: _baseMode,
+              smartMode: _smartMode,
+              current: currentTrack,
+              recentIds: skip,
+              history: List<Track>.unmodifiable(_sessionHistory),
+            );
+        final recent = Set<String>.from(_recentSessionIds);
+        final all = {...recent, ...queuedIds()};
+        final fresh = await pick(all);
+        // Everything that fits is in the queue already (a small library):
+        // repeating one beats stopping.
+        if (fresh != null || all.length == recent.length) return fresh;
+        return await pick(recent);
       } catch (e) {
         AppLogger.log(
           'Router failed (base=${_baseMode.name}, smart=${_smartMode.name}); falling back to legacy path: $e',

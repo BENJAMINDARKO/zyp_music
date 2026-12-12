@@ -1,32 +1,18 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 
-import '../../presentation/providers/playlist_provider.dart';
-import '../../presentation/providers/player_provider.dart';
-import '../../presentation/providers/download_provider.dart';
-import '../../domain/entities/artist.dart';
-import '../../core/utils/thumbnail_url.dart';
 import '../../core/theme/app_theme.dart';
-
-import '../widgets/global_background.dart';
-import '../widgets/aurora_glass.dart';
-import '../widgets/prism_loader.dart';
-import '../widgets/library/detail_track_row.dart';
-import '../widgets/library/artist_hero.dart';
-import '../widgets/track_context_menu.dart';
-import '../widgets/track_download_icon.dart';
-import '../widgets/playing_track_mask.dart';
-import '../widgets/explicit_icon.dart';
+import '../../core/utils/app_logger.dart';
+import '../../domain/entities/album.dart';
+import '../../domain/entities/artist.dart';
+import '../../presentation/providers/player_provider.dart';
+import '../../presentation/providers/playlist_provider.dart';
+import '../widgets/library/detail_page.dart';
+import '../widgets/library/song_row.dart';
 import 'album_screen.dart';
 
-enum _ArtistViewMode {
-  dashboard,
-  allSongs,
-  allAlbums,
-}
+enum _View { overview, songs, albums }
 
 class ArtistScreen extends StatefulWidget {
   final String artistId;
@@ -38,464 +24,257 @@ class ArtistScreen extends StatefulWidget {
 }
 
 class _ArtistScreenState extends State<ArtistScreen> {
+  static const _songsShown = 5;
+
   Artist? _artist;
-  bool _isLoading = true;
-  String? _error;
-  _ArtistViewMode _viewMode = _ArtistViewMode.dashboard;
+  bool _failed = false;
+  _View _view = _View.overview;
 
   @override
   void initState() {
     super.initState();
-    _loadArtist();
+    _load();
   }
 
-  Future<void> _loadArtist() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+  Future<void> _load() async {
+    if (_failed) setState(() => _failed = false);
     try {
-      final provider = context.read<PlaylistProvider>();
-      final artist = await provider.getArtist(widget.artistId);
-      setState(() {
-        _artist = artist;
-        _isLoading = false;
-      });
+      final artist =
+          await context.read<PlaylistProvider>().getArtist(widget.artistId);
+      if (mounted) setState(() => _artist = artist);
     } catch (e) {
-      setState(() {
-        _error = "Failed to load artist: $e";
-        _isLoading = false;
-      });
+      AppLogger.warning('Could not load artist ${widget.artistId}: $e',
+          name: 'Artist');
+      if (mounted) setState(() => _failed = true);
     }
   }
 
-  void _playTrack(int index) {
-    if (_artist == null) return;
-    final player = context.read<PlayerProvider>();
-    final track = _artist!.topTracks[index];
-    player.playTrackWithNewSession(track);
-  }
+  void _show(_View view) => setState(() => _view = view);
 
-  void _playAll() {
-    if (_artist == null || _artist!.topTracks.isEmpty) return;
-    final player = context.read<PlayerProvider>();
-    player.playQueueWithNewSession(_artist!.topTracks, startIndex: 0, playlistId: _artist!.id);
-  }
-
-  Widget _buildPersistentHeader() {
-    if (_viewMode != _ArtistViewMode.dashboard) {
-      // Small simple header when viewing all songs or all albums
-      return SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Row(
-            children: [
-              IconButton(
-                icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text, size: 24),
-                onPressed: () {
-                  setState(() {
-                    _viewMode = _ArtistViewMode.dashboard;
-                  });
-                },
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 48.0),
-                  child: Text(
-                    _viewMode == _ArtistViewMode.allSongs ? 'All Songs' : 'All Albums',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: ZypColors.text,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+  void _openAlbum(Album album) => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => AlbumScreen(albumId: album.id)),
       );
-    }
-
-    // Otherwise, render our beautiful ArtistHero
-    return ArtistHero(
-      artist: _artist!,
-      onPlayAll: _playAll,
-      onBack: () => Navigator.of(context).pop(),
-      onMore: () {
-        // Toggle follow
-        context.read<PlaylistProvider>().toggleFavoriteArtist(_artist!);
-      },
-    );
-  }
-
-  List<Widget> _buildDashboardSlivers() {
-    final topTracks = _artist!.topTracks.take(5).toList();
-    final albums = _artist!.albums;
-
-    return [
-      // 1. Top Songs Header
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                "Top Songs",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: ZypColors.text2),
-              ),
-              if (_artist!.topTracks.length > 5)
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _viewMode = _ArtistViewMode.allSongs;
-                    });
-                  },
-                  child: const Text(
-                    "See All",
-                    style: TextStyle(
-                      color: ZypColors.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-      // Top Songs List (glass rows)
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final track = topTracks[index];
-              return DetailTrackRow(
-                index: index + 1,
-                track: track,
-                onTap: () => _playTrack(index),
-              );
-            },
-            childCount: topTracks.length,
-          ),
-        ),
-      ),
-
-      // 2. Top Albums Header
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                "Top Albums",
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: ZypColors.text2),
-              ),
-              if (albums.length > 3)
-                GestureDetector(
-                  onTap: () {
-                    setState(() {
-                      _viewMode = _ArtistViewMode.allAlbums;
-                    });
-                  },
-                  child: const Text(
-                    "See All",
-                    style: TextStyle(
-                      color: ZypColors.accent,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
-      // Horizontal circular album rail
-      SliverToBoxAdapter(
-        child: SizedBox(
-          height: 155,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: albums.length,
-            itemBuilder: (context, index) {
-              final album = albums[index];
-              return GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => AlbumScreen(albumId: album.id),
-                    ),
-                  );
-                },
-                child: Container(
-                  width: 96,
-                  margin: const EdgeInsets.only(right: 14),
-                  child: Column(
-                    children: [
-                      // Circular album cover with soft shadows and glow
-                      Container(
-                        width: 90,
-                        height: 90,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                        ),
-                        child: ClipOval(
-                          child: (album.thumbnailUrl?.isNotEmpty ?? false)
-                              ? CachedNetworkImage(
-                                  imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 200),
-                                  width: 90,
-                                  height: 90,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, __, ___) => _fallbackAlbumCoverCircular(),
-                                )
-                              : _fallbackAlbumCoverCircular(),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        album.title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: ZypColors.text,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        album.year ?? '',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: ZypColors.text3,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _buildAllSongsSlivers() {
-    final topTracks = _artist!.topTracks;
-
-    return [
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final track = topTracks[index];
-              return DetailTrackRow(
-                index: index + 1,
-                track: track,
-                onTap: () => _playTrack(index),
-              );
-            },
-            childCount: topTracks.length,
-          ),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _buildAllAlbumsSlivers() {
-    final albums = _artist!.albums;
-
-    return [
-      SliverPadding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate(
-            (context, index) {
-              final album = albums[index];
-              return Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => AlbumScreen(albumId: album.id),
-                      ),
-                    );
-                  },
-                  child: AuroraGlass(
-                    borderRadius: ZypRadius.surface,
-                    padding: const EdgeInsets.all(9),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(14),
-                          child: (album.thumbnailUrl?.isNotEmpty ?? false)
-                              ? CachedNetworkImage(
-                                  imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 150),
-                                  width: 50,
-                                  height: 50,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, __, ___) => _fallbackAlbumCoverSquare(),
-                                )
-                              : _fallbackAlbumCoverSquare(),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                album.title,
-                                style: const TextStyle(fontWeight: FontWeight.bold, color: ZypColors.text, fontSize: 14),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                album.year ?? 'Unknown Year',
-                                style: TextStyle(color: ZypColors.text2, fontSize: 12),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(PhosphorIconsRegular.caretRight, color: ZypColors.text3),
-                      ],
-                    ),
-                  ),
-                ),
-              );
-            },
-            childCount: albums.length,
-          ),
-        ),
-      ),
-    ];
-  }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: ZypColors.ground,
-        body: Stack(
-          children: [
-            GlobalBackground(),
-            PrismLoader(
-              title: 'Loading Profile',
-              subtitle: 'Analyzing artist signals and top tracks...',
-            ),
-          ],
-        ),
+    final artist = _artist;
+    if (artist == null) {
+      return DetailStatus(
+        error: _failed
+            ? 'Couldn\'t load this artist. Check your connection.'
+            : null,
+        onRetry: _load,
       );
     }
+    return PopScope(
+      canPop: _view == _View.overview,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _show(_View.overview);
+      },
+      child: switch (_view) {
+        _View.overview => _overview(artist),
+        _View.songs => DetailPage(
+            key: const ValueKey('songs'),
+            title: 'Songs by ${artist.name}',
+            onBack: () => _show(_View.overview),
+            slivers: [_songList(artist, artist.topTracks.length)],
+          ),
+        _View.albums => DetailPage(
+            key: const ValueKey('albums'),
+            title: 'Albums by ${artist.name}',
+            onBack: () => _show(_View.overview),
+            slivers: [_albumList(artist.albums)],
+          ),
+      },
+    );
+  }
 
-    if (_error != null || _artist == null) {
-      return Scaffold(
-        backgroundColor: ZypColors.ground,
-        body: Stack(
-          children: [
-            const GlobalBackground(),
-            SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconButton(
-                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        _error ?? "Artist not found.",
-                        style: const TextStyle(color: ZypColors.liveText, fontSize: 16),
+  Widget _overview(Artist artist) {
+    final following = context
+        .select<PlaylistProvider, bool>((p) => p.isArtistFavorite(artist.id));
+    final songs = artist.topTracks;
+    final albums = artist.albums;
+    void follow() =>
+        context.read<PlaylistProvider>().toggleFavoriteArtist(artist);
+
+    return DetailPage(
+      key: const ValueKey('overview'),
+      title: artist.name,
+      header: DetailHeader(
+        round: true,
+        fallbackIcon: PhosphorIconsRegular.user,
+        imageUrl: artist.thumbnailUrl,
+        title: artist.name,
+        details: const SizedBox.shrink(),
+        actions: [
+          FilledButton.icon(
+            onPressed: songs.isEmpty
+                ? null
+                : () => context.read<PlayerProvider>().playQueueWithNewSession(
+                      songs,
+                      startIndex: 0,
+                      playlistId: artist.id,
+                    ),
+            icon: const Icon(PhosphorIconsFill.play, size: 18),
+            label: const Text('Play top songs'),
+          ),
+          OutlinedButton.icon(
+            onPressed: follow,
+            icon: Icon(
+              following ? PhosphorIconsBold.check : PhosphorIconsRegular.plus,
+              size: 18,
+            ),
+            label: Text(following ? 'Following' : 'Follow'),
+          ),
+        ],
+      ),
+      slivers: [
+        if (songs.isNotEmpty) ...[
+          _heading('Top songs',
+              songs.length > _songsShown ? () => _show(_View.songs) : null),
+          _songList(artist, songs.length.clamp(0, _songsShown)),
+        ],
+        if (albums.isNotEmpty) ...[
+          _heading('Albums',
+              albums.length > 2 ? () => _show(_View.albums) : null),
+          _albumRail(albums),
+        ],
+        if (songs.isEmpty && albums.isEmpty)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'YouTube Music has no songs or albums for this artist.',
+                style: TextStyle(fontSize: 15, color: ZypColors.text2),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _heading(String text, VoidCallback? onSeeAll) => SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 4, 0),
+          child: SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      text,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                        color: ZypColors.text,
                       ),
+                    ),
+                  ),
+                ),
+                if (onSeeAll != null)
+                  TextButton(
+                    onPressed: onSeeAll,
+                    child: Text('See all',
+                        semanticsLabel: 'See all ${text.toLowerCase()}'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _songList(Artist artist, int count) => SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, i) {
+          final track = artist.topTracks[i];
+          return SongRow(
+            track: track,
+            showCover: true,
+            subtitle: track.album,
+            onTap: () =>
+                context.read<PlayerProvider>().playTrackWithNewSession(track),
+          );
+        },
+      );
+
+  Widget _albumRail(List<Album> albums) => SliverToBoxAdapter(
+        // As tall as its tallest card, whatever the text size.
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final album in albums)
+                InkWell(
+                  onTap: () => _openAlbum(album),
+                  borderRadius: BorderRadius.circular(ZypRadius.media),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: SizedBox(
+                      width: 140,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          CoverImage(url: album.thumbnailUrl, size: 140),
+                          const SizedBox(height: 8),
+                          _albumTitle(album),
+                          if (album.year?.isNotEmpty ?? false)
+                            _albumYear(album),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _albumList(List<Album> albums) => SliverList.builder(
+        itemCount: albums.length,
+        itemBuilder: (context, i) {
+          final album = albums[i];
+          return InkWell(
+            onTap: () => _openAlbum(album),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  CoverImage(url: album.thumbnailUrl, size: 64),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _albumTitle(album),
+                        if (album.year?.isNotEmpty ?? false) _albumYear(album),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
-          ],
+          );
+        },
+      );
+
+  Widget _albumTitle(Album album) => Text(
+        album.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontSize: 15,
+          fontWeight: FontWeight.w500,
+          color: ZypColors.text,
         ),
       );
-    }
 
-    List<Widget> dynamicSlivers;
-    switch (_viewMode) {
-      case _ArtistViewMode.dashboard:
-        dynamicSlivers = _buildDashboardSlivers();
-        break;
-      case _ArtistViewMode.allSongs:
-        dynamicSlivers = _buildAllSongsSlivers();
-        break;
-      case _ArtistViewMode.allAlbums:
-        dynamicSlivers = _buildAllAlbumsSlivers();
-        break;
-    }
-
-    return PopScope(
-      canPop: _viewMode == _ArtistViewMode.dashboard,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        setState(() {
-          _viewMode = _ArtistViewMode.dashboard;
-        });
-      },
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const GlobalBackground(),
-            SafeArea(
-              bottom: false,
-              child: CustomScrollView(
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: _buildPersistentHeader(),
-                  ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                  ...dynamicSlivers,
-                  const SliverToBoxAdapter(
-                    child: SizedBox(height: 120), // Bottom padding for player
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _fallbackAlbumCoverCircular() {
-    return Container(
-      color: ZypColors.raised,
-      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 24),
-    );
-  }
-
-  Widget _fallbackAlbumCoverSquare() {
-    return Container(
-      width: 50,
-      height: 50,
-      color: ZypColors.raised,
-      child: const Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text3, size: 20),
-    );
-  }
+  Widget _albumYear(Album album) => Text(
+        album.year!,
+        style: const TextStyle(fontSize: 13, color: ZypColors.text2),
+      );
 }

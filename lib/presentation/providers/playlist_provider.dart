@@ -814,6 +814,8 @@ class PlaylistProvider extends ChangeNotifier {
     return await _repository.getAlbum(albumId);
   }
 
+  Future<String?> findAlbumId(Track track) => _repository.findAlbumId(track);
+
   Future<Artist> getArtist(String artistId) async {
     return await _repository.getArtist(artistId);
   }

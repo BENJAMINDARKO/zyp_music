@@ -628,6 +628,66 @@ class HybridCacheService extends ChangeNotifier {
     }
   }
 
+  /// Removes songs that were loaded while listening, with their lyrics.
+  /// Keeps liked songs, downloads, and anything in [keep] or being saved
+  /// right now. Returns how many songs went and how many bytes that freed.
+  Future<({int songs, int bytes})> clearLoadedSongs(
+      {Set<String> keep = const {}}) async {
+    final docs = await getApplicationDocumentsDirectory();
+    final dir = Directory('${docs.path}/$_cacheSubdir');
+    var bytes = 0;
+    final removed = <String>{};
+    if (dir.existsSync()) {
+      for (final file in dir.listSync().whereType<File>()) {
+        final name = file.path.split('/').last;
+        final dot = name.lastIndexOf('.');
+        if (dot <= 0) continue;
+        final id = name.substring(0, dot);
+        final unfinished = name.endsWith('.tmp') || name.endsWith('.part');
+        try {
+          final stat = file.statSync();
+          if (unfinished) {
+            // A recent one may still be arriving.
+            if (DateTime.now().difference(stat.modified) <
+                const Duration(minutes: 5)) {
+              continue;
+            }
+          } else if (keep.contains(id) ||
+              _activeCaching.contains(id) ||
+              await _mustKeep(id)) {
+            continue;
+          }
+          await file.delete();
+          bytes += stat.size;
+          if (!unfinished) removed.add(id);
+        } catch (e) {
+          AppLogger.log('Could not clear $name: $e', name: _logTag);
+        }
+      }
+    }
+    for (final id in removed) {
+      await deleteLocalLyricsFile(id);
+      await _box?.delete(id);
+      _emit(id, CachedState.removed);
+    }
+    if (removed.isNotEmpty) notifyListeners();
+    return (songs: removed.length, bytes: bytes);
+  }
+
+  /// Like [_isSavedInLibrary], but keeps the song when the library can't be
+  /// read.
+  Future<bool> _mustKeep(String trackId) async {
+    if (_box?.get(trackId)?.isFavorite ?? false) return true;
+    final db = libraryDatabase;
+    if (db == null) return false;
+    try {
+      return await db.isTrackFavorite(trackId) ||
+          await db.isTrackDownloaded(trackId);
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Removes the local audio file(s) for [trackId] from the audio cache
   /// directory. The search is best-effort: any file whose name starts with
   /// `<trackId>.` inside `<docs>/audio_cache/` is purged. Errors are
