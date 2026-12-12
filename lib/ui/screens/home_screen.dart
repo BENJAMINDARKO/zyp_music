@@ -98,7 +98,8 @@ class _HomeScreenState extends State<HomeScreen> {
               child: SingleChildScrollView(
                 key: ValueKey(_activeFilter),
                 // Room for the mini player and the bottom bar.
-                padding: const EdgeInsets.only(bottom: 180),
+                padding: EdgeInsets.only(
+                    bottom: MediaQuery.paddingOf(context).bottom + 16),
                 child: _buildActiveFeed(),
               ),
             ),

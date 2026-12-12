@@ -89,8 +89,8 @@ class MainActivity : AudioServiceFragmentActivity() {
             if (call.method == "setEqualizerConfig") {
                 val enabled = call.argument<Boolean>("enabled") ?: true
                 val preamp = call.argument<Double>("preamp")?.toFloat() ?: 0.0f
-                val bassBoost = call.argument<Double>("bassBoost")?.toFloat() ?: 24.0f
-                val virtualizer = call.argument<Double>("virtualizer")?.toFloat() ?: 18.0f
+                val bassBoost = call.argument<Double>("bassBoost")?.toFloat() ?: 0.0f
+                val virtualizer = call.argument<Double>("virtualizer")?.toFloat() ?: 0.0f
                 val limiterEnabled = call.argument<Boolean>("limiterEnabled") ?: true
 
                 val rawGains = call.argument<List<Double>>("bandGains")

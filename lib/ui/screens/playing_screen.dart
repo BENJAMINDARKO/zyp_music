@@ -29,11 +29,11 @@ import '../widgets/track_context_menu.dart';
 import '../widgets/custom_audio_seekbar.dart';
 import '../widgets/seekbar_connector.dart';
 import 'artist_screen.dart';
-import 'album_screen.dart';
 import '../widgets/miniplayer_timer_view.dart';
 import '../../core/services/vocal_remover_service.dart';
 import 'equalizer_screen.dart';
-import '../widgets/animated_eq_mini_curve.dart';
+import '../widgets/eq_graph.dart';
+import '../widgets/open_album.dart';
 import "../../core/utils/thumbnail_url.dart";
 import '../widgets/cover_fallback.dart';
 
@@ -575,14 +575,7 @@ class _PlayingScreenState extends State<PlayingScreen>
       child: Consumer<EqualizerProvider>(
         builder: (context, eq, _) {
           final settings = eq.settings;
-          final activePreset = eq.presets.firstWhere(
-            (p) => p.id == settings.selectedPresetId,
-            orElse: () => eq.presets.first,
-          );
-          final presetName = settings.selectedPresetId == 'custom'
-              ? 'Custom'
-              : activePreset.name;
-          final presetCount = eq.presets.length < 5 ? eq.presets.length : 5;
+          final presets = eq.allPresets;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
@@ -603,7 +596,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          settings.enabled ? presetName : 'Off',
+                          settings.enabled ? eq.activeName : 'Off',
                           style: const TextStyle(
                             fontSize: 13,
                             color: ZypColors.text2,
@@ -626,11 +619,12 @@ class _PlayingScreenState extends State<PlayingScreen>
                 height: 44,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  itemCount: presetCount,
+                  itemCount: presets.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 8),
                   itemBuilder: (_, index) {
-                    final preset = eq.presets[index];
-                    final isActive = preset.id == settings.selectedPresetId;
+                    final preset = presets[index];
+                    final isActive = settings.enabled &&
+                        preset.id == settings.selectedPresetId;
                     return Semantics(
                       button: true,
                       selected: isActive,
@@ -674,10 +668,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              AnimatedEqMiniCurve(
-                values: settings.bandGains,
-                height: 56,
-              ),
+              EqCurve(gains: settings.bandGains, on: settings.enabled),
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
@@ -1120,20 +1111,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     GestureDetector(
-                      onTap: () async {
-                        if (track.albumId != null) {
-                          final provider = context.read<PlaylistProvider>();
-                          final res = await provider.searchAlbums(track.album!);
-                          if (res.isNotEmpty && context.mounted) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => AlbumScreen(albumId: res.first.id),
-                              ),
-                            );
-                          }
-                        }
-                      },
+                      onTap: () => openAlbumOf(context, track),
                       child: Text(
                         track.title,
                         maxLines: 1,
@@ -1483,15 +1461,10 @@ class _PlayingScreenState extends State<PlayingScreen>
             ],
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeInOut,
-          child: _showEq
-              ? _buildPlayerEqDrawer(context)
-              : (_showVocal
-                  ? _buildPlayerVocalDrawer(context)
-                  : const SizedBox.shrink()),
-        ),
+        if (_showEq)
+          _buildPlayerEqDrawer(context)
+        else if (_showVocal)
+          _buildPlayerVocalDrawer(context),
         const SizedBox(height: 10),
         Center(
           child: AudioOutputSelector(iconColor: ZypColors.text2),

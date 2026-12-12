@@ -9,9 +9,9 @@ import '../../presentation/providers/player_provider.dart';
 import '../../presentation/providers/download_provider.dart';
 import '../../core/services/hybrid_cache_service.dart';
 import '../../presentation/widgets/genre_correction_modal.dart';
-import '../screens/album_screen.dart';
 import '../screens/artist_screen.dart';
 import 'export_actions.dart';
+import 'open_album.dart';
 import 'auto_dj_mode_picker.dart';
 import 'add_to_playlist_modal.dart';
 import 'suggest_less_sheet.dart';
@@ -242,50 +242,12 @@ class TrackContextMenu {
                                 title: 'Go to album',
                                 subtitle: (track.album != null && track.album!.isNotEmpty)
                                     ? track.album!
-                                    : 'Search Album',
+                                    : 'Find the album this song is on',
                                 icon: PhosphorIconsRegular.disc,
                                 showBorder: track.author != null && track.author!.isNotEmpty,
-                                onTap: () async {
+                                onTap: () {
                                   Navigator.pop(sheetContext);
-                                  final albumTitle = (track.album != null && track.album!.isNotEmpty)
-                                      ? track.album!
-                                      : track.title;
-                                  final artistName = (track.author ?? '').trim();
-                                  final query = artistName.isNotEmpty
-                                      ? '$albumTitle $artistName'
-                                      : albumTitle;
-
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Searching for album...'),
-                                      duration: Duration(seconds: 2),
-                                    ),
-                                  );
-
-                                  final res = await playlistProvider.searchAlbums(query);
-                                  if (res.isNotEmpty && context.mounted) {
-                                    final normalizedArtist = artistName.toLowerCase();
-                                    final match = normalizedArtist.isNotEmpty
-                                        ? res.cast<dynamic>().firstWhere(
-                                              (a) {
-                                                final albumArtist = (a.author ?? a.artist ?? '').toString().toLowerCase();
-                                                return albumArtist.contains(normalizedArtist) ||
-                                                    normalizedArtist.contains(albumArtist);
-                                              },
-                                              orElse: () => res.first,
-                                            )
-                                        : res.first;
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => AlbumScreen(albumId: match.id),
-                                      ),
-                                    );
-                                  } else if (context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(content: Text('Album details not found')),
-                                    );
-                                  }
+                                  openAlbumOf(context, track);
                                 },
                               ),
                               if (track.author != null && track.author!.isNotEmpty)

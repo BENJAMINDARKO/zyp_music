@@ -16,7 +16,6 @@ import '../../presentation/providers/download_provider.dart';
 import '../../presentation/providers/miniplayer_visibility_provider.dart';
 import '../screens/playing_screen.dart';
 import '../screens/artist_screen.dart';
-import '../screens/album_screen.dart';
 import 'auto_dj_mode_picker.dart';
 import 'playlist_picker_dialog.dart';
 import '../../core/constants/repeat_mode.dart' as repeat;
@@ -26,6 +25,7 @@ import 'seekbar_connector.dart';
 import '../../core/navigation/navigator_key.dart';
 import "../../core/utils/thumbnail_url.dart";
 import 'cover_fallback.dart';
+import 'open_album.dart';
 
 class PrismCapsuleProgressPainter extends CustomPainter {
   PrismCapsuleProgressPainter({required this.progress, required this.color});
@@ -95,16 +95,6 @@ class BottomPlayer extends StatelessWidget {
       }
     }
 
-    void navigateToAlbum(String name) async {
-      final provider = context.read<PlaylistProvider>();
-      final res = await provider.searchAlbums(name);
-      if (res.isNotEmpty && navigatorKey.currentState != null) {
-        navigatorKey.currentState!.push(
-          MaterialPageRoute(builder: (_) => AlbumScreen(albumId: res.first.id)),
-        );
-      }
-    }
-
     if (track.author != null && track.author!.isNotEmpty) {
       parts.add(
         GestureDetector(
@@ -132,7 +122,7 @@ class BottomPlayer extends StatelessWidget {
       }
       parts.add(
         GestureDetector(
-          onTap: () => navigateToAlbum(track.album!),
+          onTap: () => openAlbumOf(context, track),
           child: Text(
             track.album!,
             style: TextStyle(

@@ -21,6 +21,9 @@ abstract class PlaylistRepository {
   Future<List<Artist>> searchArtists(String query);
   Future<List<Playlist>> searchPlaylists(String query);
   Future<Album> getAlbum(String albumId);
+
+  /// The id of the album [track] is on, or null when it can't be found.
+  Future<String?> findAlbumId(Track track);
   Future<Artist> getArtist(String artistId);
   Future<List<Track>> getEditorsPicks();
   Future<void> toggleFavorite(Track track);

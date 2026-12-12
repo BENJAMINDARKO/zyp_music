@@ -93,6 +93,7 @@ class _MockPlaylistRepository implements PlaylistRepository {
   @override Future<List<Album>> searchAlbums(String query) async => [];
   @override Future<List<Artist>> searchArtists(String query) async => [];
   @override Future<List<Playlist>> searchPlaylists(String query) async => [];
+  @override Future<String?> findAlbumId(Track track) async => null;
   @override Future<Album> getAlbum(String albumId) => throw UnimplementedError();
   @override Future<Artist> getArtist(String artistId) => throw UnimplementedError();
   @override Future<List<Track>> getEditorsPicks() async => [];

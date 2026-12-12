@@ -13,6 +13,7 @@ import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/library_screen.dart';
 import '../widgets/bottom_player.dart';
+import '../widgets/measure_height.dart';
 
 class MainLayout extends StatefulWidget {
   const MainLayout({super.key});
@@ -23,6 +24,9 @@ class MainLayout extends StatefulWidget {
 
 class _MainLayoutState extends State<MainLayout> {
   int _selectedIndex = 0;
+
+  /// Height of the mini player and the bottom bar, which lie over the pages.
+  double _overlayHeight = 0;
   final List<GlobalKey<NavigatorState>> _navigatorKeys = [
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
@@ -170,14 +174,30 @@ class _MainLayoutState extends State<MainLayout> {
                       },
                     ),
                   Expanded(
-                    child: IndexedStack(
-                      index: _selectedIndex,
-                      children: [
-                        _buildTabNavigator(0, const HomeScreen()),
-                        _buildTabNavigator(1, const SearchScreen()),
-                        _buildTabNavigator(2, const MusicNowScreen()),
-                        _buildTabNavigator(3, const LibraryScreen()),
-                      ],
+                    // Every page in a tab sees the covered part as bottom
+                    // padding, so its last item can scroll clear of it.
+                    child: Builder(
+                      builder: (context) {
+                        final media = MediaQuery.of(context);
+                        final covered = isDesktop ? 0.0 : _overlayHeight;
+                        return MediaQuery(
+                          data: covered <= media.padding.bottom
+                              ? media
+                              : media.copyWith(
+                                  padding: media.padding.copyWith(bottom: covered),
+                                  viewPadding: media.viewPadding.copyWith(bottom: covered),
+                                ),
+                          child: IndexedStack(
+                            index: _selectedIndex,
+                            children: [
+                              _buildTabNavigator(0, const HomeScreen()),
+                              _buildTabNavigator(1, const SearchScreen()),
+                              _buildTabNavigator(2, const MusicNowScreen()),
+                              _buildTabNavigator(3, const LibraryScreen()),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ],
@@ -188,13 +208,18 @@ class _MainLayoutState extends State<MainLayout> {
                 left: 0,
                 right: 0,
                 bottom: 0,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const BottomPlayer(),
-                    const SizedBox(height: 8),
-                    _buildBottomNav(),
-                  ],
+                child: MeasureHeight(
+                  onChange: (height) {
+                    if (mounted) setState(() => _overlayHeight = height);
+                  },
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const BottomPlayer(),
+                      const SizedBox(height: 8),
+                      _buildBottomNav(),
+                    ],
+                  ),
                 ),
               ),
           ],

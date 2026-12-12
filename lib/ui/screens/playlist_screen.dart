@@ -247,7 +247,8 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
                 
                 // Tracks list
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                  padding: EdgeInsets.fromLTRB(
+                      16, 8, 16, MediaQuery.paddingOf(context).bottom + 16),
                   sliver: SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (context, index) {

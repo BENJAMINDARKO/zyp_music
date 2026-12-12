@@ -849,7 +849,11 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                         new AudioOffloadPreferences.Builder()
                             .setIsGaplessSupportRequired(!offloadSchedulingEnabled)
                             .setIsSpeedChangeSupportRequired(!offloadSchedulingEnabled)
-                            .setAudioOffloadMode(AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED)
+                            // Offloaded songs skip the audio processors, and with them the
+                            // equalizer, vocal remover and DJ effects.
+                            .setAudioOffloadMode(offloadSchedulingEnabled
+                                    ? AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_ENABLED
+                                    : AudioOffloadPreferences.AUDIO_OFFLOAD_MODE_DISABLED)
                             .build()
                     )
                     .build()

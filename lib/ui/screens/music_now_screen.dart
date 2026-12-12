@@ -121,8 +121,11 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: SafeArea(
+        bottom: false,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 180), // bottom spacing for player
+          // Room for the mini player and the bottom bar.
+          padding: EdgeInsets.fromLTRB(
+              16, 8, 16, MediaQuery.paddingOf(context).bottom + 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [

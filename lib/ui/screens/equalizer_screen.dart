@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:provider/provider.dart';
+
 import '../../core/theme/app_theme.dart';
 import '../../presentation/providers/equalizer_provider.dart';
-import '../widgets/animated_eq_mini_curve.dart';
+import '../widgets/eq_graph.dart';
 
 class EqualizerScreen extends StatefulWidget {
   const EqualizerScreen({super.key});
@@ -13,409 +14,306 @@ class EqualizerScreen extends StatefulWidget {
 }
 
 class _EqualizerScreenState extends State<EqualizerScreen> {
-  static const List<String> _freqLabels = [
-    '31', '45', '63', '90', '125', '180', '250', '355',
-    '500', '710', '1k', '1.4k', '2k', '4k', '8k', '16k'
-  ];
-
-  static const _tabular = [FontFeature.tabularFigures()];
+  int _band = 2;
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<EqualizerProvider>(
-      builder: (context, provider, child) {
-        final settings = provider.settings;
-        final activePreset = provider.presets.firstWhere(
-          (p) => p.id == settings.selectedPresetId,
-          orElse: () => provider.presets.first,
-        );
-        final isCustom = settings.selectedPresetId == 'custom';
-        final presetName = isCustom ? 'Custom' : activePreset.name;
-        final presetDesc =
-            isCustom ? 'Your own settings' : activePreset.description;
+    final eq = context.watch<EqualizerProvider>();
+    final size = MediaQuery.sizeOf(context);
+    final landscape = size.width > size.height;
 
-        return Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: 'Back',
-              icon: const Icon(PhosphorIconsRegular.caretLeft),
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            title: const Text('Equalizer'),
-          ),
-          body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
-            children: [
-              _buildEnabledRow(provider),
-              if (settings.enabled) ...[
-                _sectionHeader('Presets'),
-                _buildPresetsRail(provider),
-                _sectionHeader(
-                  'Bands',
-                  action: TextButton(
-                    onPressed: () => provider.selectPreset('prism'),
-                    child: const Text('Reset'),
-                  ),
-                ),
-                _buildEqualizerPanel(provider, presetName, presetDesc),
-                _sectionHeader('Output'),
-                _buildPreampPanel(provider),
-                const SizedBox(height: 16),
-                _buildToggle(
-                  title: 'Limiter',
-                  subtitle: 'Stops boosted bands from distorting.',
-                  value: settings.limiterEnabled,
-                  onChanged: provider.setLimiterEnabled,
-                ),
-                _buildToggle(
-                  title: 'Per-device settings',
-                  subtitle:
-                      'Remembers separate settings for each speaker or headphones.',
-                  value: settings.perDeviceEnabled,
-                  onChanged: provider.setPerDeviceEnabled,
-                ),
-              ] else
-                const Padding(
-                  padding: EdgeInsets.only(top: 24),
-                  child: Text(
-                    'Turn the equalizer on to choose a preset or adjust the bands.',
-                    style: TextStyle(fontSize: 15, color: ZypColors.text3),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildEnabledRow(EqualizerProvider provider) {
-    return SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      value: provider.settings.enabled,
-      onChanged: provider.setEnabled,
-      title: const Text(
-        'Equalizer',
-        style: TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w600,
-          color: ZypColors.text,
-        ),
-      ),
-      subtitle: const Text(
-        'Applies to everything you play, including downloads and Auto DJ.',
-        style: TextStyle(fontSize: 13, height: 1.35, color: ZypColors.text2),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(String title, {Widget? action}) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 24, 0, 8),
-      child: Row(
+    // The graph stays put while the rest scrolls, so a drag on it is always
+    // meant for a band.
+    final graph = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      child: Column(
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                  color: ZypColors.text,
-                ),
-              ),
+            child: EqGraph(
+              gains: eq.settings.bandGains,
+              on: eq.settings.enabled,
+              selected: _band,
+              onSelect: (b) => setState(() => _band = b),
+              onChanged: eq.setBandGain,
             ),
           ),
-          if (action != null) action,
+          _bandRow(eq),
         ],
       ),
     );
-  }
-
-  Widget _buildPresetsRail(EqualizerProvider provider) {
-    final activeId = provider.settings.selectedPresetId;
-    final presets = [
-      ...provider.presets,
-      const EqualizerPreset(
-        id: 'custom',
-        name: 'Custom',
-        description: 'Your own settings',
-        bandGains: [],
-        preamp: 0,
-        bassBoost: 0,
-        virtualizer: 0,
+    final controls = ListView(
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        24 + MediaQuery.viewPaddingOf(context).bottom,
       ),
-    ];
-    return SizedBox(
-      height: 72,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: presets.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final p = presets[index];
-          final isSelected = activeId == p.id;
-          return Semantics(
-            button: true,
-            selected: isSelected,
-            label: '${p.name}. ${p.description}',
-            excludeSemantics: true,
-            child: Material(
-              color: isSelected ? ZypColors.accentSoft : ZypColors.raised,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(ZypRadius.row),
-                side: BorderSide(
-                  color: isSelected ? ZypColors.accent : ZypColors.line,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => provider.selectPreset(p.id),
-                child: SizedBox(
-                  width: 140,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          p.name,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: isSelected ? ZypColors.accent : ZypColors.text,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          p.description,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: ZypColors.text2,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+      children: [
+        _presets(eq),
+        const SizedBox(height: 24),
+        ..._tone(eq),
+        const SizedBox(height: 12),
+        const Divider(height: 1),
+        _toggle(
+          title: 'Limiter',
+          subtitle: 'Turns loud peaks down so boosts don\'t distort.',
+          value: eq.settings.limiterEnabled,
+          onChanged: eq.setLimiterEnabled,
+        ),
+        _toggle(
+          title: 'Remember for each device',
+          subtitle: eq.settings.perDeviceEnabled
+              ? 'These settings are for: ${eq.deviceName}.'
+              : 'The same settings are used everywhere.',
+          value: eq.settings.perDeviceEnabled,
+          onChanged: eq.setPerDeviceEnabled,
+        ),
+      ],
+    );
+
+    // Nothing on this page animates: no ripples, halos or gliding thumbs.
+    final theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        sliderTheme: theme.sliderTheme.copyWith(
+          overlayShape: const RoundSliderOverlayShape(overlayRadius: 0),
+        ),
+      ),
+      child: Scaffold(
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(PhosphorIconsRegular.caretLeft),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          title: const Text('Equalizer'),
+          actions: [
+            Semantics(
+              label: 'Equalizer',
+              child: Switch(
+                value: eq.settings.enabled,
+                onChanged: eq.setEnabled,
               ),
             ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildEqualizerPanel(
-    EqualizerProvider provider,
-    String presetName,
-    String presetDesc,
-  ) {
-    final gains = provider.settings.bandGains;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(ZypRadius.surface),
-        border: Border.all(color: ZypColors.line),
-        color: ZypColors.panel,
-      ),
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          top: false,
+          bottom: false,
+          child: landscape
+              ? Row(
                   children: [
-                    Text(
-                      presetName,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: ZypColors.text,
-                      ),
+                    Expanded(child: graph),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: controls),
+                  ],
+                )
+              : Column(
+                  children: [
+                    SizedBox(
+                      height: (size.height * 0.38).clamp(220.0, 360.0),
+                      child: graph,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      presetDesc,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: ZypColors.text2,
-                      ),
-                    ),
+                    const Divider(height: 1),
+                    Expanded(child: controls),
                   ],
                 ),
-              ),
-              TextButton(
-                onPressed: () => provider.selectPreset('flat'),
-                child: const Text('Flat'),
-              ),
-              const SizedBox(width: 4),
-              FilledButton(
-                onPressed: () {
-                  provider.saveCustomCurve();
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Saved as your custom setting'),
-                      duration: Duration(seconds: 2),
-                    ),
-                  );
-                },
-                child: const Text('Save'),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          AnimatedEqMiniCurve(values: gains, height: 48),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 232,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: 16,
-              itemBuilder: (context, index) {
-                final gain = gains[index];
-                final freq = _freqLabels[index];
-                final gainText = '${gain > 0 ? '+' : ''}${gain.round()}';
-                return SizedBox(
-                  width: 48,
-                  child: Column(
-                    children: [
-                      Text(
-                        gainText,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: ZypColors.text2,
-                          fontFeatures: _tabular,
-                        ),
-                      ),
-                      Expanded(
-                        child: RotatedBox(
-                          quarterTurns: -1,
-                          child: Slider(
-                            value: gain,
-                            min: -12,
-                            max: 12,
-                            divisions: 24,
-                            semanticFormatterCallback: (v) =>
-                                '$freq hertz, ${v.round()} decibels',
-                            onChanged: (v) => provider.setBandGain(index, v),
-                          ),
-                        ),
-                      ),
-                      Text(
-                        freq,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: ZypColors.text3,
-                          fontFeatures: _tabular,
-                        ),
-                      ),
-                    ],
+        ),
+      ),
+    );
+  }
+
+  /// The picked band with buttons for exact steps.
+  Widget _bandRow(EqualizerProvider eq) {
+    final gain = eq.settings.bandGains[_band];
+    const max = EqualizerSettings.maxGain;
+    return Row(
+      children: [
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '${eqBandNames[_band]} Hz  '),
+                TextSpan(
+                  text: eqDecibels(gain),
+                  style: const TextStyle(
+                    color: ZypColors.text,
+                    fontWeight: FontWeight.w600,
                   ),
-                );
-              },
+                ),
+              ],
+            ),
+            style: const TextStyle(
+              fontSize: 15,
+              color: ZypColors.text2,
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Hz along the bottom, dB above each slider (−12 to +12). Scroll sideways for all 16 bands.',
-            style: TextStyle(fontSize: 13, color: ZypColors.text3),
+        ),
+        IconButton(
+          tooltip: 'Lower this band',
+          icon: const Icon(PhosphorIconsRegular.minus),
+          onPressed: gain <= -max
+              ? null
+              : () => eq.setBandGain(_band, gain - 0.5),
+        ),
+        IconButton(
+          tooltip: 'Raise this band',
+          icon: const Icon(PhosphorIconsRegular.plus),
+          onPressed: gain >= max
+              ? null
+              : () => eq.setBandGain(_band, gain + 0.5),
+        ),
+      ],
+    );
+  }
+
+  Widget _presets(EqualizerProvider eq) {
+    final active = eq.activePreset;
+    final isSaved = active != null && eq.savedPresets.contains(active);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                header: true,
+                child: const Text('Presets', style: _heading),
+              ),
+            ),
+            if (active == null)
+              TextButton(
+                onPressed: () => _save(eq),
+                child: const Text('Save as preset'),
+              )
+            else if (isSaved)
+              TextButton(
+                onPressed: () => _delete(eq, active),
+                style: TextButton.styleFrom(
+                  foregroundColor: ZypColors.liveText,
+                ),
+                child: const Text('Delete preset'),
+              )
+            else
+              // Keeps the row from moving when the button comes and goes.
+              const SizedBox(height: 48),
+          ],
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final p in eq.allPresets)
+              _PresetChip(
+                name: p.name,
+                selected: p.id == active?.id,
+                onTap: () => eq.selectPreset(p.id),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          !eq.settings.enabled
+              ? 'The equalizer is off. Choosing a preset turns it on.'
+              : active?.description ??
+                    'Custom: your own changes, not saved as a preset.',
+          style: const TextStyle(fontSize: 13, color: ZypColors.text2),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _tone(EqualizerProvider eq) {
+    final s = eq.settings;
+    return [
+      Semantics(header: true, child: const Text('Tone', style: _heading)),
+      const SizedBox(height: 8),
+      _slider(
+        label: 'Bass boost',
+        value: s.bassBoost,
+        max: 100,
+        step: 5,
+        text: (v) => '${v.round()}%',
+        onChanged: eq.setBassBoost,
+      ),
+      _slider(
+        label: 'Stereo width',
+        value: s.virtualizer,
+        max: 100,
+        step: 5,
+        text: (v) => '${v.round()}%',
+        onChanged: eq.setVirtualizer,
+      ),
+      _slider(
+        label: 'Volume',
+        value: s.preamp,
+        min: -EqualizerSettings.maxGain,
+        max: EqualizerSettings.maxGain,
+        step: 0.5,
+        text: eqDecibels,
+        onChanged: eq.setPreamp,
+      ),
+    ];
+  }
+
+  static const _heading = TextStyle(
+    fontSize: 18,
+    fontWeight: FontWeight.w600,
+    color: ZypColors.text,
+  );
+
+  Widget _slider({
+    required String label,
+    required double value,
+    double min = 0,
+    required double max,
+    required double step,
+    required String Function(double) text,
+    required ValueChanged<double> onChanged,
+  }) {
+    return SizedBox(
+      height: 48,
+      child: Row(
+        children: [
+          SizedBox(
+            width: 96,
+            child: Text(
+              label,
+              style: const TextStyle(fontSize: 15, color: ZypColors.text),
+            ),
+          ),
+          Expanded(
+            child: Slider(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              value: value.clamp(min, max),
+              min: min,
+              max: max,
+              semanticFormatterCallback: (v) => '$label ${text(v)}',
+              // Stepped here: with `divisions` the thumb glides between steps.
+              onChanged: (v) => onChanged((v / step).round() * step),
+            ),
+          ),
+          SizedBox(
+            width: 64,
+            child: Text(
+              text(value),
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                fontSize: 13,
+                color: ZypColors.text2,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPreampPanel(EqualizerProvider provider) {
-    final settings = provider.settings;
-    return Column(
-      children: [
-        _sliderRow(
-          label: 'Preamp',
-          value: settings.preamp,
-          min: -12,
-          max: 12,
-          divisions: 24,
-          suffix: ' dB',
-          onChanged: provider.setPreamp,
-        ),
-        _sliderRow(
-          label: 'Bass boost',
-          value: settings.bassBoost,
-          min: 0,
-          max: 100,
-          divisions: 100,
-          suffix: '%',
-          onChanged: provider.setBassBoost,
-        ),
-        _sliderRow(
-          label: 'Virtualizer',
-          value: settings.virtualizer,
-          min: 0,
-          max: 100,
-          divisions: 100,
-          suffix: '%',
-          onChanged: provider.setVirtualizer,
-        ),
-      ],
-    );
-  }
-
-  Widget _sliderRow({
-    required String label,
-    required double value,
-    required double min,
-    required double max,
-    required int divisions,
-    required String suffix,
-    required ValueChanged<double> onChanged,
-  }) {
-    final sign = value > 0 && suffix == ' dB' ? '+' : '';
-    final valueText = '$sign${value.round()}$suffix';
-    return Row(
-      children: [
-        SizedBox(
-          width: 96,
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 15, color: ZypColors.text),
-          ),
-        ),
-        Expanded(
-          child: Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            semanticFormatterCallback: (v) => '$label ${v.round()}$suffix',
-            onChanged: onChanged,
-          ),
-        ),
-        SizedBox(
-          width: 56,
-          child: Text(
-            valueText,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              fontSize: 13,
-              color: ZypColors.text2,
-              fontFeatures: _tabular,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildToggle({
+  Widget _toggle({
     required String title,
     required String subtitle,
     required bool value,
@@ -433,6 +331,130 @@ class _EqualizerScreenState extends State<EqualizerScreen> {
         subtitle,
         style: const TextStyle(fontSize: 13, color: ZypColors.text2),
       ),
+    );
+  }
+
+  Future<void> _save(EqualizerProvider eq) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NameDialog(),
+    );
+    if (name != null) await eq.savePreset(name);
+  }
+
+  Future<void> _delete(EqualizerProvider eq, EqualizerPreset preset) async {
+    await eq.deletePreset(preset.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Deleted ${preset.name}'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () => eq.restorePreset(preset),
+          ),
+        ),
+      );
+  }
+}
+
+class _PresetChip extends StatelessWidget {
+  const _PresetChip({
+    required this.name,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String name;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: name,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 40),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            decoration: BoxDecoration(
+              color: selected ? ZypColors.accentSoft : ZypColors.raised,
+              borderRadius: BorderRadius.circular(ZypRadius.control),
+              border: Border.all(
+                color: selected ? ZypColors.accent : ZypColors.line,
+              ),
+            ),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w500,
+                color: selected ? ZypColors.accent : ZypColors.text,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog();
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _done() {
+    if (_name.text.trim().isNotEmpty) Navigator.pop(context, _name.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Save as preset'),
+      content: TextField(
+        controller: _name,
+        autofocus: true,
+        maxLength: 24,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Name', counterText: ''),
+        onSubmitted: (_) => _done(),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ValueListenableBuilder(
+          valueListenable: _name,
+          builder: (_, value, _) => FilledButton(
+            onPressed: value.text.trim().isEmpty ? null : _done,
+            child: const Text('Save'),
+          ),
+        ),
+      ],
     );
   }
 }

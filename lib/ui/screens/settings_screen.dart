@@ -1287,17 +1287,9 @@ class InlineEqualizerSettingCard extends StatelessWidget {
     return Consumer<EqualizerProvider>(
       builder: (context, eq, _) {
         final settings = eq.settings;
-        final preset = settings.selectedPresetId == 'custom'
-            ? 'Custom'
-            : eq.presets
-                .firstWhere(
-                  (p) => p.id == settings.selectedPresetId,
-                  orElse: () => eq.presets.first,
-                )
-                .name;
         return SettingRow(
           title: 'Equalizer',
-          subtitle: settings.enabled ? 'On · $preset' : 'Off',
+          subtitle: settings.enabled ? 'On · ${eq.activeName}' : 'Off',
           right: const Icon(
             PhosphorIconsRegular.caretRight,
             color: ZypColors.text3,

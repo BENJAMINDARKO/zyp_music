@@ -1,27 +1,18 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
-import 'package:palette_generator/palette_generator.dart';
 
-import '../../presentation/providers/playlist_provider.dart';
-import '../../presentation/providers/player_provider.dart';
-import '../../presentation/providers/download_provider.dart';
-import '../../domain/entities/album.dart';
-import '../../core/utils/thumbnail_url.dart';
 import '../../core/theme/app_theme.dart';
-
-import '../widgets/play_choice_sheet.dart';
-import '../widgets/global_background.dart';
-import '../widgets/aurora_glass.dart';
-import '../widgets/prism_loader.dart';
-import '../widgets/library/detail_track_row.dart';
+import '../../core/utils/app_logger.dart';
+import '../../domain/entities/album.dart';
+import '../../presentation/providers/download_provider.dart';
+import '../../presentation/providers/player_provider.dart';
+import '../../presentation/providers/playlist_provider.dart';
+import '../widgets/album_download_icon.dart';
 import '../widgets/export_actions.dart';
-import '../widgets/library/album_hero.dart';
-import '../widgets/track_context_menu.dart';
-import '../widgets/track_download_icon.dart';
-import '../widgets/playing_track_mask.dart';
+import '../widgets/library/detail_page.dart';
+import '../widgets/library/song_row.dart';
+import '../widgets/play_choice_sheet.dart';
 
 class AlbumScreen extends StatefulWidget {
   final String albumId;
@@ -34,129 +25,66 @@ class AlbumScreen extends StatefulWidget {
 
 class _AlbumScreenState extends State<AlbumScreen> {
   Album? _album;
-  bool _isLoading = true;
-  String? _error;
-  Color? _themeColor;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _loadAlbum();
+    _load();
   }
 
-  Future<void> _loadAlbum() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-
+  Future<void> _load() async {
+    if (_failed) setState(() => _failed = false);
     try {
-      final provider = context.read<PlaylistProvider>();
-      final album = await provider.getAlbum(widget.albumId);
-      setState(() {
-        _album = album;
-        _isLoading = false;
-      });
-      if (album.thumbnailUrl != null) {
-        _extractColor(album.thumbnailUrl);
-      }
+      final album =
+          await context.read<PlaylistProvider>().getAlbum(widget.albumId);
+      if (mounted) setState(() => _album = album);
     } catch (e) {
-      setState(() {
-        _error = "Failed to load album: $e";
-        _isLoading = false;
-      });
+      AppLogger.warning('Could not load album ${widget.albumId}: $e',
+          name: 'Album');
+      if (mounted) setState(() => _failed = true);
     }
   }
 
-  Future<void> _extractColor(String? url) async {
-    if (url == null || url.isEmpty) return;
-    try {
-      final palette = await PaletteGenerator.fromImageProvider(
-        NetworkImage(rewriteThumbnailSize(url, 400)),
-        maximumColorCount: 5,
-      );
-      if (mounted) {
-        setState(() {
-          _themeColor = palette.dominantColor?.color ?? palette.vibrantColor?.color;
-        });
-      }
-    } catch (_) {}
-  }
+  void _say(String text) => ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(text)));
 
-  void _playTrack(int index) {
-    if (_album == null) return;
-    PlayChoiceSheet.show(
-      context,
-      tracks: _album!.tracks,
-      index: index,
-      listId: _album!.id,
-      listKind: 'album',
-    );
-  }
-
-  void _playAll() {
-    if (_album == null || _album!.tracks.isEmpty) return;
-    context.read<PlayerProvider>().playQueueWithNewSession(
-        _album!.tracks, startIndex: 0, playlistId: _album!.id);
-  }
-
-  void _showAlbumOptions(BuildContext context) {
-    showModalBottomSheet(
+  void _showOptions(Album album) {
+    Widget option(IconData icon, String text, VoidCallback onTap) => ListTile(
+          leading: Icon(icon, color: ZypColors.text2),
+          title: Text(text,
+              style: const TextStyle(fontSize: 15, color: ZypColors.text)),
+          onTap: () {
+            Navigator.of(context, rootNavigator: true).pop();
+            onTap();
+          },
+        );
+    showModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,
       backgroundColor: ZypColors.panel,
-      barrierColor: Colors.black26,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
       ),
-      builder: (sheetContext) => AuroraGlass(
-        borderRadius: ZypRadius.surface,
-        padding: const EdgeInsets.all(16),
-        child: SafeArea(
+      builder: (_) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.queue, color: ZypColors.text),
-                title: const Text('Add Album to Queue', style: TextStyle(color: ZypColors.text)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.read<PlayerProvider>().appendToQueue(_album!.tracks);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Added ${_album!.tracks.length} tracks to queue')),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.downloadSimple, color: ZypColors.text),
-                title: const Text('Download Album', style: TextStyle(color: ZypColors.text)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.read<DownloadProvider>().downloadAlbum(_album!, context.read<PlaylistProvider>());
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Starting album download...')),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.folderSimple, color: ZypColors.text),
-                title: const Text('Export to Folder', style: TextStyle(color: ZypColors.text)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  ExportActions.album(context, _album!);
-                },
-              ),
-              ListTile(
-                leading: const Icon(PhosphorIconsRegular.heart, color: ZypColors.text),
-                title: const Text('Favorite Album', style: TextStyle(color: ZypColors.text)),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  context.read<PlaylistProvider>().toggleFavoriteAlbum(
-                    _album!,
-                    downloadProvider: context.read<DownloadProvider>(),
-                  );
-                },
-              ),
+              option(PhosphorIconsRegular.queue, 'Add to queue', () {
+                context.read<PlayerProvider>().appendToQueue(album.tracks);
+                _say('Added ${_songs(album.tracks.length)} to the queue');
+              }),
+              option(PhosphorIconsRegular.downloadSimple, 'Download', () {
+                context
+                    .read<DownloadProvider>()
+                    .downloadAlbum(album, context.read<PlaylistProvider>());
+                _say('Downloading ${album.title}');
+              }),
+              option(PhosphorIconsRegular.folderSimple, 'Export to folder',
+                  () => ExportActions.album(context, album)),
             ],
           ),
         ),
@@ -164,107 +92,118 @@ class _AlbumScreenState extends State<AlbumScreen> {
     );
   }
 
+  static String _songs(int n) => n == 1 ? '1 song' : '$n songs';
+
+  static String? _length(Album album) {
+    var total = Duration.zero;
+    for (final t in album.tracks) {
+      if (t.duration == null) return null;
+      total += t.duration!;
+    }
+    final minutes = (total.inSeconds / 60).round();
+    if (minutes == 0) return null;
+    return minutes < 60
+        ? '$minutes min'
+        : '${minutes ~/ 60} hr ${minutes % 60} min';
+  }
+
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Scaffold(
-        backgroundColor: ZypColors.ground,
-        body: Stack(
+    final album = _album;
+    if (album == null) {
+      return DetailStatus(
+        error: _failed
+            ? 'Couldn\'t load this album. Check your connection.'
+            : null,
+        onRetry: _load,
+      );
+    }
+    final liked = context
+        .select<PlaylistProvider, bool>((p) => p.isAlbumFavorite(album.id));
+    final artist = album.artistName ?? '';
+    final length = _length(album);
+    return DetailPage(
+      title: album.title,
+      actions: [
+        IconButton(
+          tooltip: 'More',
+          icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
+          onPressed: () => _showOptions(album),
+        ),
+      ],
+      header: DetailHeader(
+        imageUrl: album.thumbnailUrl,
+        title: album.title,
+        details: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            GlobalBackground(),
-            PrismLoader(
-              title: 'Reading Album',
-              subtitle: 'Analyzing tracks, extracting year, and caching artwork...',
+            if (artist.isNotEmpty)
+              Text(artist,
+                  style: const TextStyle(fontSize: 16, color: ZypColors.text)),
+            const SizedBox(height: 2),
+            Text(
+              [
+                if (album.year?.isNotEmpty ?? false) album.year!,
+                _songs(album.tracks.length),
+                ?length,
+              ].join(' · '),
+              style: const TextStyle(fontSize: 14, color: ZypColors.text2),
             ),
           ],
         ),
-      );
-    }
-
-    if (_error != null || _album == null) {
-      return Scaffold(
-        backgroundColor: ZypColors.ground,
-        body: Stack(
-          children: [
-            const GlobalBackground(),
-            SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  IconButton(
-                    icon: const Icon(PhosphorIconsRegular.caretLeft, color: ZypColors.text),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: Text(
-                        _error ?? "Album not found.",
-                        style: const TextStyle(color: ZypColors.liveText, fontSize: 16),
-                      ),
+        actions: [
+          FilledButton.icon(
+            onPressed: album.tracks.isEmpty
+                ? null
+                : () => context.read<PlayerProvider>().playQueueWithNewSession(
+                      album.tracks,
+                      startIndex: 0,
+                      playlistId: album.id,
                     ),
-                  ),
-                ],
-              ),
+            icon: const Icon(PhosphorIconsFill.play, size: 18),
+            label: const Text('Play'),
+          ),
+          IconButton(
+            tooltip: liked ? 'Unlike album' : 'Like album',
+            icon: Icon(
+              liked ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
+              color: liked ? ZypColors.accent : ZypColors.text2,
             ),
-          ],
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          // 1. Blurs and Gradients Backdrop based on Album art dominant color
-          if (_album!.thumbnailUrl != null) ...[
-            const Positioned.fill(
-              child: ColoredBox(color: ZypColors.ground),
-            ),
-          ] else ...[
-            const GlobalBackground(),
-          ],
-
-          // 2. Main Scrollable Content
-          SafeArea(
-            bottom: false,
-            child: CustomScrollView(
-              slivers: [
-                // Album Header Hero Card
-                SliverToBoxAdapter(
-                  child: AlbumHero(
-                    album: _album!,
-                    onPlayAll: _playAll,
-                    onBack: () => Navigator.of(context).pop(),
-                    onMore: () => _showAlbumOptions(context),
-                  ),
-                ),
-                
-                // Track list (glass rows)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final track = _album!.tracks[index];
-                        return PlayingTrackMask(
-                          track: track,
-                          child: DetailTrackRow(
-                            index: index + 1,
-                            track: track,
-                            onTap: () => _playTrack(index),
-                          ),
-                        );
-                      },
-                      childCount: _album!.tracks.length,
+            onPressed: () =>
+                context.read<PlaylistProvider>().toggleFavoriteAlbum(
+                      album,
+                      downloadProvider: context.read<DownloadProvider>(),
                     ),
-                  ),
-                ),
-              ],
-            ),
+          ),
+          SizedBox.square(
+            dimension: 48,
+            child: Center(child: AlbumDownloadIcon(album: album, size: 24)),
           ),
         ],
       ),
+      slivers: [
+        SliverList.builder(
+          itemCount: album.tracks.length,
+          itemBuilder: (context, i) {
+            final track = album.tracks[i];
+            return SongRow(
+              number: i + 1,
+              track: track,
+              // The album's artist is in the header; guests are worth naming.
+              subtitle: track.author == artist ? null : track.author,
+              // YouTube Music often has the length of only a few songs.
+              showLength: length != null,
+              onTap: () => PlayChoiceSheet.show(
+                context,
+                tracks: album.tracks,
+                index: i,
+                listId: album.id,
+                listKind: 'album',
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }
