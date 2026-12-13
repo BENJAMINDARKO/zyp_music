@@ -36,7 +36,7 @@ class DjChannel {
     required double inMs,
     required double captureMs,
     required double delayMs,
-    double feedback = 0.6,
+    double feedback = 0.72,
   }) =>
       _send({
         'inMs': inMs,
@@ -54,6 +54,15 @@ class DjChannel {
   /// replays what is heard from now on, so give it a couple of seconds.
   Future<void> backspin({required double inMs, required double spinMs}) =>
       _send({'inMs': inMs, 'spinMs': spinMs});
+
+  /// From [inMs], scratches the song's own sound back and forth for
+  /// [scratchMs], which is [beats] beats of it, then silence.
+  Future<void> scratch({
+    required double inMs,
+    required double scratchMs,
+    required int beats,
+  }) =>
+      _send({'inMs': inMs, 'scratchMs': scratchMs, 'beats': beats});
 
   /// Drops any waiting moves and puts every control back to rest.
   Future<void> reset({double rampMs = 80}) =>

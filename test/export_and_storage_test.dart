@@ -11,6 +11,7 @@ import 'package:zyp_music/core/constants/stream_quality.dart';
 import 'package:zyp_music/core/services/hybrid_cache_service.dart';
 import 'package:zyp_music/data/datasources/local/playlist_database.dart';
 import 'package:zyp_music/data/datasources/remote/youtube_audio_extractor.dart';
+import 'package:zyp_music/data/models/cache_tracker_model.dart';
 import 'package:zyp_music/data/models/video_model.dart';
 import 'package:zyp_music/domain/entities/album.dart';
 import 'package:zyp_music/domain/entities/video.dart';
@@ -197,5 +198,33 @@ void main() {
       expect(File('${cache.path}/$id.m4a').existsSync(), isTrue, reason: id);
     }
     expect(arriving.existsSync(), isTrue);
+  });
+
+  test('only songs with audio on the phone count as loaded', () async {
+    Hive.init(root.path);
+    if (!Hive.isAdapterRegistered(1)) {
+      Hive.registerAdapter(CacheTrackerModelAdapter());
+    }
+    final cache = Directory('${root.path}/audio_cache')..createSync();
+    for (final id in ['loaded', 'found']) {
+      File('${cache.path}/$id.m4a').writeAsBytesSync(_m4a);
+    }
+    await db.markTrackDownloaded('saved', 'p', '/elsewhere.m4a', title: 'S');
+    final before = await Hive.openBox<CacheTrackerModel>(
+        HybridCacheService.boxName);
+    for (final id in ['loaded', 'saved', 'lyricsOnly']) {
+      await before.put(id, CacheTrackerModel(trackId: id, cachedAt: 1));
+    }
+    final service = HybridCacheService(libraryDatabase: db);
+    await service.init();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    expect(service.getCachedTrackIds(),
+        unorderedEquals(['loaded', 'saved', 'found']));
+
+    await service.setLyrics('skipped', '[00:01.00]Words');
+    expect(service.isCached('skipped'), isFalse);
+    await service.setLyrics('loaded', '[00:01.00]Words');
+    expect(service.getLyrics('loaded'), '[00:01.00]Words');
+    await Hive.close();
   });
 }

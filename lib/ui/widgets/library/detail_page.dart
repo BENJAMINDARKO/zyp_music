@@ -1,9 +1,9 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/thumbnail_url.dart';
+import '../network_cover.dart';
 
 /// The frame of the album and artist pages: a bar that stays at the top, a
 /// header, then [slivers]. The last item can always be scrolled clear of
@@ -213,7 +213,7 @@ class CoverImage extends StatelessWidget {
       child: SizedBox.square(
         dimension: size,
         child: (url?.isNotEmpty ?? false)
-            ? CachedNetworkImage(
+            ? NetworkCover(
                 imageUrl: rewriteThumbnailSize(url, pixels),
                 fit: BoxFit.cover,
                 placeholder: (_, _) => const ColoredBox(color: ZypColors.raised),

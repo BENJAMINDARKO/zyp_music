@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mini_music_visualizer/mini_music_visualizer.dart';
 import '../../core/theme/app_theme.dart';
 import '../../domain/entities/auto_dj_mode.dart';
@@ -26,6 +25,7 @@ import '../../core/navigation/navigator_key.dart';
 import "../../core/utils/thumbnail_url.dart";
 import 'cover_fallback.dart';
 import 'open_album.dart';
+import 'network_cover.dart';
 
 class PrismCapsuleProgressPainter extends CustomPainter {
   PrismCapsuleProgressPainter({required this.progress, required this.color});
@@ -295,7 +295,7 @@ class BottomPlayer extends StatelessWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(4),
                         child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                            ? CachedNetworkImage(
+                            ? NetworkCover(
                                 imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                                 width: 56,
                                 height: 56,
@@ -524,7 +524,7 @@ class BottomPlayer extends StatelessWidget {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(17),
                           child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                              ? CachedNetworkImage(
+                              ? NetworkCover(
                                   imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 120),
                                   width: 50,
                                   height: 50,

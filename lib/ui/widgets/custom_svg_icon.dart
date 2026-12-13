@@ -28,6 +28,7 @@ class CustomSvgIcon extends StatelessWidget {
 class CustomIconPaths {
   CustomIconPaths._();
 
+  static const String djMix = 'assets/icons/dj_mix.svg';
   static const String similarSongs = 'assets/icons/similar_songs.svg';
   static const String sameGenre = 'assets/icons/same_genre.svg';
   static const String shuffleLibrary = 'assets/icons/shuffle_library.svg';

@@ -5,6 +5,7 @@ import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import com.ryanheise.just_audio.DjTransitionProcessor
 import com.ryanheise.just_audio.DjTransitionProcessor.Echo
 import com.ryanheise.just_audio.DjTransitionProcessor.Move
+import com.ryanheise.just_audio.DjTransitionProcessor.Scratch
 import com.ryanheise.just_audio.DjTransitionProcessor.Spin
 import com.ryanheise.just_audio.DjTransitionProcessor.Wash
 import org.junit.Assert.assertArrayEquals
@@ -181,6 +182,35 @@ class DjTransitionProcessorTest {
         assertTrue("early $early", early > 1000) // 600 Hz song, spun fast
         assertTrue("late $late", late < early / 2)
         assertTrue(y.drop((2.91 * rate).toInt()).all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun scratchUsesTheSongItselfThenStops() {
+        val p = processor()
+        p.clock = { 0L }
+        p.post(Move(2_000_000_000L, 0.0, scratch = Scratch(2000.0, 4)))
+        val x = chord(5.0)
+        val y = p.run(x)
+        assertArrayEquals(x.copyOf(2 * rate), y.copyOf(2 * rate))
+        val change = db(y, 2.1, 3.8) - db(x, 2.1, 3.8)
+        println("scratch: $change dB against the song")
+        assertTrue("$change dB", change > -6 && change < 3)
+        assertTrue(y.drop((4.01 * rate).toInt()).all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun scratchTurnsRoundOnTheBeat() {
+        val p = processor()
+        p.clock = { 0L }
+        p.post(Move(2_000_000_000L, 0.0, scratch = Scratch(2000.0, 4)))
+        val y = p.run(chord(5.0))
+        // Half a second to the beat: the hand stops at each end of its travel.
+        val turns = listOf(0.25, 0.5, 0.75, 1.0, 1.125, 1.25, 1.375, 1.5, 1.625, 1.75, 1.875)
+        for (t in turns) {
+            val still = db(y, 2 + t - 0.0015, 2 + t + 0.0015)
+            val moving = db(y, 2 + t - 0.075, 2 + t - 0.05)
+            assertTrue("at $t: $still against $moving dB", still < moving - 6)
+        }
     }
 
     @Test

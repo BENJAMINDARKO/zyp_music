@@ -1,12 +1,12 @@
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/services/listening_summary.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
+import 'network_cover.dart';
 
 /// A 9:16 story card summing up a week, month or year of listening, drawn in
 /// ZYP's flat style. The play triangle from the ZYP mark marks the headline
@@ -206,7 +206,7 @@ class RecapCard extends StatelessWidget {
           if (art != null) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(ZypRadius.chip),
-              child: CachedNetworkImage(
+              child: NetworkCover(
                 imageUrl: rewriteThumbnailSize(art, 120),
                 width: 34,
                 height: 34,

@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:zyp_music/core/utils/app_logger.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:http/http.dart' as http;
 import 'package:rxdart/rxdart.dart';
 import '../core/utils/network_utils.dart';
+import '../core/utils/thumbnail_url.dart';
+import '../core/services/cover_cache.dart';
 import 'auth_service.dart';
 import 'equalizer_service.dart';
 
@@ -543,20 +544,14 @@ class MusicAudioHandler extends BaseAudioHandler {
   Future<Uri?> _getLocalArtUri(Uri? remoteUri) async {
     if (remoteUri == null) return null;
     if (remoteUri.isScheme('file')) return remoteUri;
-    try {
-      final cacheDir = await getTemporaryDirectory();
-      final fileName = 'art_${remoteUri.toString().hashCode}.jpg';
-      final file = File('${cacheDir.path}/$fileName');
-      if (await file.exists()) {
-        return file.uri;
+    final url = remoteUri.toString();
+    for (final link in {rewriteThumbnailSize(url, CoverCache.keptSize), url}) {
+      try {
+        return (await CoverCache.instance.getSingleFile(link)).uri;
+      } catch (e) {
+        AppLogger.log('Notification cover not loaded: $e',
+            name: 'MusicAudioHandler');
       }
-      final response = await http.get(remoteUri);
-      if (response.statusCode == 200) {
-        await file.writeAsBytes(response.bodyBytes);
-        return file.uri;
-      }
-    } catch (e) {
-      AppLogger.log('Error caching artwork: $e', name: 'MusicAudioHandler');
     }
     return remoteUri;
   }

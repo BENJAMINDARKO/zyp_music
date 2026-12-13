@@ -1,24 +1,25 @@
+import 'dart:async';
+
 import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/services/artist_learner.dart';
 import '../../core/services/auto_dj_routing_service.dart';
-import '../../core/services/genre_feedback_service.dart';
 import '../../core/services/genre_proximity_graph.dart';
 import '../../core/utils/normalise.dart';
-import '../../data/datasources/local/playlist_database.dart';
 import '../../domain/entities/video.dart';
 
 /// Shows a bottom-sheet modal asking the user to supply genre
-/// and country for an artist not in the curated 618 matrix.
-/// On submit, the data is saved to the local DB and pushed
-/// to Supabase as a metadata-correction suggestion.
+/// and country for an artist no source knows. The answer is kept on this
+/// device and suggested to the shared list.
 Future<UserEnrichment?> showEnrichmentDialog(
   BuildContext context,
   Track track,
 ) async {
   final graph = context.read<GenreProximityGraph>();
-  final db = context.read<PlaylistDatabase>();
+  final learner = context.read<ArtistLearner>();
+  final artist = leadArtist(track.author);
   final allCanonicalGenres = graph.knownGenres.toList()..sort();
   final quickShortcuts = ['Highlife', 'Hiplife', 'Asakaa', 'Afrobeats', 'Dancehall', 'Hip-Hop'];
 
@@ -62,7 +63,7 @@ Future<UserEnrichment?> showEnrichmentDialog(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Help us identify ${track.author ?? "this artist"}',
+                  'What does ${artist.isEmpty ? 'this artist' : artist} play?',
                   style: const TextStyle(
                     color: ZypColors.text,
                     fontSize: 18,
@@ -71,7 +72,8 @@ Future<UserEnrichment?> showEnrichmentDialog(
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'This artist isn\'t in our catalog yet.\nPick their main genre, sub-genres and country.',
+                  'No music database knows this artist\'s genre. Pick it here and '
+                  'Auto DJ will use it.',
                   style: TextStyle(color: Colors.grey, fontSize: 13),
                 ),
                 const SizedBox(height: 16),
@@ -226,8 +228,10 @@ Future<UserEnrichment?> showEnrichmentDialog(
                                 : <String>[];
                             final country = selectedCountry ?? '';
 
-                            // Fire-and-forget save to local DB + Supabase
-                            _persistEnrichment(db, track, selectedGenres, country);
+                            unawaited(learner.saveAnswer(
+                                track.author,
+                                List.of(selectedGenres),
+                                country.isEmpty ? null : country));
 
                             Navigator.of(ctx).pop(UserEnrichment(
                               genre: genre,
@@ -247,33 +251,4 @@ Future<UserEnrichment?> showEnrichmentDialog(
     },
   );
   return result;
-}
-
-Future<void> _persistEnrichment(
-  PlaylistDatabase db,
-  Track track,
-  List<String> genres,
-  String country,
-) async {
-  final key = normalise(track.author ?? '');
-  if (key.isEmpty) return;
-
-  // Save to local artist_genres cache
-  await db.cacheArtistGenres(
-    normalizedArtist: key,
-    displayName: track.author ?? key,
-    mbid: 'user_enriched', // sentinel — not a real MusicBrainz ID
-    genres: genres,
-    normalizedGenres: genres,
-    confidence: 100, // user-provided — highest confidence
-    countryCode: country.isNotEmpty ? country : null,
-  );
-
-  // Push to Supabase as a metadata-correction suggestion
-  final feedback = GenreFeedbackService();
-  await feedback.submitArtistSuggestion(
-    artistName: track.author ?? key,
-    genres: genres,
-    country: country.isNotEmpty ? country : null,
-  );
 }

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../domain/entities/album.dart';
 import '../../../presentation/providers/playlist_provider.dart';
@@ -9,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/thumbnail_url.dart';
 import '../../screens/album_screen.dart';
 import '../aurora_glass.dart';
+import '../network_cover.dart';
 
 class AuroraAlbumGrid extends StatelessWidget {
   final List<Album> albums;
@@ -87,7 +87,7 @@ class AuroraAlbumCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     (album.thumbnailUrl?.isNotEmpty ?? false)
-                        ? CachedNetworkImage(
+                        ? NetworkCover(
                             imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 300),
                             fit: BoxFit.cover,
                             errorWidget: (_, __, ___) => _fallbackCover(),

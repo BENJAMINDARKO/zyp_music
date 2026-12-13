@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -21,6 +20,7 @@ import '../../domain/entities/video.dart';
 import '../../presentation/providers/player_provider.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../widgets/recap_card.dart';
+import '../widgets/network_cover.dart';
 
 /// A week, month or year told as a run of story pages: who you were as a
 /// listener, your sound and its neighbours in the genre graph, its tempo and
@@ -784,7 +784,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen> {
         borderRadius: BorderRadius.circular(ZypRadius.media),
         child: url == null
             ? Container(width: size, height: size, color: ZypColors.raised)
-            : CachedNetworkImage(
+            : NetworkCover(
                 imageUrl: rewriteThumbnailSize(url, 400),
                 width: size,
                 height: size,
@@ -818,7 +818,7 @@ class _RecapStoryScreenState extends State<RecapStoryScreen> {
           if (art != null) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(ZypRadius.chip),
-              child: CachedNetworkImage(
+              child: NetworkCover(
                 imageUrl: rewriteThumbnailSize(art, 120),
                 width: 36,
                 height: 36,

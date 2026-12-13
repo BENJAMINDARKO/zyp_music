@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 enum TimeBucket {
   morning,
@@ -272,7 +273,7 @@ class JumpBackInEngine {
       title: s.candidate.title,
       subtitle: s.candidate.subtitle,
       artwork: s.candidate.thumbnailUrl != null
-          ? NetworkImage(s.candidate.thumbnailUrl!)
+          ? CachedNetworkImageProvider(s.candidate.thumbnailUrl!)
           : null,
       matchScore: s.score,
       reasons: s.reasons,

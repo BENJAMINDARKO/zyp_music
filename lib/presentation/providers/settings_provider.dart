@@ -10,11 +10,11 @@ class SettingsProvider extends ChangeNotifier {
   static const _keyShowRecommendedAlbums = 'showRecommendedAlbums';
   static const _keyShowRecommendedArtists = 'showRecommendedArtists';
   static const _keyShowJumpBackIn = 'showJumpBackIn';
+  static const _keyShowNewReleases = 'showNewReleases';
   static const _keyShowTrendingNow = 'showTrendingNow';
-  static const _keyShowSuggestedArtists = 'showSuggestedArtists';
+  static const _keyTasteGenres = 'tasteGenres';
+  static const _keyWalkthroughDone = 'walkthroughDone';
   static const _keyShowStartListening = 'showStartListening';
-  static const _keyShowTopArtists = 'showTopArtists';
-  static const _keyShowPopularAlbums = 'showPopularAlbums';
   static const _keyDynamicAccentColor = 'dynamicAccentColor';
   static const keyKeepPlaybackSpeed = 'keepPlaybackSpeed';
   static const _keySeekbarStyle = 'seekbarStyle';
@@ -75,11 +75,9 @@ class SettingsProvider extends ChangeNotifier {
   bool _showJumpBackIn = true;
 
   // Music Now Tab
+  bool _showNewReleases = true;
   bool _showTrendingNow = true;
-  bool _showSuggestedArtists = true;
   bool _showStartListening = true;
-  bool _showTopArtists = true;
-  bool _showPopularAlbums = true;
   bool _dynamicAccentColor = true;
   bool _keepPlaybackSpeed = false;
   String _seekbarStyle = 'Prism';
@@ -95,6 +93,30 @@ class SettingsProvider extends ChangeNotifier {
   String _explicitFilter = 'both';
 
   String? _preferredGl;
+
+  List<String> _tasteGenres = const [];
+  bool _walkthroughDone = false;
+
+  /// Ids of the genres the listener picked in the walkthrough. The artists
+  /// they picked are the ones they follow.
+  List<String> get tasteGenres => _tasteGenres;
+
+  /// The walkthrough was finished or skipped, so the app opens on Home.
+  bool get walkthroughDone => _walkthroughDone;
+
+  Future<void> setTasteGenres(List<String> ids) async {
+    _tasteGenres = List.unmodifiable(ids);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_keyTasteGenres, ids);
+    notifyListeners();
+  }
+
+  Future<void> finishWalkthrough() async {
+    _walkthroughDone = true;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyWalkthroughDone, true);
+    notifyListeners();
+  }
 
   int get prebufferCount => _prebufferCount;
 
@@ -120,11 +142,9 @@ class SettingsProvider extends ChangeNotifier {
   bool get showRecommendedAlbums => _showRecommendedAlbums;
   bool get showRecommendedArtists => _showRecommendedArtists;
   bool get showJumpBackIn => _showJumpBackIn;
+  bool get showNewReleases => _showNewReleases;
   bool get showTrendingNow => _showTrendingNow;
-  bool get showSuggestedArtists => _showSuggestedArtists;
   bool get showStartListening => _showStartListening;
-  bool get showTopArtists => _showTopArtists;
-  bool get showPopularAlbums => _showPopularAlbums;
 
   bool get dynamicAccentColor => _dynamicAccentColor;
 
@@ -168,11 +188,9 @@ class SettingsProvider extends ChangeNotifier {
     _showRecommendedArtists = prefs.getBool(_keyShowRecommendedArtists) ?? true;
     _showJumpBackIn = prefs.getBool(_keyShowJumpBackIn) ?? true;
 
+    _showNewReleases = prefs.getBool(_keyShowNewReleases) ?? true;
     _showTrendingNow = prefs.getBool(_keyShowTrendingNow) ?? true;
-    _showSuggestedArtists = prefs.getBool(_keyShowSuggestedArtists) ?? true;
     _showStartListening = prefs.getBool(_keyShowStartListening) ?? true;
-    _showTopArtists = prefs.getBool(_keyShowTopArtists) ?? true;
-    _showPopularAlbums = prefs.getBool(_keyShowPopularAlbums) ?? true;
 
     _dynamicAccentColor = prefs.getBool(_keyDynamicAccentColor) ?? true;
     _keepPlaybackSpeed = prefs.getBool(keyKeepPlaybackSpeed) ?? false;
@@ -197,6 +215,8 @@ class SettingsProvider extends ChangeNotifier {
 
     final gl = prefs.getString(_keyPreferredGl);
     _preferredGl = (gl != null && gl.isNotEmpty) ? gl : null;
+    _tasteGenres = prefs.getStringList(_keyTasteGenres) ?? const [];
+    _walkthroughDone = prefs.getBool(_keyWalkthroughDone) ?? false;
     _chartsLocalOnly = prefs.getBool(_keyChartsLocalOnly) ?? true;
 
     notifyListeners();
@@ -224,11 +244,9 @@ class SettingsProvider extends ChangeNotifier {
       case _keyShowRecommendedAlbums: _showRecommendedAlbums = value; break;
       case _keyShowRecommendedArtists: _showRecommendedArtists = value; break;
       case _keyShowJumpBackIn: _showJumpBackIn = value; break;
+      case _keyShowNewReleases: _showNewReleases = value; break;
       case _keyShowTrendingNow: _showTrendingNow = value; break;
-      case _keyShowSuggestedArtists: _showSuggestedArtists = value; break;
       case _keyShowStartListening: _showStartListening = value; break;
-      case _keyShowTopArtists: _showTopArtists = value; break;
-      case _keyShowPopularAlbums: _showPopularAlbums = value; break;
       case _keyDynamicAccentColor: _dynamicAccentColor = value; break;
       case _keyInvertSeekbarColor: _invertSeekbarColor = value; break;
       case _keyExportAsZip: _exportAsZip = value; break;

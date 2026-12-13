@@ -7,7 +7,7 @@ import 'scratch_synth.dart';
 
 /// Sampler sounds Smart DJ throws in as a new song drops.
 enum DropSound {
-  /// Two short blasts and a long one.
+  /// Three short blasts and a long one.
   airhorn,
 
   /// A dub siren, wailing up and down.
@@ -26,7 +26,7 @@ enum DropSound {
 /// Makes the drop sounds from scratch. No recorded audio is used.
 class DropSynth {
   static const int sampleRate = ScratchSynth.sampleRate;
-  static const int riserMs = 1800;
+  static const int riserMs = 3600;
 
   /// A naive sawtooth's corners alias; this rounds them off (PolyBLEP).
   static double _saw(double phase, double step) {
@@ -46,10 +46,10 @@ class DropSynth {
 
   static Float32List _airhorn() {
     // The blasts: start, length.
-    const blasts = [(0.0, 0.13), (0.19, 0.13), (0.38, 0.85)];
+    const blasts = [(0.0, 0.17), (0.25, 0.17), (0.50, 0.17), (0.78, 1.75)];
     // Horns tuned to a chord, each a little out, as the real thing is.
     const horns = [466.2, 470.1, 554.4, 698.5, 703.0];
-    final out = _buffer(1.4);
+    final out = _buffer(2.8);
     for (final (from, length) in blasts) {
       final phases = List<double>.filled(horns.length, 0);
       var lp = 0.0;
@@ -78,7 +78,7 @@ class DropSynth {
   }
 
   static Float32List _siren() {
-    final out = _buffer(1.7);
+    final out = _buffer(3.4);
     var phase = 0.0;
     var lp = 0.0;
     for (var i = 0; i < out.length; i++) {
@@ -87,15 +87,15 @@ class DropSynth {
       phase = (phase + hz / sampleRate) % 1.0;
       final v = _tanh(3 * sin(2 * pi * phase));
       lp += (v - lp) * 0.35;
-      out[i] = lp * min(1.0, t / 0.02) * (t > 0.95 ? exp(-(t - 0.95) / 0.04) : 1);
+      out[i] = lp * min(1.0, t / 0.02) * (t > 2.3 ? exp(-(t - 2.3) / 0.04) : 1);
     }
     _echo(out, 0.21, 0.45);
     return out;
   }
 
   static Float32List _laser() {
-    final out = _buffer(1.1);
-    for (var z = 0; z < 4; z++) {
+    final out = _buffer(2.2);
+    for (var z = 0; z < 10; z++) {
       final start = (z * 0.11 * sampleRate).round();
       var phase = 0.0;
       for (var i = 0; i < 0.2 * sampleRate; i++) {
@@ -113,7 +113,7 @@ class DropSynth {
   static Float32List _riser() {
     final r = Random(7);
     const up = riserMs / 1000;
-    final out = _buffer(up + 0.9);
+    final out = _buffer(up + 1.6);
     var phase = 0.0;
     var low = 0.0;
     var band = 0.0;
@@ -133,7 +133,7 @@ class DropSynth {
         final s = t - up;
         boom += 2 * pi * (42 + 110 * exp(-s / 0.05)) / sampleRate;
         final hiss = (r.nextDouble() * 2 - 1) * 0.35 * exp(-s / 0.09);
-        out[i] = (_tanh(1.6 * sin(boom)) * exp(-s / 0.28) + hiss) *
+        out[i] = (_tanh(1.6 * sin(boom)) * exp(-s / 0.5) + hiss) *
             min(1.0, s / 0.002);
       }
     }
@@ -166,14 +166,14 @@ class DropSynth {
     }
     final fade = sampleRate ~/ 20;
     for (var i = 0; i < out.length; i++) {
-      out[i] = out[i] / peak * 0.8 * min(1.0, (out.length - 1 - i) / fade);
+      out[i] = out[i] / peak * 0.95 * min(1.0, (out.length - 1 - i) / fade);
     }
     return out;
   }
 
   /// [sound] saved as a WAV file in [dir], made once and then reused.
   static Future<File> fileFor(DropSound sound, Directory dir) async {
-    final f = File('${dir.path}/zyp_drop_${sound.name}_1.wav');
+    final f = File('${dir.path}/zyp_drop_${sound.name}_2.wav');
     if (await f.exists() && await f.length() > 44) return f;
     await f.writeAsBytes(
         await Isolate.run(() => ScratchSynth.wav(render(sound))),

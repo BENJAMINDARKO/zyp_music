@@ -550,6 +550,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 captureMs, toDouble(call.argument("echoDelayMs")), toDouble(call.argument("echoFeedback")));
         Double washMs = toDouble(call.argument("washCaptureMs"));
         Double spinMs = toDouble(call.argument("spinMs"));
+        Double scratchMs = toDouble(call.argument("scratchMs"));
         djProcessor.setSpeed(player.getPlaybackParameters().speed);
         djProcessor.post(new DjTransitionProcessor.Move(
                 System.nanoTime() + (long) ((inMs == null ? 0 : inMs) * 1e6),
@@ -559,7 +560,9 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 echo,
                 Boolean.TRUE.equals(call.argument("reset")),
                 washMs == null ? null : new DjTransitionProcessor.Wash(washMs),
-                spinMs == null ? null : new DjTransitionProcessor.Spin(spinMs)));
+                spinMs == null ? null : new DjTransitionProcessor.Spin(spinMs),
+                scratchMs == null ? null : new DjTransitionProcessor.Scratch(
+                        scratchMs, ((Number) call.argument("beats")).intValue())));
     }
 
     private ShuffleOrder decodeShuffleOrder(List<Integer> indexList) {

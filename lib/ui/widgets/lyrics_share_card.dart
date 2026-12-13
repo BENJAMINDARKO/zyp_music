@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import '../../core/theme/app_theme.dart';
+import 'network_cover.dart';
 
 enum LyricCardStyle {
   defaultGlass,
@@ -330,7 +330,7 @@ class LyricsShareCard extends StatelessWidget {
                           ClipRRect(
                             borderRadius: BorderRadius.circular(artRadius),
                             child: (thumbnailUrl?.isNotEmpty ?? false)
-                                ? CachedNetworkImage(
+                                ? NetworkCover(
                                     imageUrl: thumbnailUrl!,
                                     width: artSize,
                                     height: artSize,
@@ -454,7 +454,7 @@ class LyricsShareCard extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: (thumbnailUrl?.isNotEmpty ?? false)
-                      ? CachedNetworkImage(
+                      ? NetworkCover(
                           imageUrl: thumbnailUrl!,
                           width: 48,
                           height: 48,

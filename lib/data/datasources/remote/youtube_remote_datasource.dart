@@ -8,9 +8,12 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart'
     hide Playlist, Video;
 import 'package:dart_ytmusic_api/yt_music.dart' as ytm;
 import 'package:dart_ytmusic_api/types.dart' as ytm_types;
+import 'package:dart_ytmusic_api/parsers/video_parser.dart';
+import 'package:dart_ytmusic_api/utils/traverse.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../domain/entities/album.dart';
 import '../../../domain/entities/artist.dart';
+import '../../../domain/entities/video.dart' show Track;
 import '../../models/playlist_model.dart';
 import '../../models/video_model.dart';
 import '../../../service/auth_service.dart';
@@ -29,13 +32,24 @@ class YoutubeRemoteDataSource {
   late YoutubeExplode _yt;
   late ytm.YTMusic _ytMusic;
 
-  /// Public read-only handle on the underlying [ytm.YTMusic]
-  /// instance. Exposed so adjacent services (currently the
-  /// lyrics chain, future: sponsor-block pre-roller, etc.) can
-  /// call into the same authenticated client without having
-  /// to instantiate their own — and without forcing the
-  /// remote data source to know about lyrics at all.
-  ytm.YTMusic get ytMusic => _ytMusic;
+  /// The YouTube Music client, set up. Its set-up needs the internet, so one
+  /// that failed (the app was opened offline) is tried again here. Without
+  /// it every request is refused, long after the internet is back.
+  Future<ytm.YTMusic> get ytMusic async {
+    if (!_ytMusic.hasInitialized) {
+      await (_settingUp ??= _ytMusic
+          .initialize(cookies: _cookies)
+          .timeout(const Duration(seconds: 10))
+          .whenComplete(() => _settingUp = null));
+      final region = _region;
+      if (region != null) _ytMusic.config['GL'] = region;
+    }
+    return _ytMusic;
+  }
+
+  Future<void>? _settingUp;
+  String? _cookies;
+  String? _region;
 
   YoutubeRemoteDataSource({AuthService? authService})
       : _authService = authService ?? AuthService() {
@@ -44,27 +58,22 @@ class YoutubeRemoteDataSource {
 
   Future<void> init() async {
     final cookieHeader = await _authService.getCookieHeader();
+    _cookies = cookieHeader == null || cookieHeader.isEmpty ? null : cookieHeader;
     if (cookieHeader != null && cookieHeader.isNotEmpty) {
       final inner = AuthenticatedClient(cookieHeader: cookieHeader);
       final ytHttp = YoutubeHttpClient(inner);
       _yt = YoutubeExplode(httpClient: ytHttp);
       _ytMusic = ytm.YTMusic();
-      try {
-        await _ytMusic.initialize(cookies: cookieHeader);
-      } catch (e) {
-        AppLogger.log('Failed to initialize YTMusic (possibly offline): $e', name: 'YoutubeRemoteDataSource');
-      }
     } else {
       final inner = http.Client();
       final ytHttp = YoutubeHttpClient(inner);
       _yt = YoutubeExplode(httpClient: ytHttp);
       _ytMusic = ytm.YTMusic();
-      try {
-        await _ytMusic.initialize();
-      } catch (e) {
-        AppLogger.log('Failed to initialize YTMusic (possibly offline): $e', name: 'YoutubeRemoteDataSource');
-      }
     }
+    // In the background: nothing waits for it but the calls that need it.
+    unawaited(ytMusic.then((_) {}, onError: (Object e) {
+      AppLogger.log('Failed to initialize YTMusic (possibly offline): $e', name: 'YoutubeRemoteDataSource');
+    }));
   }
 
   /// Rebuilds the YouTube + YTMusic clients against a fresh cookie read.
@@ -100,8 +109,8 @@ class YoutubeRemoteDataSource {
       try {
         try {
           // Try YT Music API first (fixes YouTube Music playlists)
-          final p = await _ytMusic.getPlaylist(playlistId).timeout(_timeout);
-          final videos = await _ytMusic.getPlaylistVideos(playlistId).timeout(_timeout);
+          final p = await (await ytMusic).getPlaylist(playlistId).timeout(_timeout);
+          final videos = await (await ytMusic).getPlaylistVideos(playlistId).timeout(_timeout);
           
           final tracks = <TrackModel>[];
           for (var i = 0; i < videos.length; i++) {
@@ -224,7 +233,7 @@ class YoutubeRemoteDataSource {
         if (url == null) {
           try {
             AppLogger.log('Falling back to ytMusic.getSong for $videoId', name: 'YoutubeRemoteDataSource');
-            final song = await _ytMusic.getSong(videoId);
+            final song = await (await ytMusic).getSong(videoId);
             final adaptive = song.adaptiveFormats ?? [];
             for (var f in adaptive) {
               if (f['mimeType']?.toString().contains('audio/') == true) {
@@ -389,16 +398,18 @@ class YoutubeRemoteDataSource {
       searchQuery = '$searchQuery explicit';
     }
 
-    final results = await _ytMusic.searchSongs(searchQuery);
+    final results = await (await ytMusic).searchSongs(searchQuery);
     final tracks = <TrackModel>[];
 
     for (var i = 0; i < results.length; i++) {
       final song = results[i];
+      final albumId = song.album?.albumId ?? '';
       tracks.add(TrackModel(
         id: song.videoId,
         title: song.name,
         author: cleanArtistName(song.artist.name),
         album: song.album?.name,
+        albumId: albumId.isEmpty ? null : albumId,
         durationSeconds: song.duration,
         thumbnailUrl: rewriteThumbnailSize(song.thumbnails.lastOrNull?.url),
         index: i,
@@ -412,7 +423,7 @@ class YoutubeRemoteDataSource {
 
   /// Songs matching [query] with the album each is on.
   Future<List<SongOnAlbum>> searchSongAlbums(String query) async => [
-        for (final s in await _ytMusic.searchSongs(query))
+        for (final s in await (await ytMusic).searchSongs(query))
           (
             id: s.videoId,
             title: s.name,
@@ -426,7 +437,7 @@ class YoutubeRemoteDataSource {
     // signature is `(String query)` only — no
     // `limit`/`offset` and no continuation-token
     // accessor. Same constraint as `searchTracks` above.
-    final results = await _ytMusic.searchAlbums(query);
+    final results = await (await ytMusic).searchAlbums(query);
     return results.map((a) => Album(
       id: a.albumId, // We use albumId to fetch album tracks later
       title: a.name,
@@ -441,7 +452,7 @@ class YoutubeRemoteDataSource {
     // signature is `(String query)` only — no
     // `limit`/`offset` and no continuation-token
     // accessor. Same constraint as `searchTracks` above.
-    final results = await _ytMusic.searchArtists(query);
+    final results = await (await ytMusic).searchArtists(query);
     return results.map((a) => Artist(
       id: a.artistId,
       name: a.name,
@@ -449,12 +460,79 @@ class YoutubeRemoteDataSource {
     )).toList();
   }
 
+  /// The artists YouTube Music lists as similar to the first of [names] it
+  /// has, or null when it has none of them. Read from the artist page
+  /// itself: the package's own `similarArtists` is often a row of playlists.
+  Future<({String name, List<String> similar})?> similarArtists(
+      List<String> names) async {
+    for (final name in names) {
+      final want = artistKey(name).replaceAll(' ', '');
+      final hit = (await (await ytMusic).searchArtists(name))
+          .where((a) => artistKey(a.name).replaceAll(' ', '') == want)
+          .firstOrNull;
+      if (hit == null) continue;
+      return (name: hit.name, similar: await similarTo(hit.artistId));
+    }
+    return null;
+  }
+
+  /// The artists on the "Fans might also like" row of an artist's page.
+  Future<List<String>> similarTo(String artistId) async => artistCards(
+      await (await ytMusic).constructRequest('browse', body: {'browseId': artistId}));
+
+  /// The names on the artist cards anywhere in a YouTube Music page.
+  static List<String> artistCards(Object? page) {
+    final names = <String>[];
+    void walk(Object? x) {
+      if (x is List) return x.forEach(walk);
+      if (x is! Map) return;
+      final card = x['musicTwoRowItemRenderer'];
+      if (card is Map) {
+        final run = card['title']?['runs']?[0];
+        final type = run?['navigationEndpoint']?['browseEndpoint']
+                ?['browseEndpointContextSupportedConfigs']
+            ?['browseEndpointContextMusicConfig']?['pageType'];
+        if (type == 'MUSIC_PAGE_TYPE_ARTIST') names.add(run['text'].toString());
+      }
+      x.values.forEach(walk);
+    }
+
+    walk(page);
+    return names;
+  }
+
+  /// The first hundred or so songs of a YouTube Music playlist, in a single
+  /// request. [getPlaylist] asks for all of them, and for more than songs.
+  Future<List<({Track song, String? artistId})>> playlistSongs(String playlistId) async {
+    final page = await (await ytMusic).constructRequest('browse', body: {
+      'browseId': playlistId.startsWith('VL') ? playlistId : 'VL$playlistId',
+    });
+    final songs = traverseList(
+      page,
+      ['musicPlaylistShelfRenderer', 'musicResponsiveListItemRenderer'],
+    ).map(VideoParser.parsePlaylistVideo).nonNulls;
+    return [
+      for (final s in songs)
+        (
+          artistId: s.artist.artistId,
+          song: Track(
+            id: s.videoId,
+            title: s.name,
+            author: cleanArtistName(s.artist.name),
+            duration:
+                s.duration == null ? null : Duration(seconds: s.duration!),
+            thumbnailUrl: rewriteThumbnailSize(s.thumbnails.lastOrNull?.url),
+          ),
+        ),
+    ];
+  }
+
   Future<List<PlaylistModel>> searchPlaylists(String query) async {
     // Pagination: `dart_ytmusic_api` 1.3.6's `searchPlaylists`
     // signature is `(String query)` only — no
     // `limit`/`offset` and no continuation-token
     // accessor. Same constraint as `searchTracks` above.
-    final results = await _ytMusic.searchPlaylists(query);
+    final results = await (await ytMusic).searchPlaylists(query);
     return results.map((p) => PlaylistModel(
       id: p.playlistId,
       title: p.name,
@@ -465,30 +543,27 @@ class YoutubeRemoteDataSource {
   }
 
   Future<ytm_types.AlbumFull> getAlbum(String albumId) async {
-    return await _ytMusic.getAlbum(albumId);
+    return await (await ytMusic).getAlbum(albumId);
   }
 
   Future<ytm_types.ArtistFull> getArtist(String artistId) async {
-    return await _ytMusic.getArtist(artistId);
+    return await (await ytMusic).getArtist(artistId);
   }
 
   Future<List<ytm_types.SongDetailed>> getArtistSongs(String artistId) async {
-    return await _ytMusic.getArtistSongs(artistId);
+    return await (await ytMusic).getArtistSongs(artistId);
   }
 
   Future<ytm_types.PlaylistFull> getPlaylistFull(String playlistId) async {
-    return await _ytMusic.getPlaylist(playlistId);
+    return await (await ytMusic).getPlaylist(playlistId);
   }
 
   Future<List<ytm_types.UpNextsDetails>> getUpNexts(String videoId) async {
-    return await _ytMusic.getUpNexts(videoId);
-  }
-
-  Future<List<ytm_types.HomeSection>> getHomeSections() async {
-    return await _ytMusic.getHomeSections();
+    return await (await ytMusic).getUpNexts(videoId);
   }
 
   void setGl(String code) {
+    _region = code;
     _ytMusic.config['GL'] = code;
     AppLogger.log('GL set to $code on live YTMusic instance', name: 'YoutubeRemoteDataSource');
   }

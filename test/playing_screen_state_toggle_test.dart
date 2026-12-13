@@ -17,6 +17,7 @@ import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/ui/screens/playing_screen.dart';
 import 'package:zyp_music/ui/widgets/single_line_lyrics_widget.dart';
 import 'package:zyp_music/ui/widgets/lyrics_timing_slider.dart';
+import 'package:zyp_music/ui/widgets/synced_lyrics_widget.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:hive/hive.dart';
@@ -157,6 +158,53 @@ void main() {
     }
   }
 
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
+
+  Future<void> tapLyricsToggle(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
+    await settle(tester);
+  }
+
+  testWidgets('the sheet follows the finger: extend, shrink, close',
+      (tester) async {
+    await pumpWithTrack(tester, lyrics: '[00:00.00]One\n[00:05.00]Two');
+    await tapLyricsToggle(tester);
+    final handle = find.byKey(const Key('lyrics-sheet-handle'));
+    final sheet = find.byType(SyncedLyricsWidget);
+    final open = tester.getSize(sheet).height;
+    expect(find.byTooltip('Show all controls'), findsNothing);
+
+    await tester.fling(handle, const Offset(0, -150), 1200);
+    await settle(tester);
+    expect(tester.getSize(sheet).height, greaterThan(open + 80));
+    expect(find.byTooltip('Previous'), findsOneWidget);
+
+    // Nothing hides or comes back by itself.
+    await tester.pump(const Duration(seconds: 10));
+    expect(find.byTooltip('Show all controls'), findsOneWidget);
+
+    await tester.fling(handle, const Offset(0, 60), 1200);
+    await settle(tester);
+    expect(tester.getSize(sheet).height, open);
+    await tester.fling(handle, const Offset(0, 100), 1200);
+    await settle(tester);
+    expect(sheet, findsNothing);
+    expect(find.byKey(const Key('album-art')), findsOneWidget);
+  });
+
+  testWidgets('back closes the lyrics before the player', (tester) async {
+    await pumpWithTrack(tester, lyrics: '[00:00.00]One\n[00:05.00]Two');
+    await tapLyricsToggle(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    expect(find.byType(SyncedLyricsWidget), findsNothing);
+    expect(find.byType(PlayingScreen), findsOneWidget);
+  });
+
   testWidgets('State A shows full-bleed album art by default',
       (tester) async {
     await pumpWithTrack(tester);
@@ -236,8 +284,7 @@ void main() {
       (tester) async {
     await pumpWithTrack(tester);
 
-    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
-    await tester.pump();
+    await tapLyricsToggle(tester);
 
     expect(find.byType(LyricsTimingSlider), findsOneWidget);
   });
@@ -246,12 +293,10 @@ void main() {
       (tester) async {
     await pumpWithTrack(tester);
 
-    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
-    await tester.pump();
+    await tapLyricsToggle(tester);
     expect(find.byType(LyricsTimingSlider), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
-    await tester.pump();
+    await tapLyricsToggle(tester);
 
     expect(find.byType(LyricsTimingSlider), findsNothing);
   });
@@ -262,8 +307,7 @@ void main() {
 
     expect(find.byType(LyricsTimingSlider), findsNothing);
 
-    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
-    await tester.pump();
+    await tapLyricsToggle(tester);
 
     expect(find.byType(LyricsTimingSlider), findsOneWidget);
   });
@@ -272,8 +316,7 @@ void main() {
       (tester) async {
     await pumpWithTrack(tester);
 
-    await tester.tap(find.byKey(const Key('lyrics-toggle-button')));
-    await tester.pump();
+    await tapLyricsToggle(tester);
 
     final slider = find.byKey(const Key('lyrics-timing-slider'));
     expect(slider, findsOneWidget);

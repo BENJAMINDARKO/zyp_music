@@ -1,13 +1,13 @@
 import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
 import '../../presentation/providers/player_provider.dart';
 import 'apple_music_sheet.dart';
 import 'package:mini_music_visualizer/mini_music_visualizer.dart';
 import "../../core/utils/thumbnail_url.dart";
 import 'cover_fallback.dart';
+import 'network_cover.dart';
 
 class MiniplayerQueueView extends StatelessWidget {
   const MiniplayerQueueView({super.key});
@@ -39,7 +39,7 @@ class MiniplayerQueueView extends StatelessWidget {
                         leading: ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: (t.thumbnailUrl?.isNotEmpty ?? false)
-                              ? CachedNetworkImage(
+                              ? NetworkCover(
                                   imageUrl: rewriteThumbnailSize(t.thumbnailUrl),
                                   width: 48,
                                   height: 48,

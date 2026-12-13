@@ -12,6 +12,7 @@ import 'export_actions.dart';
 import 'auto_dj_mode_picker.dart';
 import 'apple_music_sheet.dart';
 import "../../core/utils/thumbnail_url.dart";
+import 'network_cover.dart';
 
 class AlbumContextMenu {
   static void show(BuildContext context, Album album) {
@@ -48,12 +49,12 @@ class AlbumContextMenu {
                         if (album.thumbnailUrl != null)
                           ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              rewriteThumbnailSize(album.thumbnailUrl),
+                            child: NetworkCover(
+                              imageUrl: rewriteThumbnailSize(album.thumbnailUrl),
                               width: 56,
                               height: 56,
                               fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text2, size: 56),
+                              errorWidget: (_, __, ___) => Icon(PhosphorIconsRegular.discoBall, color: ZypColors.text2, size: 56),
                             ),
                           )
                         else

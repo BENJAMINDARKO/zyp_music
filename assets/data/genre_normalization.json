@@ -861,5 +861,17 @@
   "world folk": "World Folk",
   "world music": "World Folk",
   "worship music": "Contemporary Worship",
-  "worship songs": "Contemporary Worship"
+  "worship songs": "Contemporary Worship",
+  "hip-hop/rap": "Hip-Hop",
+  "rap/hip hop": "Hip-Hop",
+  "r&b/soul": "R&B",
+  "soul/r&b": "R&B",
+  "southern hip hop": "Hip-Hop",
+  "dirty south": "Hip-Hop",
+  "southern rap": "Hip-Hop",
+  "east coast hip hop": "Boom Bap",
+  "west coast hip hop": "Gangsta Rap",
+  "pop rap": "Hip-Hop",
+  "hardcore hip hop": "Boom Bap",
+  "crunk": "Trap"
 }

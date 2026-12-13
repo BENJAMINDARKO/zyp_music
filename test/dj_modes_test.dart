@@ -98,6 +98,7 @@ void main() {
     DjFeatures? Function(String id)? features,
     List<String> radio = const <String>[],
     List<Track>? candidates,
+    bool mix = false,
   }) {
     final dj = newDj(seed);
     dj.lockAnchor(anchorFor(start, features: features?.call(start.id)));
@@ -111,6 +112,7 @@ void main() {
         profileOf: profileOf,
         featuresOf: features,
         anchorRadio: radio,
+        mix: mix,
       );
       if (pick == null) break;
       dj.registerPlayed(pick);
@@ -134,27 +136,46 @@ void main() {
     }
   });
 
-  test('Smart DJ stays in genre and never leaves for another genre', () {
+  test('Smart DJ never plays a song the mode would refuse', () {
+    // The songs outside the genre are the ones that would mix perfectly.
+    final start = song('KiDi');
+    final feats = {
+      for (final t in pool)
+        t.id: genresOf(t).any((g) => g == 'Highlife' || g == 'Afrobeats')
+            ? const DjFeatures(bpm: 92, energy: 0.3)
+            : const DjFeatures(bpm: 110, energy: 0.85),
+      start.id: const DjFeatures(bpm: 110, energy: 0.85),
+    };
     for (var seed = 0; seed < 20; seed++) {
-      for (final t in session(AutoDJMode.smartDj, song('KiDi'), seed)) {
+      final got = session(AutoDJMode.similarSongs, start, seed, mix: true, features: (id) => feats[id]);
+      expect(got, isNotEmpty);
+      for (final t in got) {
         expect(genresOf(t).any((g) => g == 'Reggae' || g == 'Country' || g == 'Dancehall'), isFalse,
             reason: t.author);
       }
     }
   });
 
-  test('Smart DJ keeps energy near the anchor', () {
-    final loud = song('KiDi');
-    final feats = <String, DjFeatures>{
-      for (var i = 0; i < pool.length; i++)
-        pool[i].id: DjFeatures(bpm: 110, energy: i.isEven ? 0.85 : 0.2),
-      loud.id: const DjFeatures(bpm: 110, energy: 0.85),
-    };
-    for (var seed = 0; seed < 10; seed++) {
-      for (final t in session(AutoDJMode.smartDj, loud, seed, features: (id) => feats[id])) {
-        expect(feats[t.id]!.energy, 0.85);
-      }
-    }
+  group('Smart DJ chooses by how songs mix', () {
+    const from = DjFeatures(bpm: 110, energy: 0.8);
+    final now = song('KiDi'), far = song('Wizkid'), near = song('Tems'), unknown = song('Asake');
+    Track? best(Map<String, DjFeatures> f, List<Track> songs) =>
+        AnchoredDj.bestToMix(songs, previous: now, featuresOf: (id) => f[id]);
+
+    test('the closest tempo and energy wins, whatever its place', () {
+      final f = {
+        now.id: from,
+        far.id: const DjFeatures(bpm: 140, energy: 0.8),
+        near.id: const DjFeatures(bpm: 111, energy: 0.75),
+      };
+      expect(best(f, [far, unknown, near]), near);
+    });
+
+    test("with none close, or nothing measured, it is the mode's call", () {
+      expect(best({now.id: from, far.id: const DjFeatures(bpm: 140, energy: 0.1)}, [far, unknown]), isNull);
+      expect(best({}, [far, near]), isNull);
+      expect(best({now.id: from}, [far, near]), isNull);
+    });
   });
 
   test('Region holds for Similar and Deep cuts', () {
@@ -260,7 +281,8 @@ void main() {
     var previous = start;
     for (var i = 0; i < 15; i++) {
       final pick = dj.pick(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         candidates: pool,
         previous: previous,
         profileOf: profileOf,
@@ -284,7 +306,7 @@ void main() {
   test('Older acts never follow a current artist, except in Deep cuts', () {
     final olds = [for (var i = 0; i < 6; i++) ...[song('Daddy Lumba'), song('Amakye Dede')]];
     final cands = [...olds, ...pool];
-    for (final mode in [AutoDJMode.similarSongs, AutoDJMode.smartDj]) {
+    for (final mode in [AutoDJMode.similarSongs]) {
       for (var seed = 0; seed < 20; seed++) {
         for (final t in session(mode, song('Fameye'), seed, candidates: cands)) {
           expect(AnchoredDj.isOldEra(genresOf(t)), isFalse, reason: '${t.author} in $mode');
@@ -364,43 +386,5 @@ void main() {
       );
       expect(pick?.title, 'Angela');
     }
-  });
-
-  test('Mood mix plays only the artists own songs, taking turns', () {
-    Track t(String id, String title, String artist, int secs) =>
-        Track(id: id, title: title, author: artist, duration: Duration(seconds: secs));
-    final songs = {
-      'Zach Bryan': [
-        t('z1', 'Something in the Orange', 'Zach Bryan', 228),
-        t('z2', 'Something in the Orange (Karaoke Version)', 'Zach Bryan', 228),
-        t('x1', 'Americana', 'Laibach', 200),
-        t('z3', 'Pink Skies', 'Zach Bryan', 200),
-      ],
-      'Kacey Musgraves': [
-        t('k1', 'Slow Burn', 'Kacey Musgraves', 247),
-        t('k2', 'Space Cowboy', 'Kacey Musgraves & Someone', 220),
-      ],
-      'Nobody': <Track>[],
-    };
-    final mix = MoodMix.build(['Zach Bryan', 'Kacey Musgraves', 'Nobody'], songs);
-    expect(mix.map((t) => t.id).toList(), ['z1', 'k1', 'z3', 'k2']);
-  });
-
-  test('Mood artists come from the matrix genres and countries, named ones first', () {
-    final matrix = [
-      (name: 'KiDi', country: 'GH', genres: ['Highlife', 'Afrobeats']),
-      (name: 'Wizkid', country: 'NG', genres: ['Afrobeats']),
-      (name: 'Drake', country: 'CA', genres: ['Afrobeats', 'Hip Hop']),
-      (name: 'Dolly Parton', country: 'US', genres: ['Country']),
-    ];
-    final got = MoodMix.pickArtists(
-      matrix: matrix,
-      genres: ['Afrobeats'],
-      countries: ['GH', 'NG'],
-      named: ['Tems'],
-      random: Random(1),
-    );
-    expect(got.first, 'Tems');
-    expect(got.toSet(), {'Tems', 'KiDi', 'Wizkid'});
   });
 }

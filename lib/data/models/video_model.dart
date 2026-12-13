@@ -13,6 +13,9 @@ class TrackModel {
   final int? durationSeconds;
   final String? author;
   final String? album;
+
+  /// YouTube Music's id for [album]. Not saved in the database.
+  final String? albumId;
   final String? albumArtist;
   final int? year;
   final int index;
@@ -25,6 +28,7 @@ class TrackModel {
     this.durationSeconds,
     this.author,
     this.album,
+    this.albumId,
     this.albumArtist,
     this.year,
     this.index = 0,
@@ -77,6 +81,7 @@ class TrackModel {
           : Duration(seconds: durationSeconds!),
       author: author,
       album: album,
+      albumId: albumId,
       albumArtist: albumArtist,
       year: year,
       index: index,

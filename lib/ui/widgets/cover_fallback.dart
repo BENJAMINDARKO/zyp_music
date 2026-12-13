@@ -1,7 +1,7 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/video.dart';
+import 'network_cover.dart';
 
 /// What a song's cover shows when its saved link fails (links expire,
 /// cached files get cleared): YouTube's own cover for the song, and only
@@ -28,7 +28,7 @@ class CoverFallback extends StatelessWidget {
   Widget build(BuildContext context) {
     final cover = Track.youtubeCoverFor(trackId);
     if (cover == null || failedUrl == cover) return placeholder;
-    return CachedNetworkImage(
+    return NetworkCover(
       imageUrl: cover,
       width: width,
       height: height,

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -7,27 +6,21 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/datasources/local/playlist_database.dart';
-import '../../data/datasources/remote/musicbrainz_datasource.dart';
 import '../../domain/entities/video.dart';
 import '../config/metadata_sync_config.dart';
 import '../utils/app_logger.dart';
 import '../utils/normalise.dart';
 import 'artist_learner.dart';
-import 'genre_normalization_service.dart';
 
 class GenreEnrichmentService {
-  final MusicBrainzDataSource _mb;
   final PlaylistDatabase _db;
-  final GenreNormalizationService _normalization;
 
   /// In-memory cache of the curated artist matrix loaded from
   /// `artists_matrix.json`. Keys are normalised artist names.
   Map<String, Map<String, dynamic>> _artistsMatrix = {};
 
-  final Map<String, Future<void>> _inFlight = HashMap();
-  final Queue<String> _fifo = Queue<String>();
-  final Set<String> _queued = <String>{};
-  Future<void> _worker = Future<void>.value();
+  /// Keys in [_artistsMatrix] that were learned on this device.
+  final Set<String> _learnedKeys = <String>{};
 
   /// Loads the curated artist matrix into memory.
   ///
@@ -45,7 +38,7 @@ class GenreEnrichmentService {
         final bundledDecoded = jsonDecode(bundledRaw) as Map<String, dynamic>;
         bundledMatrix = bundledDecoded.map(
           (key, value) => MapEntry(
-            normalise(key),
+            artistKey(key),
             Map<String, dynamic>.from(value as Map),
           ),
         );
@@ -66,7 +59,7 @@ class GenreEnrichmentService {
           final decoded = jsonDecode(raw) as Map<String, dynamic>;
           dynamicMatrix = decoded.map(
             (key, value) => MapEntry(
-              normalise(key),
+              artistKey(key),
               Map<String, dynamic>.from(value as Map),
             ),
           );
@@ -82,6 +75,7 @@ class GenreEnrichmentService {
       // a stale CDN file can't shadow newly bundled artists. Dynamic wins
       // on key collision (it carries the latest curated corrections).
       _artistsMatrix = {...bundledMatrix, ...dynamicMatrix};
+      _learnedKeys.clear();
       AppLogger.log(
         'matrix loaded: bundled=${bundledMatrix.length} '
         'dynamic=${dynamicMatrix.length} merged=${_artistsMatrix.length}',
@@ -96,21 +90,14 @@ class GenreEnrichmentService {
     }
   }
 
-  GenreEnrichmentService({
-    required MusicBrainzDataSource mb,
-    required PlaylistDatabase db,
-    required GenreNormalizationService normalization,
-  })  : _mb = mb,
-        _db = db,
-        _normalization = normalization;
+  GenreEnrichmentService({required PlaylistDatabase db}) : _db = db;
 
   /// Synchronous path used by the Auto DJ routing layer when the
   /// seed track has no genre tag on the wire. Returns the cached
   /// genre list for the track's artist if the database already
   /// has one; otherwise returns an empty list so the caller can
   /// fall through to the existing dominant-genre interceptor.
-  /// Never blocks on a network round-trip — that's
-  /// [enqueueForEnrichment]'s job.
+  /// Never asks the network; [ArtistLearner] does that.
   Future<List<String>> readCached(Track track) async {
     final key = _keyFor(track);
     if (key == null) return const <String>[];
@@ -124,7 +111,7 @@ class GenreEnrichmentService {
       }
     }
 
-    final cached = await _db.getCachedArtistGenres(key);
+    final cached = await _saved(track);
     if (cached == null) return const <String>[];
     return cached.rawGenres;
   }
@@ -140,7 +127,7 @@ class GenreEnrichmentService {
       final country = matrixEntry['country'] as String?;
       if (country != null && country.isNotEmpty) return country.toUpperCase();
     }
-    final cached = await _db.getCachedArtistGenres(key);
+    final cached = await _saved(track);
     return cached?.countryCode?.toUpperCase();
   }
 
@@ -163,7 +150,7 @@ class GenreEnrichmentService {
       }
     }
 
-    final cached = await _db.getCachedArtistGenres(key);
+    final cached = await _saved(track);
     if (cached == null) return const <String>[];
     return cached.normalizedGenres;
   }
@@ -184,12 +171,29 @@ class GenreEnrichmentService {
     return _artistsMatrix.containsKey(normalisedKey);
   }
 
-  /// Adds artists learned on this device, only where the matrix has no
-  /// entry, so the synced matrix always wins.
+  /// Whether the built-in (or synced) list has genres for this artist.
+  bool isCurated(String key) =>
+      !_learnedKeys.contains(key) &&
+      ((_artistsMatrix[key]?['genres'] as List?)?.isNotEmpty ?? false);
+
+  /// What the built-in list says about the artist called [name].
+  ({String? country, List<String> genres})? curated(String name) {
+    final key = artistKey(name);
+    if (!isCurated(key)) return null;
+    final e = _artistsMatrix[key]!;
+    return (
+      country: (e['country'] as String?)?.toUpperCase(),
+      genres: [for (final g in e['genres'] as List) g.toString()],
+    );
+  }
+
+  /// Adds artists learned on this device. The built-in and synced lists
+  /// always win; a newer answer replaces one learned before.
   void addLearned(Iterable<LearnedArtist> artists) {
     for (final a in artists) {
-      final key = normalise(cleanArtistName(a.name));
-      if (key.isEmpty || _artistsMatrix.containsKey(key)) continue;
+      final key = artistKey(a.name);
+      if (key.isEmpty || isCurated(key)) continue;
+      _learnedKeys.add(key);
       _artistsMatrix[key] = {
         'display_name': a.name,
         if (a.country != null) 'country': a.country,
@@ -342,107 +346,20 @@ class GenreEnrichmentService {
     return scored.take(limit).map((c) => c.name).toList();
   }
 
-  /// Fire-and-forget background enrichment. Coalesces concurrent
-  /// requests for the same artist and walks the MusicBrainz gate
-  /// serially via [MusicBrainzDataSource._enqueue]. Persists the
-  /// result in the `artist_genres` table so the next call hits the
-  /// cache. Returns immediately; the caller MUST NOT await this
-  /// for routing decisions.
-  void enqueueForEnrichment(Iterable<Track> tracks) {
-    for (final t in tracks) {
-      final key = _keyFor(t);
-      if (key == null) continue;
-      // Skip artists already resolved by the curated matrix
-      if (_artistsMatrix.containsKey(key)) continue;
-      if (_inFlight.containsKey(key)) continue;
-      if (_queued.contains(key)) continue;
-      _queued.add(key);
-      _fifo.add(key);
-    }
-    if (_fifo.isEmpty) return;
-    _worker = _worker.then((_) => _drain());
-  }
-
-  /// Awaitable barrier: resolves when the FIFO worker has drained
-  /// every enqueued artist. Useful for tests that want to assert
-  /// on the post-enrichment cache state without sleeping for the
-  /// MusicBrainz 1-req/sec throttle. Safe to call when no work is
-  /// in flight — returns immediately.
-  Future<void> drain() {
-    return _worker;
-  }
-
-  Future<void> _drain() async {
-    while (_fifo.isNotEmpty) {
-      final key = _fifo.removeFirst();
-      _queued.remove(key);
-      if (_inFlight.containsKey(key)) continue;
-      final future = _enrichOne(key);
-      _inFlight[key] = future;
-      try {
-        await future;
-      } catch (e) {
-        AppLogger.log(
-          'Genre enrichment failed for $key: $e',
-          name: 'GenreEnrichmentService',
-        );
-      } finally {
-        _inFlight.remove(key);
-      }
-    }
-  }
-
-  Future<void> _enrichOne(String normalizedKey) async {
-    final cached = await _db.getCachedArtistGenres(normalizedKey);
-    if (cached != null && cached.rawGenres.isNotEmpty) return;
-    final display = _displayForKey(normalizedKey);
-    if (display == null) return;
-
-    // Try MusicBrainz
-    final match = await _mb.searchArtist(display);
-    if (match == null) return;
-    final entries = await _mb.getArtistGenres(match.mbid);
-    if (entries.isEmpty) {
-      final confidence = match.score;
-      await _db.cacheArtistGenres(
-        normalizedArtist: normalizedKey,
-        displayName: match.name,
-        mbid: match.mbid,
-        genres: const [],
-        normalizedGenres: const [],
-        confidence: confidence,
-        countryCode: match.country,
-      );
-      return;
-    }
-    entries.sort((a, b) => b.count.compareTo(a.count));
-    final names = entries.map((e) => e.name).toList(growable: false);
-    final normalizedGenres = _normalization.normalizeAll(names);
-    final confidence = match.score;
-    await _db.cacheArtistGenres(
-      normalizedArtist: normalizedKey,
-      displayName: match.name,
-      mbid: match.mbid,
-      genres: names,
-      normalizedGenres: normalizedGenres,
-      confidence: confidence,
-      countryCode: match.country,
-    );
-  }
-
+  /// The key [t]'s artist is filed under: the whole credit when it is one
+  /// act in the list ("Earth, Wind & Fire"), otherwise the first name.
   String? _keyFor(Track t) {
-    final author = t.author?.trim();
-    if (author == null || author.isEmpty) return null;
-    // Strip the YouTube Music "- Topic" suffix before normalisation.
-    // Without this, "Kwesi Arthur - Topic" normalises to
-    // "kwesi arthur topic" and misses the matrix key "kwesi arthur".
-    final cleanedAuthor = cleanArtistName(author);
-    return normalise(cleanedAuthor);
+    final whole = artistKey(t.author);
+    if (whole.isEmpty) return null;
+    if (_artistsMatrix.containsKey(whole)) return whole;
+    final lead = artistKey(leadArtist(t.author));
+    return lead.isEmpty ? whole : lead;
   }
 
-  String? _displayForKey(String key) {
-    return key;
-  }
+  /// What versions up to 1.5.0 saved for [t]'s artist, under their own key.
+  Future<CachedArtistGenres?> _saved(Track t) async =>
+      await _db.getCachedArtistGenres(normalise(cleanArtistName(t.author))) ??
+      await _db.getCachedArtistGenres(normalise(leadArtist(t.author)));
 }
 
 /// Lightweight sort key for the matrix scan in [findSimilarArtists].

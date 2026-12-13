@@ -1,3 +1,29 @@
+## [1.6.0] - 2026-12-13
+
+### Lyrics and karaoke
+- **Word by word**: Words fill in as they are sung.
+- **Better matches**: Synced lyrics come first, and only from the same song and version.
+- **Duets**: The two singers face each other, left and right, on songs where the singers are known.
+- **New lyrics sheet**: Slides open, follows your finger and extends to show more lines.
+- **Karaoke**: Counts down to the singing, and long lines fit the screen.
+
+### Offline
+- **Covers stay**: Covers of your downloaded, liked and loaded songs are kept on the phone.
+- **Back online**: Covers that could not load fill in by themselves, and search works again without a restart.
+- **Downloaded means downloaded**: Songs without audio on the phone are no longer listed as downloaded.
+
+### Home and Music
+- **Moods and genres**: Songs come from playlists that music editors keep up to date, with 13 moods to pick from.
+- **Walkthrough**: Choose your country, artists and genres, or skip it.
+- **Home tabs**: For you, your top genres and Downloaded.
+- **Music page**: New releases from your artists and your region's chart, with moods and genres below.
+
+### Auto DJ and Smart DJ
+- **Same Genre**: Fills the queue in seconds and keeps to the song's genre.
+- **Time Travel**: Now works for songs you start from Search.
+- **Smart DJ with any mode**: Mixes the songs your Auto DJ mode picks, or only your own queue. It is off until you turn it on.
+- **Reworked mixing**: New transitions, effects and scratches.
+
 ## [1.5.0] - 2026-12-12
 
 ### Smart DJ

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../domain/entities/video.dart';
 import '../../../presentation/providers/player_provider.dart';
@@ -12,6 +11,7 @@ import '../playing_track_mask.dart';
 import '../explicit_icon.dart';
 import '../track_context_menu.dart';
 import '../cover_fallback.dart';
+import '../network_cover.dart';
 
 class AuroraTrackRow extends StatelessWidget {
   final Track track;
@@ -48,7 +48,7 @@ class AuroraTrackRow extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(ZypRadius.media),
                 child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                    ? CachedNetworkImage(
+                    ? NetworkCover(
                         imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 150),
                         width: 48,
                         height: 48,

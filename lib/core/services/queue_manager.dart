@@ -66,13 +66,13 @@ class QueueManager extends ChangeNotifier {
   /// / offline shuffle path remains the fallback.
   AutoDjRoutingService? _router;
 
-  /// The currently-selected base Auto DJ mode.
-  AutoDJMode _baseMode = AutoDJMode.off;
-  AutoDJMode get baseMode => _baseMode;
+  /// What Auto DJ plays.
+  AutoDJMode _mode = AutoDJMode.off;
+  AutoDJMode get mode => _mode;
 
-  /// The currently-selected smart Auto DJ mode.
-  AutoDJMode _smartMode = AutoDJMode.off;
-  AutoDJMode get smartMode => _smartMode;
+  /// Smart DJ is on: the router then prefers, among the songs the mode
+  /// accepts, the ones that mix well.
+  bool smartDj = false;
 
   /// Session-recently-played track id memory. Backs the spec's
   /// "runtime session memory array tracking recently played song
@@ -116,18 +116,11 @@ class QueueManager extends ChangeNotifier {
     _router = router;
   }
 
-  void setCurrentModes(AutoDJMode baseMode, AutoDJMode smartMode) {
-    final changed =
-        _baseMode != baseMode || _smartMode != smartMode;
-    _baseMode = baseMode;
-    _smartMode = smartMode;
-    if (changed) {
-      // Bump the router's pre-validated buffer generation token
-      // so any candidates scored against the previous mode's
-      // scoring shape don't leak into the new mode's first
-      // resolveNext call.
-      _router?.bumpBufferGeneration();
-    }
+  void setMode(AutoDJMode mode) {
+    if (_mode == mode) return;
+    _mode = mode;
+    // Songs scored for the last mode must not leak into this one.
+    _router?.bumpBufferGeneration();
   }
 
   /// Re-anchors the Auto DJ engine's active seed parameters to
@@ -312,7 +305,7 @@ void disableAutoDJ() {
     rememberPlayed(currentTrack.id);
     rememberPlayedTrack(currentTrack);
 
-    if (_baseMode == AutoDJMode.off && _smartMode == AutoDJMode.off) return null;
+    if (_mode == AutoDJMode.off) return null;
 
     final router = _router;
     if (router != null) {
@@ -333,8 +326,8 @@ void disableAutoDJ() {
       }
       try {
         Future<Track?> pick(Set<String> skip) => router.resolveNext(
-              baseMode: _baseMode,
-              smartMode: _smartMode,
+              mode: _mode,
+              mix: smartDj,
               current: currentTrack,
               recentIds: skip,
               history: List<Track>.unmodifiable(_sessionHistory),
@@ -348,7 +341,7 @@ void disableAutoDJ() {
         return await pick(recent);
       } catch (e) {
         AppLogger.log(
-          'Router failed (base=${_baseMode.name}, smart=${_smartMode.name}); falling back to legacy path: $e',
+          'Router failed (mode=${_mode.name}); falling back to legacy path: $e',
           name: _logTag,
         );
       }
