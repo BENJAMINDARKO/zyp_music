@@ -390,7 +390,9 @@ class DjTransitionProcessor : AudioProcessor {
     private fun handAt(u: Double): Double {
         val beat = u * beats
         // The quick half goes half as far, so it sounds at the same pitch.
-        val (far, turns) = if (u < 0.5) spinTop to beat else spinTop / 2 to beat * 2
+        val slow = u < 0.5
+        val far = if (slow) spinTop else spinTop / 2
+        val turns = if (slow) beat else beat * 2
         return far * (1 - kotlin.math.cos(2 * PI * turns)) / 2
     }
 

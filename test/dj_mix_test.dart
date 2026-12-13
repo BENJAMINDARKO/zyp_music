@@ -253,6 +253,8 @@ void main() {
 
     test('slow songs are calm, unmeasured ones are not held back', () {
       expect(DjMood.isSlow(0.3), isTrue);
+      expect(DjMood.isSlow(0.39), isTrue);
+      expect(DjMood.isSlow(0.43), isFalse);
       expect(DjMood.isSlow(0.7), isFalse);
       expect(DjMood.isSlow(null), isFalse);
     });

@@ -23,8 +23,9 @@ enum DjMood {
     'afroswing', 'azonto', 'street pop', //
   };
 
-  /// Songs with less energy than this are too slow for effects.
-  static const double kSlowEnergy = 0.5;
+  /// Songs with less energy than this are too slow for effects. Lively
+  /// Afrobeats often measures only 0.4 to 0.5.
+  static const double kSlowEnergy = 0.4;
 
   /// The mood of an artist's [genres], which come most typical first. Only
   /// the first counts: most afrobeats artists also list dancehall somewhere.
