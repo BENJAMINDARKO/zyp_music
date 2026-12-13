@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'core/services/audio_feature_service.dart';
 import 'core/config/metadata_sync_config.dart';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:audio_service/audio_service.dart';
@@ -33,6 +34,7 @@ import 'core/services/genre_proximity_graph.dart';
 import 'core/services/genre_similarity_engine.dart';
 import 'core/services/hybrid_cache_service.dart';
 import 'core/services/connectivity_service.dart';
+import 'core/services/cover_cache.dart';
 import 'core/services/local_crate_miner.dart';
 import 'core/services/lyrics_chain_service.dart';
 import 'core/services/local_http_proxy_server.dart';
@@ -89,6 +91,10 @@ Future<void> main() async {
   final localDatabase = PlaylistDatabase();
   final hybridCache = HybridCacheService(libraryDatabase: localDatabase);
   await hybridCache.init();
+
+  final docs = await getApplicationDocumentsDirectory();
+  CoverCache.instance.folder = Directory('${docs.path}/covers');
+  CachedNetworkImageProvider.defaultCacheManager = CoverCache.instance;
 
   // Phase 6: one-time metadata backfill. Hydrates the
   // title/author/thumbnailUrl fields on existing Hive
@@ -186,6 +192,7 @@ Future<void> main() async {
 
     final audioHandler = await AudioService.init(
       builder: () => MusicAudioHandler(),
+      cacheManager: CoverCache.instance,
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'ytmusix_music',
         androidNotificationChannelName: 'Music Playback',
@@ -220,16 +227,11 @@ Future<void> main() async {
       hybridCache: hybridCache,
     );
 
-    // Phase 2: multi-tier lyrics fetch chain. Constructed
-    // after the audio repository so it can borrow the
-    // repository's on-disk LRC read path as tier 1 (the
-    // "is the LRC already on disk?" check). The chain is
-    // the network/format layer; the repository is still
-    // responsible for the on-disk + Hive write-back.
+    // Finds lyrics online; the repository saves them.
     final lyricsChain = LyricsChainService(
-      youtube: remoteDataSource,
+      timedLyrics: (id) => remoteDataSource.ytMusic.then((yt) => yt.getTimedLyrics(id)),
+      plainLyrics: (id) => remoteDataSource.ytMusic.then((yt) => yt.getLyrics(id)),
       lrclib: lyricsDataSource,
-      cache: audioRepository,
     );
     audioRepository.setLyricsChainService(lyricsChain);
 
@@ -293,6 +295,37 @@ Future<void> main() async {
     );
     unawaited(ListenBrainzService().sendWaiting());
     await downloadProvider.init();
+
+    // Covers of downloaded, liked and loaded songs, for when there is no
+    // internet.
+    // A song without a usable cover link shows YouTube's own cover.
+    String cover(String id, String? url) =>
+        CoverCache.nameFor(url ?? '') != null
+            ? url!
+            : Track.youtubeCoverFor(id) ?? '';
+    final coverKeeper = CoverKeeper(() async => [
+          for (final row in [
+            ...await localDatabase.getAllDownloadedTracks(),
+            ...await localDatabase.getFavoriteAlbums(),
+            ...await localDatabase.getFavoriteArtists(),
+          ])
+            cover(row['id'] as String, row['thumbnailUrl'] as String?),
+          for (final track in await localDatabase.getFavoriteTracks())
+            cover(track.id, track.thumbnailUrl),
+          for (final playlist in await localDatabase.getAllPlaylists())
+            cover(playlist.id, playlist.thumbnailUrl),
+          for (final song in hybridCache.box?.values ?? <CacheTrackerModel>[])
+            cover(song.trackId, song.thumbnailUrl),
+        ])
+      ..schedule();
+    downloadService.completedStream.listen(coverKeeper.schedule);
+    hybridCache.box?.watch().listen(coverKeeper.schedule);
+    connectivityService.stateStream
+        .where((state) => state == NetworkState.online)
+        .listen((state) {
+      coverKeeper.schedule();
+      unawaited(CoverCache.instance.reconnect.check());
+    });
 
     final homeFeedProvider = HomeFeedProvider(
       database: localDatabase,
@@ -410,14 +443,10 @@ Future<void> main() async {
             return NetworkAvailability.unknown;
         }
       },
-      albumYearResolver: (albumId) async {
-        try {
-          final album = await remoteDataSource.getAlbum(albumId);
-          return album.year;
-        } catch (_) {
-          return null;
-        }
-      },
+      // Failures are left to the service, which asks again later.
+      albumYearResolver: (albumId) async =>
+          (await remoteDataSource.getAlbum(albumId)).year,
+      albumFinder: playlistRepository.findAlbumId,
       // Tempo and energy measured by AudioFeatureService, when a song has them.
       featuresResolver: (id) async {
         final bpm = await localDatabase.getTrackBpm(id);

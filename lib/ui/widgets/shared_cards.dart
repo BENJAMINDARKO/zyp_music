@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'explicit_icon.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../presentation/providers/player_provider.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/download_provider.dart';
@@ -22,6 +21,7 @@ import "../screens/artist_screen.dart";
 import "../../core/utils/thumbnail_url.dart";
 import 'playing_track_mask.dart';
 import 'cover_fallback.dart';
+import 'network_cover.dart';
 
 class TrackCard extends StatelessWidget {
   final Track track;
@@ -66,7 +66,7 @@ class TrackCard extends StatelessWidget {
                         child: track.thumbnailUrl != null
                           ? ClipRRect(
                               borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
-                              child: CachedNetworkImage(
+                              child: NetworkCover(
                                 imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                                 fit: BoxFit.cover,
                                 errorWidget: (_, url, __) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _fallbackIcon()),
@@ -208,7 +208,7 @@ class AlbumCard extends StatelessWidget {
                         child: album.thumbnailUrl != null
                           ? ClipRRect(
                               borderRadius: const BorderRadius.vertical(top: Radius.circular(ZypRadius.sheet)),
-                              child: CachedNetworkImage(
+                              child: NetworkCover(
                                 imageUrl: rewriteThumbnailSize(album.thumbnailUrl),
                                 fit: BoxFit.cover,
                                 errorWidget: (_, __, ___) => _fallbackIcon(),

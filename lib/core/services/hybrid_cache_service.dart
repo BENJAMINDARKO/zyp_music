@@ -117,23 +117,22 @@ class HybridCacheService extends ChangeNotifier {
     Future<void>(() => _reconcileWithFilesystem());
   }
 
-  /// Scans the on-disk audio cache directory and registers any orphan
-  /// trackId (file present, no Hive entry) as a casual-tier cache record.
-  /// Purely additive — never modifies or deletes existing entries, never
-  /// touches the audio files themselves. This brings the index into sync
-  /// with reality for tracks that were pre-buffered (or downloaded) before
-  /// the Hive tier was wired up.
+  /// Brings the index into line with the audio on the phone: adds songs that
+  /// have a file but no record, and drops records of songs that have neither
+  /// a file here nor a download. Those can't play offline, yet would be
+  /// listed as if they could. Audio files are never touched.
   Future<void> _reconcileWithFilesystem() async {
     final box = _box;
     if (box == null) return;
     try {
       final docs = await getApplicationDocumentsDirectory();
       final cacheDir = Directory('${docs.path}/$_cacheSubdir');
-      if (!cacheDir.existsSync()) return;
 
+      final onPhone = <String>{};
       final orphans = <String, CacheTrackerModel>{};
       final now = DateTime.now().millisecondsSinceEpoch;
-      for (final entry in cacheDir.listSync().whereType<File>()) {
+      final files = cacheDir.existsSync() ? cacheDir.listSync() : const [];
+      for (final entry in files.whereType<File>()) {
         final name = entry.path.split('/').last;
         if (name.endsWith('.tmp') || name.endsWith('.part')) continue;
         if (entry.lengthSync() == 0) continue;
@@ -142,13 +141,26 @@ class HybridCacheService extends ChangeNotifier {
         final trackId = name.substring(0, dot);
         if (trackId.isEmpty) continue;
         if (trackId.startsWith('local_') || trackId.startsWith('importstub_')) continue;
+        onPhone.add(trackId);
         if (box.containsKey(trackId)) continue;
         orphans[trackId] = CacheTrackerModel(trackId: trackId, cachedAt: now);
       }
-      if (orphans.isEmpty) return;
+      final downloaded = await libraryDatabase?.getAllDownloadedTrackIds();
+      final gone = [
+        if (downloaded != null)
+          for (final song in box.values)
+            if (!onPhone.contains(song.trackId) &&
+                !downloaded.contains(song.trackId) &&
+                !song.isFavorite)
+              song.trackId,
+      ];
+      if (orphans.isEmpty && gone.isEmpty) return;
       await box.putAll(orphans);
+      await box.deleteAll(gone);
+      notifyListeners();
       AppLogger.log(
-        'Filesystem reconcile: indexed ${orphans.length} orphan cache files',
+        'Filesystem reconcile: indexed ${orphans.length} orphan cache files, '
+        'dropped ${gone.length} records without audio',
         name: _logTag,
       );
     } catch (e) {
@@ -232,15 +244,6 @@ class HybridCacheService extends ChangeNotifier {
     return _box?.get(trackId)?.timedLyrics;
   }
 
-  /// True iff the most recent write-time validation pass confirmed that
-  /// the on-disk LRC file and the in-box `timedLyrics` blob both hold the
-  /// same non-empty payload for [trackId]. Defaults to `true` for legacy
-  /// records that predate the [CacheTrackerModel.kFieldLyricsVerified]
-  /// schema bump, so a one-shot migration is not required.
-  bool isLyricsVerified(String trackId) {
-    return _box?.get(trackId)?.lyricsVerified ?? true;
-  }
-
   /// Marks a track's lyrics payload as **untrusted**. Called by the
   /// lyrics-write validation flow when the immediate assertion pass
   /// (`File.exists()` for the LRC, `box.get(trackId).timedLyrics` not null)
@@ -251,18 +254,7 @@ class HybridCacheService extends ChangeNotifier {
     final box = _box;
     if (box == null) return;
     final existing = box.get(trackId);
-    if (existing == null) {
-      await box.put(
-        trackId,
-        CacheTrackerModel(
-          trackId: trackId,
-          cachedAt: DateTime.now().millisecondsSinceEpoch,
-          lyricsVerified: false,
-        ),
-      );
-      return;
-    }
-    if (existing.lyricsVerified) {
+    if (existing != null && existing.lyricsVerified) {
       await box.put(
         trackId,
         existing.copyWith(lyricsVerified: false),
@@ -486,8 +478,9 @@ class HybridCacheService extends ChangeNotifier {
     ));
   }
 
-  /// Persists timed-lyrics text against a track. If the track is not yet
-  /// cached, a stub record is created so the lyrics survive across sessions.
+  /// Persists timed-lyrics text against a loaded track. One that isn't
+  /// loaded gets no record, as that would list it as playable offline; its
+  /// lyrics are in their file.
   /// If [filePath] is provided, the on-disk lyrics file path is also recorded
   /// so the cross-database eviction pipeline can purge the file alongside the
   /// Hive entry. The persisted record is stamped [CacheTrackerModel.lyricsVerified]
@@ -497,17 +490,15 @@ class HybridCacheService extends ChangeNotifier {
     final box = _box;
     if (box == null) return;
     final existing = box.get(trackId);
-    final next = (existing ??
-            CacheTrackerModel(
-              trackId: trackId,
-              cachedAt: DateTime.now().millisecondsSinceEpoch,
-            ))
-        .copyWith(
-          timedLyrics: lrc,
-          lyricsFilePath: filePath,
-          lyricsVerified: true,
-        );
-    await box.put(trackId, next);
+    if (existing == null) return;
+    await box.put(
+      trackId,
+      existing.copyWith(
+        timedLyrics: lrc,
+        lyricsFilePath: filePath,
+        lyricsVerified: true,
+      ),
+    );
   }
 
   /// Marks a track as a favorite. Favorite entries are protected from

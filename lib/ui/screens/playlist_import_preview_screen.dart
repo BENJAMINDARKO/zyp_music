@@ -1,10 +1,10 @@
 import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../domain/entities/video.dart';
+import '../widgets/network_cover.dart';
 
 class PlaylistImportPreviewScreen extends StatefulWidget {
   final String sourceUrl;
@@ -157,7 +157,7 @@ class _PlaylistImportPreviewScreenState extends State<PlaylistImportPreviewScree
           trailing: track['albumArt']?.isNotEmpty == true
               ? ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: CachedNetworkImage(
+                  child: NetworkCover(
                     imageUrl: track['albumArt']!,
                     width: 48,
                     height: 48,

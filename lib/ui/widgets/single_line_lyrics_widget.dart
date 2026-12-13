@@ -1,48 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/utils/lyrics_match.dart';
+import '../../core/utils/lyrics_parser.dart';
 import '../../domain/entities/lyric_line.dart';
 import '../../presentation/providers/player_provider.dart';
 
 class SingleLineLyricsWidget extends StatelessWidget {
   const SingleLineLyricsWidget({super.key});
 
-  List<LyricLine> _parseLyrics(String text) {
-    final lines = text.split('\n');
-    final regex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)');
-    final result = <LyricLine>[];
-    var hasSynced = false;
-
-    for (final line in lines) {
-      final match = regex.firstMatch(line);
-      if (match != null) {
-        final minutes = int.parse(match.group(1)!);
-        final seconds = int.parse(match.group(2)!);
-        var msStr = match.group(3)!;
-        if (msStr.length == 2) msStr = '${msStr}0';
-        final milliseconds = int.parse(msStr);
-        final text = match.group(4)!.trim();
-        result.add(LyricLine(
-          time: Duration(minutes: minutes, seconds: seconds, milliseconds: milliseconds),
-          words: text,
-        ));
-        hasSynced = true;
-      }
-    }
-
-    if (!hasSynced) {
-      for (final line in lines) {
-        if (line.trim().isNotEmpty) {
-          result.add(LyricLine(time: Duration.zero, words: line.trim()));
-        }
-      }
-    }
-
-    return result;
-  }
-
   LyricLine? _findActiveLine(List<LyricLine> lyrics, Duration position) {
     LyricLine? active;
     for (final line in lyrics) {
+      if (line.background) continue;
       if (position >= line.time) {
         active = line;
       } else {
@@ -58,11 +27,12 @@ class SingleLineLyricsWidget extends StatelessWidget {
     return Consumer<PlayerProvider>(
       builder: (context, player, _) {
         final lyricsText = player.lyrics;
-        if (lyricsText == null || lyricsText.trim().isEmpty) {
+        // Plain lyrics don't say which line is being sung.
+        if (!isSyncedLyrics(lyricsText)) {
           return const SizedBox.shrink();
         }
 
-        final lyrics = _parseLyrics(lyricsText);
+        final lyrics = parseLyrics(lyricsText!);
         if (lyrics.isEmpty) {
           return const SizedBox.shrink();
         }
@@ -72,7 +42,8 @@ class SingleLineLyricsWidget extends StatelessWidget {
         return ValueListenableBuilder<Duration>(
           valueListenable: player.positionNotifier,
           builder: (context, position, _) {
-            final activeLine = _findActiveLine(lyrics, position);
+            final activeLine = _findActiveLine(lyrics,
+                position + Duration(milliseconds: player.lyricsSyncOffsetMs));
 
             if (activeLine == null) {
               return const SizedBox.shrink();

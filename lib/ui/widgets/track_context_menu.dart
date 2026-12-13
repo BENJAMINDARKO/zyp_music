@@ -15,6 +15,7 @@ import 'open_album.dart';
 import 'auto_dj_mode_picker.dart';
 import 'add_to_playlist_modal.dart';
 import 'suggest_less_sheet.dart';
+import 'network_cover.dart';
 
 class TrackContextMenu {
   static void show(BuildContext context, Track track) {
@@ -81,10 +82,10 @@ class TrackContextMenu {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(ZypRadius.media),
                           child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                              ? Image.network(
-                                  rewriteThumbnailSize(track.thumbnailUrl),
+                              ? NetworkCover(
+                                  imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => _fallbackCover(56),
+                                  errorWidget: (_, __, ___) => _fallbackCover(56),
                                 )
                               : _fallbackCover(56),
                         ),

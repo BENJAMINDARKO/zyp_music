@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -14,6 +13,7 @@ import '../screens/album_screen.dart';
 import '../screens/artist_screen.dart';
 import 'playing_track_mask.dart';
 import 'track_context_menu.dart';
+import 'network_cover.dart';
 
 /// A section title. More space above than below, so it reads as belonging
 /// to what follows.
@@ -243,7 +243,7 @@ class MediaRow extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(ZypRadius.control),
                   child: (imageUrl?.isNotEmpty ?? false)
-                      ? CachedNetworkImage(
+                      ? NetworkCover(
                           imageUrl: rewriteThumbnailSize(imageUrl, 120),
                           width: 48,
                           height: 48,
@@ -336,7 +336,7 @@ class AlbumTile extends StatelessWidget {
               ClipRRect(
                 borderRadius: BorderRadius.circular(ZypRadius.media),
                 child: (album.thumbnailUrl?.isNotEmpty ?? false)
-                    ? CachedNetworkImage(
+                    ? NetworkCover(
                         imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 400),
                         width: _cover,
                         height: _cover,
@@ -411,6 +411,16 @@ class ArtistRail extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final artist = artists[index];
                   final hasImage = artist.thumbnailUrl?.isNotEmpty ?? false;
+                  final noPicture = Container(
+                    width: 72,
+                    height: 72,
+                    color: ZypColors.raised2,
+                    child: const Icon(
+                      PhosphorIconsRegular.user,
+                      color: ZypColors.text3,
+                      size: 28,
+                    ),
+                  );
                   return Semantics(
                     button: true,
                     label: artist.name,
@@ -428,21 +438,18 @@ class ArtistRail extends StatelessWidget {
                         child: Column(
                           children: [
                             const SizedBox(height: 4),
-                            CircleAvatar(
-                              radius: 36,
-                              backgroundColor: ZypColors.raised2,
-                              backgroundImage: hasImage
-                                  ? CachedNetworkImageProvider(
-                                      rewriteThumbnailSize(artist.thumbnailUrl),
-                                    )
-                                  : null,
+                            ClipOval(
                               child: hasImage
-                                  ? null
-                                  : const Icon(
-                                      PhosphorIconsRegular.user,
-                                      color: ZypColors.text3,
-                                      size: 28,
-                                    ),
+                                  ? NetworkCover(
+                                      imageUrl: rewriteThumbnailSize(
+                                          artist.thumbnailUrl),
+                                      width: 72,
+                                      height: 72,
+                                      fit: BoxFit.cover,
+                                      placeholder: (_, _) => noPicture,
+                                      errorWidget: (_, _, _) => noPicture,
+                                    )
+                                  : noPicture,
                             ),
                             const SizedBox(height: 8),
                             Text(

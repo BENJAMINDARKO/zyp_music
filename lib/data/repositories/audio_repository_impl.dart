@@ -7,6 +7,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 import '../../core/constants/stream_quality.dart';
 import '../../core/utils/audio_container.dart';
+import '../../core/utils/lyrics_match.dart';
 import '../../domain/entities/video.dart';
 import '../../domain/repositories/audio_repository.dart';
 import '../datasources/remote/youtube_remote_datasource.dart';
@@ -41,7 +42,7 @@ String stripTrackIdPrefixes(String id) {
   return stripped;
 }
 
-class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
+class AudioRepositoryImpl implements AudioRepository {
   final YoutubeRemoteDataSource remoteDataSource;
   final LyricsRemoteDataSource lyricsDataSource;
   final MusicAudioHandler _handler;
@@ -409,22 +410,29 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
       return getLyricsOffline(track);
     }
 
-    // 1. Try the on-disk LRC first. If it is non-empty and structurally
-    // valid (synced LRC timestamp regex matches, or it is a plain-text
-    // lyrics file with no timestamp lines), return it without touching
-    // the network.
     final lyricsPath = await _lyricsFilePathFor(track.id);
-    final cached = await _readCachedLyricsFile(track.id, lyricsPath);
-    if (cached != null) return cached;
+    final saved = await _readCachedLyricsFile(track.id, lyricsPath);
+    if (saved == null) return _lookUpLyrics(track, lyricsPath);
+    if (saved.startsWith(_checkedTag) || !_lyricsRechecked.add(track.id)) {
+      return saved;
+    }
 
-    // 2. Network fetch with the write-time validation pass. The spec
-    // requires a strict assertion (File.exists() on the LRC, blob
-    // equality against the Hive `timedLyrics`) before the cache
-    // transaction is declared complete. If the assertion fails, retry
-    // the fetch once; if it still fails, flag the lyrics state as
-    // missing so future consumers can self-heal.
-    return _fetchAndCacheLyricsWithValidation(track, lyricsPath);
+    // Plain lyrics, or ones saved before lyrics were checked against the
+    // song: look for better ones, once each time the app runs.
+    try {
+      return await _lookUpLyrics(track, lyricsPath, saved: saved)
+          .timeout(const Duration(seconds: 8));
+    } on TimeoutException {
+      return saved;
+    }
   }
+
+  /// First line of synced lyrics that were checked against the song. LRC
+  /// readers skip it.
+  static const String _checkedTag = '[re:zyp2]';
+
+  final Set<String> _lyricsRechecked = <String>{};
+  final Map<String, Future<String?>> _lyricsLookups = {};
 
   /// Offline-only lyrics read cascade. Used when [ConnectivityService]
   /// reports the device is offline (or when the caller explicitly needs
@@ -468,7 +476,7 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
           '(file missing, blob recovered)',
           name: 'AudioRepository',
         );
-        return blob;
+        return withoutStrayTag(blob);
       }
     }
 
@@ -481,19 +489,9 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
   /// [getLyrics] but is safe to invoke without awaiting from background
   /// cache coordinators. Errors are swallowed (logged) — a failed
   /// background lyrics fetch must never abort the audio cache write.
-  ///
-  /// Skips the network fetch when the Hive tracker already reports the
-  /// lyrics as verified (the validator passed on a previous write).
-  /// The validator still runs on the first call after any eviction
-  /// pass that flips `lyricsVerified` back to `false`, so the self-heal
-  /// path stays intact.
   @override
   Future<void> preloadTrackLyrics(Track track) async {
     try {
-      final cache = _hybridCache;
-      if (cache != null && cache.isLyricsVerified(track.id)) {
-        return;
-      }
       await getLyrics(track);
     } catch (e) {
       AppLogger.log(
@@ -503,24 +501,8 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
     }
   }
 
-  /// LyricsCacheReader entry point used by [LyricsChainService]
-  /// as tier 1 (the "is the LRC already on disk?" check). The
-  /// chain can be called from any code path that has a
-  /// [Track] in hand; the repository is the only collaborator
-  /// that knows the on-disk file layout, so the indirection
-  /// keeps the chain free of `dart:io` and path manipulation.
-  @override
-  Future<String?> read(String trackId) async {
-    final path = await _lyricsFilePathFor(trackId);
-    return _readCachedLyricsFile(trackId, path);
-  }
-
   /// Reads the deterministic trackId-keyed LRC file at [lyricsPath] and
-  /// returns its content only when the content is non-empty AND
-  /// structurally valid (synced LRC timestamps or plain text). Returns
-  /// `null` for a missing file, an empty file, or a corrupt payload —
-  /// in all three cases the caller is expected to fall through to a
-  /// fresh network fetch.
+  /// returns its content, or `null` for a missing or empty file.
   Future<String?> _readCachedLyricsFile(
     String trackId,
     String lyricsPath,
@@ -529,16 +511,8 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
       final file = File(lyricsPath);
       if (!await file.exists()) return null;
       final content = await file.readAsString();
-      if (content.isEmpty) return null;
-      final hasValidLrc = RegExp(r'\[\d{2}:\d{2}\.\d{2}').hasMatch(content);
-      final isPlainLyrics = !content.contains('[');
-      if (hasValidLrc || isPlainLyrics) return content;
-      AppLogger.log(
-        'Cached lyrics file for $trackId appears corrupt, '
-        'falling through to network',
-        name: 'AudioRepository',
-      );
-      return null;
+      final lyrics = withoutStrayTag(content);
+      return lyrics.trim().isEmpty ? null : lyrics;
     } catch (e) {
       AppLogger.log(
         'Error reading local lyrics file for $trackId: $e',
@@ -548,91 +522,61 @@ class AudioRepositoryImpl implements AudioRepository, LyricsCacheReader {
     }
   }
 
-  /// Fetches lyrics from the network, writes them to disk and to the
-  /// Hive tracker, and then runs the structural validation pass
-  /// [HybridCacheService.validateLyricsWrite] before declaring the
-  /// transaction complete. If validation fails, retries the network
-  /// fetch once; if the second attempt also fails to validate, the
-  /// track's lyrics state is flagged as missing via
-  /// [HybridCacheService.markLyricsMissing] and the method returns the
-  /// best-effort payload (which may still be the second-attempt body).
-  Future<String?> _fetchAndCacheLyricsWithValidation(
-    Track track,
-    String lyricsPath,
-  ) async {
-    const maxAttempts = 2;
-    String? lastLyrics;
-    for (var attempt = 1; attempt <= maxAttempts; attempt++) {
-      final lyrics = await _fetchLyricsFromNetwork(track);
-      if (lyrics == null || lyrics.isEmpty) {
-        AppLogger.log(
-          'Lyrics network fetch returned empty for ${track.id} '
-          '(attempt $attempt/$maxAttempts)',
-          name: 'AudioRepository',
-        );
-        continue;
-      }
-      lastLyrics = lyrics;
-      try {
-        final file = File(lyricsPath);
-        await file.writeAsString(lyrics);
-        final cache = _hybridCache;
-        if (cache != null) {
-          await cache.setLyrics(track.id, lyrics, filePath: lyricsPath);
+  /// Looks [track]'s lyrics up online and saves them. [saved] stays when the
+  /// lookup finds nothing, or only plain lyrics while [saved] are checked
+  /// synced ones. A
+  /// lookup already under way for the song is shared.
+  Future<String?> _lookUpLyrics(Track track, String lyricsPath, {String? saved}) =>
+      _lyricsLookups[track.id] ??= () async {
+        try {
+          final found = await _fetchLyricsFromNetwork(track);
+          if (found == null || found.trim().isEmpty) return saved;
+          final synced = isSyncedLyrics(found);
+          if (!synced && (saved?.startsWith(_checkedTag) ?? false)) return saved;
+          final lyrics = synced ? '$_checkedTag\n$found' : found;
+          await _saveLyrics(track.id, lyrics, lyricsPath);
+          return lyrics;
+        } finally {
+          _lyricsLookups.remove(track.id);
         }
-      } catch (e) {
-        AppLogger.log(
-          'Error persisting fetched lyrics for ${track.id}: $e',
-          name: 'AudioRepository',
-        );
-        continue;
+      }();
+
+  Future<void> _saveLyrics(String trackId, String lyrics, String lyricsPath) async {
+    final cache = _hybridCache;
+    try {
+      await File(lyricsPath).writeAsString(lyrics, flush: true);
+      await cache?.setLyrics(trackId, lyrics, filePath: lyricsPath);
+      if (cache == null ||
+          HybridCacheService.validateLyricsWrite(
+            trackId: trackId,
+            lyrics: lyrics,
+            lyricsFilePath: lyricsPath,
+            cache: cache,
+          )) {
+        return;
       }
-      // Write-time validation pass: assert the file exists on disk AND
-      // the in-box blob matches the payload we just wrote. If both
-      // conditions hold the cache transaction is complete.
-      final cache = _hybridCache;
-      final isValid = cache == null
-          ? File(lyricsPath).existsSync()
-          : HybridCacheService.validateLyricsWrite(
-              trackId: track.id,
-              lyrics: lyrics,
-              lyricsFilePath: lyricsPath,
-              cache: cache,
-            );
-      if (isValid) {
-        AppLogger.log(
-          'Lyrics write validation passed for ${track.id} on attempt $attempt',
-          name: 'AudioRepository',
-        );
-        return lyrics;
-      }
-      AppLogger.log(
-        'Lyrics write validation FAILED for ${track.id} on attempt $attempt; '
-        '${attempt < maxAttempts ? "retrying fetch" : "flagging as missing"}',
-        name: 'AudioRepository',
-      );
+    } catch (e) {
+      AppLogger.log('Could not save lyrics for $trackId: $e', name: 'AudioRepository');
     }
-    if (lastLyrics != null) {
-      final cache = _hybridCache;
-      if (cache != null) {
-        await cache.markLyricsMissing(track.id);
-      }
-    }
-    return lastLyrics;
+    await cache?.markLyricsMissing(trackId);
   }
 
   Future<String?> _fetchLyricsFromNetwork(Track track) async {
     final chain = _lyricsChain;
-    if (chain != null) {
-      return chain.fetchLyrics(track);
-    }
-    return await lyricsDataSource.getSyncedLyrics(track.title, track.author ?? '');
+    if (chain != null) return chain.fetchLyrics(track);
+    final found = await lyricsDataSource.find(track);
+    return found.words ?? found.synced ?? found.plain;
   }
 
+  /// Looks the lyrics up again, past the saved ones.
   @override
   Future<String?> refreshLyrics(Track track) async {
+    if ((_connectivity?.isOffline ?? false) || track.id.startsWith('local_')) {
+      return getLyricsOffline(track);
+    }
     final lyricsPath = await _lyricsFilePathFor(track.id);
-    return _fetchAndCacheLyricsWithValidation(track, lyricsPath);
+    final saved = await _readCachedLyricsFile(track.id, lyricsPath);
+    return _lookUpLyrics(track, lyricsPath, saved: saved);
   }
 
   /// Resolves the deterministic trackId-keyed lyrics file path inside the

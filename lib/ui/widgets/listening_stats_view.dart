@@ -1,6 +1,5 @@
 import 'dart:ui' show FontFeature;
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
@@ -9,6 +8,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../data/datasources/local/playlist_database.dart';
 import '../screens/recap_story_screen.dart';
+import 'network_cover.dart';
 
 /// Library > Stats: a week, month or year of listening, the Prism score with
 /// the numbers behind it, and a shareable recap.
@@ -293,7 +293,7 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
                     color: ZypColors.raised,
                     child: const Icon(PhosphorIconsRegular.musicNote,
                         size: 18, color: ZypColors.text3))
-                : CachedNetworkImage(
+                : NetworkCover(
                     imageUrl: rewriteThumbnailSize(art, 120),
                     width: 40,
                     height: 40,

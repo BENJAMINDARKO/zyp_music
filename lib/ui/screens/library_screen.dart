@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:filesystem_picker/filesystem_picker.dart';
@@ -35,6 +34,7 @@ import '../widgets/explicit_icon.dart';
 import 'playlist_screen.dart';
 import 'artist_screen.dart';
 import 'playlist_import_preview_screen.dart';
+import '../widgets/network_cover.dart';
 
 enum LibraryTab {
   tracks('Tracks'),
@@ -422,7 +422,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(25),
                         child: (artist.thumbnailUrl?.isNotEmpty ?? false)
-                            ? CachedNetworkImage(
+                            ? NetworkCover(
                                 imageUrl: rewriteThumbnailSize(artist.thumbnailUrl, 150),
                                 width: 50,
                                 height: 50,
@@ -497,7 +497,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(ZypRadius.control),
                       child: (playlist.thumbnailUrl?.isNotEmpty ?? false)
-                          ? CachedNetworkImage(
+                          ? NetworkCover(
                               imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl, 150),
                               width: 48,
                               height: 48,

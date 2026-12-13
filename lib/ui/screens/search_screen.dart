@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/player_provider.dart';
@@ -24,6 +23,7 @@ import "../../core/utils/thumbnail_url.dart";
 import '../widgets/playing_track_mask.dart';
 import '../widgets/explicit_icon.dart';
 import '../widgets/cover_fallback.dart';
+import '../widgets/network_cover.dart';
 
 class SearchScreen extends StatefulWidget {
   final String initialQuery;
@@ -205,7 +205,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
             leading: ClipRRect(
               borderRadius: BorderRadius.circular(ZypRadius.control),
               child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                  ? CachedNetworkImage(
+                  ? NetworkCover(
                       imageUrl: rewriteThumbnailSize(track.thumbnailUrl),
                       width: 48,
                       height: 48,
@@ -291,7 +291,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(ZypRadius.control),
             child: (album.thumbnailUrl?.isNotEmpty ?? false)
-                ? CachedNetworkImage(
+                ? NetworkCover(
                     imageUrl: rewriteThumbnailSize(album.thumbnailUrl),
                     width: 48,
                     height: 48,
@@ -372,7 +372,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(24),
             child: (artist.thumbnailUrl?.isNotEmpty ?? false)
-                ? CachedNetworkImage(
+                ? NetworkCover(
                     imageUrl: rewriteThumbnailSize(artist.thumbnailUrl),
                     width: 48,
                     height: 48,
@@ -438,7 +438,7 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
           leading: ClipRRect(
             borderRadius: BorderRadius.circular(ZypRadius.control),
             child: (playlist.thumbnailUrl?.isNotEmpty ?? false)
-                ? CachedNetworkImage(
+                ? NetworkCover(
                     imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl),
                     width: 48,
                     height: 48,

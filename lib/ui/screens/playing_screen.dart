@@ -4,8 +4,9 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/utils/lyrics_match.dart';
+import '../../core/utils/lyrics_parser.dart';
 import '../../domain/entities/auto_dj_mode.dart';
 import '../../domain/entities/lyric_line.dart';
 import '../../presentation/providers/miniplayer_visibility_provider.dart';
@@ -18,7 +19,6 @@ import '../widgets/synced_lyrics_widget.dart';
 import '../widgets/vocal_remover_icon.dart';
 import '../widgets/single_line_lyrics_widget.dart';
 import '../widgets/lyrics_timing_slider.dart';
-import '../widgets/playback_speed_selector.dart';
 import '../widgets/audio_output_selector.dart';
 import '../widgets/lyrics_share_bottom_sheet.dart';
 import 'dart:async';
@@ -37,6 +37,7 @@ import '../widgets/open_album.dart';
 import "../../core/utils/thumbnail_url.dart";
 import '../widgets/cover_fallback.dart';
 import '../widgets/custom_svg_icon.dart';
+import '../widgets/network_cover.dart';
 
 class PlayingScreen extends StatefulWidget {
   final bool initialLyricsMode;
@@ -50,59 +51,62 @@ class PlayingScreen extends StatefulWidget {
   State<PlayingScreen> createState() => _PlayingScreenState();
 }
 
-enum _LyricsViewMode { compact, fullscreen }
-
 class _PlayingScreenState extends State<PlayingScreen>
     with TickerProviderStateMixin {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   late AnimationController _rotationController;
   bool _wasPlaying = false;
-  _LyricsViewMode _lyricsViewMode = _LyricsViewMode.compact;
   bool _showVocal = false;
   Timer? _longPressTimer;
   bool _showQueue = false;
   bool _showEq = false;
 
 
-  bool _showControls = true;
-  Timer? _hideControlsTimer;
+  /// Where the lyrics sheet is: 0 closed, 1 open over the artwork, 2 extended
+  /// over the big controls too. Follows the finger in between.
+  late final AnimationController _sheet = AnimationController(
+    vsync: this,
+    upperBound: 2,
+    value: widget.initialLyricsMode ? 1 : 0,
+  );
+  late bool _lyricsOpen = widget.initialLyricsMode;
+  final _bodyKey = GlobalKey();
+  final _controlsKey = GlobalKey();
 
-  bool _lyricsExpanded = false;
-  Timer? _lyricsExpansionTimer;
-
-  void _resetLyricsExpansionTimer() {
-    if (_lyricsViewMode != _LyricsViewMode.fullscreen) return;
-    if (_lyricsExpanded) {
-      setState(() {
-        _lyricsExpanded = false;
-      });
+  void _moveSheet(double target) {
+    if (!mounted) return;
+    setState(() => _lyricsOpen = target > 0);
+    if (MediaQuery.of(context).disableAnimations) {
+      _sheet.value = target;
+    } else {
+      _sheet.animateTo(target,
+          duration: const Duration(milliseconds: 340),
+          curve: Curves.easeOutCubic);
     }
-    _lyricsExpansionTimer?.cancel();
-    _lyricsExpansionTimer = Timer(const Duration(seconds: 7), () {
-      if (mounted && _lyricsViewMode == _LyricsViewMode.fullscreen) {
-        setState(() {
-          _lyricsExpanded = true;
-        });
-      }
-    });
+    if (target == 0 && _lyricsSelectionMode) _cancelSelectionMode();
   }
 
-  void _resetHideControlsTimer() {
-    setState(() => _showControls = true);
-    _hideControlsTimer?.cancel();
-    if (_lyricsViewMode == _LyricsViewMode.fullscreen) {
-      _hideControlsTimer = Timer(const Duration(seconds: 5), () {
-        if (mounted && _lyricsViewMode == _LyricsViewMode.fullscreen) {
-          setState(() => _showControls = false);
-        }
-      });
-    }
+  void _dragSheet(DragUpdateDetails d) {
+    // One step up is the artwork's height, the next that of the controls.
+    final key = _sheet.value > 1 || (_sheet.value == 1 && d.delta.dy < 0)
+        ? _controlsKey
+        : _bodyKey;
+    final height = key.currentContext?.size?.height ?? 0;
+    _sheet.value -= d.delta.dy / (height < 120 ? 120 : height);
   }
+
+  void _dropSheet(DragEndDetails d) {
+    final speed = d.primaryVelocity ?? 0;
+    final at = _sheet.value;
+    final target = speed < -500
+        ? at.floor() + 1.0
+        : speed > 500
+            ? at.ceil() - 1.0
+            : at.roundToDouble();
+    _moveSheet(target.clamp(0.0, 2.0));
+  }
+
   MiniplayerVisibilityProvider? _visibilityProvider;
-
-  /// Karaoke lives in the player, so it stays on (and the vocal stays
-  /// down) after this screen closes.
-  bool get _karaokeMode => context.watch<PlayerProvider>().isKaraokeMode;
 
   void _toggleKaraokeMode() {
     final player = context.read<PlayerProvider>();
@@ -110,7 +114,6 @@ class _PlayingScreenState extends State<PlayingScreen>
   }
 
   bool _lyricsScrollPaused = false;
-  int? _frozenPositionMs;
 
   // ── Lyrics selection state ───────────────────────────────────
   bool _lyricsSelectionMode = false;
@@ -120,11 +123,9 @@ class _PlayingScreenState extends State<PlayingScreen>
   void _enterSelectionMode(int index) {
     final lyrics = context.read<PlayerProvider>().lyrics ?? '';
     setState(() {
-      _parsedLyricsCache = _parseLyrics(lyrics);
+      _parsedLyricsCache = parseLyrics(lyrics);
       _lyricsSelectionMode = true;
       _selectedLyricIndices.add(index);
-      // pause scroll so lyrics don't jump while selecting
-      if (!_lyricsScrollPaused) _toggleLyricsScroll();
     });
   }
 
@@ -183,30 +184,13 @@ class _PlayingScreenState extends State<PlayingScreen>
   }
 
 
-  void _toggleLyricsScroll() {
-    setState(() {
-      if (_lyricsScrollPaused) {
-        _lyricsScrollPaused = false;
-        _frozenPositionMs = null;
-      } else {
-        _lyricsScrollPaused = true;
-        _frozenPositionMs = context
-            .read<PlayerProvider>()
-            .positionNotifier
-            .value
-            .inMilliseconds;
-      }
-    });
-  }
+  void _toggleLyricsScroll() =>
+      setState(() => _lyricsScrollPaused = !_lyricsScrollPaused);
 
   @override
   void initState() {
     super.initState();
     _visibilityProvider = context.read<MiniplayerVisibilityProvider>();
-    if (widget.initialLyricsMode) {
-      _lyricsViewMode = _LyricsViewMode.fullscreen;
-      _resetLyricsExpansionTimer();
-    }
     Future.microtask(() {
       if (mounted) _visibilityProvider?.hide();
     });
@@ -227,8 +211,7 @@ class _PlayingScreenState extends State<PlayingScreen>
 
   @override
   void dispose() {
-    _hideControlsTimer?.cancel();
-    _lyricsExpansionTimer?.cancel();
+    _sheet.dispose();
     _visibilityProvider?.show();
     _rotationController.dispose();
     super.dispose();
@@ -275,14 +258,16 @@ class _PlayingScreenState extends State<PlayingScreen>
             ? Colors.black
             : activeColor;
 
-        return Scaffold(
-          key: _scaffoldKey,
-          backgroundColor: Colors.transparent,
-          body: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: _resetHideControlsTimer,
-            onPanDown: (_) => _resetHideControlsTimer(),
-            child: Stack(
+        return PopScope(
+          // Back closes the lyrics first, then the player.
+          canPop: !_lyricsOpen,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _moveSheet(0);
+          },
+          child: Scaffold(
+            key: _scaffoldKey,
+            backgroundColor: Colors.transparent,
+            body: Stack(
               fit: StackFit.expand,
               children: [
               const Positioned.fill(
@@ -292,8 +277,10 @@ class _PlayingScreenState extends State<PlayingScreen>
                 child: Column(
                   children: [
                     // Top bar
-                    if (_lyricsViewMode != _LyricsViewMode.fullscreen)
-                      Padding(
+                    _SheetPart(
+                      sheet: _sheet,
+                      shown: (at) => 1 - at,
+                      child: Padding(
                         padding: EdgeInsets.symmetric(
                           horizontal: 8,
                           vertical: MediaQuery.of(context).size.height < 680 ? 0.0 : 4.0,
@@ -360,20 +347,31 @@ class _PlayingScreenState extends State<PlayingScreen>
                           ],
                         ),
                       ),
-
-
+                    ),
 
                     // Expanded main body
                     Expanded(
-                      child: _lyricsViewMode == _LyricsViewMode.fullscreen
-                          ? _buildUnifiedLyricsCard(
-                              context,
-                              player,
-                              track,
-                              seekbarColor,
-                              settings,
-                            )
-                          : _showQueue
+                      key: _bodyKey,
+                      child: AnimatedBuilder(
+                        animation: _sheet,
+                        builder: (context, art) {
+                          final at = _sheet.value.clamp(0.0, 1.0);
+                          return ClipRect(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (at < 1) Opacity(opacity: 1 - at, child: art),
+                                if (at > 0 || _lyricsOpen)
+                                  FractionalTranslation(
+                                    translation: Offset(0, 1 - at),
+                                    child: _buildLyricsSheet(
+                                        context, player, track),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                        child: _showQueue
                               ? _buildInlineQueueView(context, player, track)
                               : PlayerSwipeArea(
                                   onNext: player.next,
@@ -403,14 +401,14 @@ class _PlayingScreenState extends State<PlayingScreen>
                                             child: ClipRRect(
                                               borderRadius: BorderRadius.circular(ZypRadius.surface),
                                               child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                                                  ? CachedNetworkImage(
+                                                  ? NetworkCover(
                                                       imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 1200),
                                                       fit: BoxFit.cover,
                                                       errorWidget: (_, __, ___) => track.thumbnailUrl?.contains('maxresdefault.jpg') == true || rewriteThumbnailSize(track.thumbnailUrl, 1200).contains('maxresdefault.jpg')
-                                                          ? CachedNetworkImage(
+                                                          ? NetworkCover(
                                                               imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 1200).replaceFirst('maxresdefault.jpg', 'sddefault.jpg'),
                                                               fit: BoxFit.cover,
-                                                              errorWidget: (____, _____, ______) => CachedNetworkImage(
+                                                              errorWidget: (____, _____, ______) => NetworkCover(
                                                                 imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 1200).replaceFirst('maxresdefault.jpg', 'hqdefault.jpg'),
                                                                 fit: BoxFit.cover,
                                                                 errorWidget: (_______, ________, _________) => Container(
@@ -455,44 +453,86 @@ class _PlayingScreenState extends State<PlayingScreen>
                                   },
                                 ),
                                 ),
+                      ),
                     ),
 
                     // Media controls naturally laid out at the bottom
-                    Builder(
-                      builder: (context) {
-                        final bool showBottomControls = _showControls || (_lyricsViewMode == _LyricsViewMode.fullscreen);
-                        return AnimatedSize(
-                          duration: const Duration(milliseconds: 300),
-                          curve: Curves.easeInOut,
-                          child: showBottomControls
-                              ? IgnorePointer(
-                                  ignoring: !showBottomControls,
-                                  child: AnimatedOpacity(
-                                    duration: const Duration(milliseconds: 300),
-                                    opacity: showBottomControls ? 1.0 : 0.0,
-                                    child: _buildMediaControls(
-                                      context,
-                                      player,
-                                      track,
-                                      seekbarColor,
-                                      settings,
-                                    ),
-                                  ),
-                                )
-                              : const SizedBox.shrink(),
-                        );
-                      }
-                    ),
+                    if (_lyricsSelectionMode)
+                      _buildSelectionActionBar(player)
+                    else ...[
+                      _SheetPart(
+                        sheet: _sheet,
+                        shown: (at) => 2 - at,
+                        child: KeyedSubtree(
+                          key: _controlsKey,
+                          child: _buildMediaControls(
+                            context,
+                            player,
+                            track,
+                            seekbarColor,
+                            settings,
+                          ),
+                        ),
+                      ),
+                      _SheetPart(
+                        sheet: _sheet,
+                        shown: (at) => at - 1,
+                        child: _buildSlimControls(player),
+                      ),
+                    ],
                   ],
                 ),
               ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// What is left of the controls when the lyrics are extended.
+  Widget _buildSlimControls(PlayerProvider player) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const SizedBox(width: 48),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Previous',
+                color: ZypColors.text,
+                disabledColor: ZypColors.controlOff,
+                icon: const Icon(PhosphorIconsFill.skipBack, size: 22),
+                onPressed: player.currentIndex > 0 ? player.previous : null,
+              ),
+              const SizedBox(width: 12),
+              _buildPlayPauseButton(player, 48, 22),
+              const SizedBox(width: 12),
+              IconButton(
+                tooltip: 'Next',
+                color: ZypColors.text,
+                disabledColor: ZypColors.controlOff,
+                icon: const Icon(PhosphorIconsFill.skipForward, size: 22),
+                onPressed: player.currentIndex + 1 < player.queue.length
+                    ? player.next
+                    : null,
+              ),
             ],
           ),
-        ),
-      );
-    },
-  );
-}
+          IconButton(
+            tooltip: 'Show all controls',
+            color: ZypColors.text2,
+            icon: const Icon(PhosphorIconsRegular.caretUp, size: 22),
+            onPressed: () => _moveSheet(1),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildPlayPauseButton(PlayerProvider player, double circleSize, double iconSize) {
     final playing = player.isActuallyPlaying;
@@ -828,272 +868,205 @@ class _PlayingScreenState extends State<PlayingScreen>
     final double internalSpacing2 = isSmallScreen ? 1.0 : 4.0;
     final double actionIconSize = isSmallScreen ? 20.0 : 22.0;
 
-    final bool isFullscreenLyrics = _lyricsViewMode == _LyricsViewMode.fullscreen;
-
-    return Padding(
-      padding: EdgeInsets.only(
+    return Container(
+      width: double.infinity,
+      margin: EdgeInsets.only(
         left: cardMarginHorizontal,
         right: cardMarginHorizontal,
-        bottom: isFullscreenLyrics && _lyricsExpanded ? 4.0 : cardMarginBottom,
+        bottom: cardMarginBottom,
         top: 2.0,
       ),
-      child: SizedBox(
-        child: SizedBox(
-          child: AnimatedSize(
-            duration: const Duration(milliseconds: 400),
-            curve: Curves.fastOutSlowIn,
-            child: Container(
-              width: double.infinity,
-              padding: isFullscreenLyrics && _lyricsExpanded
-                  ? EdgeInsets.zero
-                  : EdgeInsets.symmetric(
-                      vertical: cardPaddingVertical,
-                      horizontal: cardPaddingHorizontal,
-                    ),
-              child: isFullscreenLyrics && _lyricsExpanded
-                  ? GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _lyricsExpanded = false;
-                          _resetLyricsExpansionTimer();
-                        });
-                      },
-                      child: Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 8),
-                        color: Colors.transparent,
-                        child: Center(
-                          child: Icon(
-                            PhosphorIconsRegular.caretUp,
-                            color: ZypColors.text3,
-                            size: 20,
-                          ),
-                        ),
-                      ),
-                    )
-                  : _lyricsSelectionMode
-                      ? _buildSelectionActionBar(player)
-                      : _buildMediaControlsContent(
-                          context,
-                          player,
-                          track,
-                          seekbarColor,
-                          settings,
-                          isSmallScreen: isSmallScreen,
-                          titleFontSize: titleFontSize,
-                          authorFontSize: authorFontSize,
-                          playButtonCircleSize: playButtonCircleSize,
-                          playButtonIconSize: playButtonIconSize,
-                          skipButtonSize: skipButtonSize,
-                          otherControlsIconSize: otherControlsIconSize,
-                          internalSpacing1: internalSpacing1,
-                          internalSpacing2: internalSpacing2,
-                          actionIconSize: actionIconSize,
-                        ),
-            ),
-          ),
+      padding: EdgeInsets.symmetric(
+        vertical: cardPaddingVertical,
+        horizontal: cardPaddingHorizontal,
+      ),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: _buildMediaControlsContent(
+          context,
+          player,
+          track,
+          seekbarColor,
+          settings,
+          isSmallScreen: isSmallScreen,
+          titleFontSize: titleFontSize,
+          authorFontSize: authorFontSize,
+          playButtonCircleSize: playButtonCircleSize,
+          playButtonIconSize: playButtonIconSize,
+          skipButtonSize: skipButtonSize,
+          otherControlsIconSize: otherControlsIconSize,
+          internalSpacing1: internalSpacing1,
+          internalSpacing2: internalSpacing2,
+          actionIconSize: actionIconSize,
         ),
       ),
     );
   }
 
-  Widget _buildUnifiedLyricsCard(
-    BuildContext context,
-    PlayerProvider player,
-    Track track,
-    Color seekbarColor,
-    SettingsProvider settings,
-  ) {
-    final screenHeight = MediaQuery.of(context).size.height;
-    final bool isSmallScreen = screenHeight < 680;
-
-    final double cardMarginHorizontal = isSmallScreen ? 12.0 : 16.0;
-    final double cardMarginBottom = isSmallScreen ? 4.0 : 12.0;
-
-    return Padding(
-      padding: EdgeInsets.only(
-        left: cardMarginHorizontal,
-        right: cardMarginHorizontal,
-        bottom: _lyricsExpanded ? cardMarginBottom : 4.0,
-        top: 2.0,
+  Widget _buildLyricsSheet(
+      BuildContext context, PlayerProvider player, Track track) {
+    final small = MediaQuery.of(context).size.height < 680;
+    final extended = _sheet.value > 1.5;
+    final karaoke = player.isKaraokeMode;
+    return Container(
+      margin: EdgeInsets.fromLTRB(small ? 12 : 16, 4, small ? 12 : 16, 4),
+      decoration: BoxDecoration(
+        color: ZypColors.panel,
+        borderRadius: BorderRadius.circular(ZypRadius.surface),
+        border: Border.all(color: ZypColors.line),
       ),
-      child: SizedBox(
-        child: SizedBox(
-          child: Container(
-            decoration: BoxDecoration(
-              color: ZypColors.panel,
-              borderRadius: BorderRadius.circular(ZypRadius.surface),
-              border: Border.all(color: ZypColors.line),
-            ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          GestureDetector(
+            key: const Key('lyrics-sheet-handle'),
+            behavior: HitTestBehavior.opaque,
+            onVerticalDragUpdate: _dragSheet,
+            onVerticalDragEnd: _dropSheet,
             child: Column(
               children: [
                 const SizedBox(height: 8),
-                // Header Row (Minimize button + Spinning CD + Info + Karaoke button)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4.0,
-                    vertical: 4.0,
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: ZypColors.lineStrong,
+                    borderRadius: BorderRadius.circular(2),
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(
-                          PhosphorIconsRegular.caretDown,
-                          color: ZypColors.text2,
-                          size: 24,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            _lyricsViewMode = _LyricsViewMode.compact;
-                            _lyricsExpanded = false;
-                            _lyricsExpansionTimer?.cancel();
-                          });
-                        },
+                        icon: const Icon(PhosphorIconsRegular.caretDown,
+                            color: ZypColors.text2, size: 22),
+                        onPressed: () => _moveSheet(0),
                         tooltip: 'Close lyrics',
                       ),
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(ZypRadius.control),
-                          image: (track.thumbnailUrl?.isNotEmpty ?? false)
-                              ? DecorationImage(
-                                  image: CachedNetworkImageProvider(
-                                    rewriteThumbnailSize(track.thumbnailUrl, 200),
-                                  ),
-                                  fit: BoxFit.cover,
-                                )
-                              : null,
-                          color: (track.thumbnailUrl?.isNotEmpty ?? false)
-                              ? null
-                              : ZypColors.raised2,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              track.title,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                                color: ZypColors.text,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                        // The controls already name the song while they show.
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            extended
+                                ? '${track.title} · ${track.author ?? 'Unknown artist'}'
+                                : karaoke
+                                    ? 'Karaoke'
+                                    : 'Lyrics',
+                            key: ValueKey(extended),
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: ZypColors.text,
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              track.author ?? 'Unknown',
-                              style: const TextStyle(
-                                color: ZypColors.text2,
-                                fontSize: 13,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                       IconButton(
                         icon: Icon(
-                          _karaokeMode
+                          karaoke
                               ? PhosphorIconsFill.microphoneStage
                               : PhosphorIconsRegular.microphoneStage,
-                          color: _karaokeMode
-                              ? ZypColors.accent
-                              : ZypColors.text2,
+                          color: karaoke ? ZypColors.accent : ZypColors.text2,
                           size: 22,
                         ),
                         onPressed: _toggleKaraokeMode,
-                        tooltip: _karaokeMode ? 'Turn off karaoke' : 'Turn on karaoke',
+                        tooltip:
+                            karaoke ? 'Turn off karaoke' : 'Turn on karaoke',
                       ),
-                    ],
-                  ),
-                ),
-                // Divider line separating header from lyrics
-                const Divider(height: 9, thickness: 1, color: ZypColors.line),
-                // Lyrics section
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.translucent,
-                    onTap: _resetLyricsExpansionTimer,
-                    onPanDown: (_) => _resetLyricsExpansionTimer(),
-                    child: (player.isLoadingLyrics || player.lyrics != null)
-                        ? ValueListenableBuilder<Duration>(
-                            valueListenable: player.positionNotifier,
-                            builder: (_, pos, __) {
-                              final effectivePos = _lyricsScrollPaused &&
-                                      _frozenPositionMs != null
-                                  ? Duration(milliseconds: _frozenPositionMs!)
-                                  : pos;
-                              return Opacity(
-                                opacity: _lyricsScrollPaused ? 0.5 : 1.0,
-                                child: SyncedLyricsWidget(
-                                  lyricsText: player.lyrics ?? '',
-                                  isLoading: player.isLoadingLyrics,
-                                  position: Duration(
-                                    milliseconds: effectivePos.inMilliseconds +
-                                        player.lyricsSyncOffsetMs,
-                                  ),
-                                  karaokeMode: _karaokeMode,
-                                  autoScroll: !_lyricsScrollPaused,
-                                  bottomPadding: 24.0,
-                                  topPadding: 24.0,
-                                  selectionMode: _lyricsSelectionMode,
-                                  selectedIndices: _selectedLyricIndices,
-                                  onLineToggled: _toggleLyricSelection,
-                                  onLineLongPressed: _enterSelectionMode,
-                                  onSeek: (time) {
-                                    _resetLyricsExpansionTimer();
-                                    player.startSeek();
-                                    player.endSeek(time);
-                                  },
-                                ),
-                              );
-                            },
-                          )
-                        : Center(
-                                child: Text(
-                                  'No lyrics for this song',
-                                  style: TextStyle(
-                                    color: ZypColors.text3,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ),
-                  ),
-                ),
-                // Divider line separating lyrics from controls
-                const Divider(height: 9, thickness: 1, color: ZypColors.line),
-                // Bottom controls for lyrics (Scroll Play/Pause, Sync Offset, Playback Speed)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 4.0),
-                  child: Row(
-                    children: [
                       IconButton(
                         icon: Icon(
-                          _lyricsScrollPaused ? PhosphorIconsFill.play : PhosphorIconsFill.pause,
+                          extended
+                              ? PhosphorIconsRegular.arrowsInSimple
+                              : PhosphorIconsRegular.arrowsOutSimple,
                           color: ZypColors.text2,
-                          size: 20,
+                          size: 22,
                         ),
-                        onPressed: _toggleLyricsScroll,
-                        tooltip: _lyricsScrollPaused ? 'Resume scrolling' : 'Pause scrolling',
+                        onPressed: () => _moveSheet(extended ? 1 : 2),
+                        tooltip: extended ? 'Shrink lyrics' : 'Extend lyrics',
                       ),
-                      const Expanded(
-                        child: LyricsTimingSlider(),
-                      ),
-                      const PlaybackSpeedSelector(iconColor: ZypColors.text2),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          Expanded(
+            child: ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (box) {
+                final edge = box.height < 80 ? 0.0 : 28 / box.height;
+                return LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: const [
+                    Colors.transparent,
+                    Colors.white,
+                    Colors.white,
+                    Colors.transparent,
+                  ],
+                  stops: [0, edge, 1 - edge, 1],
+                ).createShader(box);
+              },
+              child: ValueListenableBuilder<Duration>(
+                valueListenable: player.positionNotifier,
+                builder: (_, pos, __) => SyncedLyricsWidget(
+                  lyricsText: player.lyrics ?? '',
+                  isLoading: player.isLoadingLyrics,
+                  position:
+                      pos + Duration(milliseconds: player.lyricsSyncOffsetMs),
+                  playing: player.isActuallyPlaying,
+                  speed: player.playbackSpeed,
+                  karaokeMode: karaoke,
+                  autoScroll: !_lyricsScrollPaused && !_lyricsSelectionMode,
+                  bottomPadding: 160,
+                  topPadding: 28,
+                  selectionMode: _lyricsSelectionMode,
+                  selectedIndices: _selectedLyricIndices,
+                  onLineToggled: _toggleLyricSelection,
+                  onLineLongPressed: _enterSelectionMode,
+                  onSeek: isSyncedLyrics(player.lyrics)
+                      ? (time) {
+                          // The line starts at its time less the offset.
+                          final to = time -
+                              Duration(milliseconds: player.lyricsSyncOffsetMs);
+                          player.startSeek();
+                          player.endSeek(to.isNegative ? Duration.zero : to);
+                        }
+                      : null,
+                ),
+              ),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                if (!karaoke)
+                  IconButton(
+                    icon: Icon(
+                      _lyricsScrollPaused
+                          ? PhosphorIconsFill.play
+                          : PhosphorIconsFill.pause,
+                      color: ZypColors.text2,
+                      size: 20,
+                    ),
+                    onPressed: _toggleLyricsScroll,
+                    tooltip: _lyricsScrollPaused
+                        ? 'Resume scrolling'
+                        : 'Pause scrolling',
+                  ),
+                const Expanded(child: LyricsTimingSlider()),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1209,18 +1182,15 @@ class _PlayingScreenState extends State<PlayingScreen>
                 invertColor: settings.invertSeekbarColor,
                 isPlaying: player.isActuallyPlaying,
                 onChangeStart: () {
-                  _resetLyricsExpansionTimer();
                   player.startSeek();
                 },
                 onChanged: (v) {
-                  _resetLyricsExpansionTimer();
                   final pos = Duration(
                     milliseconds: (v * player.duration.inMilliseconds).round(),
                   );
                   player.updateSeek(pos);
                 },
                 onChangeEnd: (v) {
-                  _resetLyricsExpansionTimer();
                   final pos = Duration(
                     milliseconds: (v * player.duration.inMilliseconds).round(),
                   );
@@ -1275,7 +1245,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                   color: player.shuffleMode ? ZypColors.accent : ZypColors.text2,
                 ),
                 onPressed: () {
-                  _resetLyricsExpansionTimer();
                   player.toggleShuffle();
                 },
               ),
@@ -1286,15 +1255,11 @@ class _PlayingScreenState extends State<PlayingScreen>
                 icon: Icon(PhosphorIconsFill.skipBack, size: skipButtonSize),
                 onPressed: player.currentIndex > 0
                     ? () {
-                        _resetLyricsExpansionTimer();
                         player.previous();
                       }
                     : null,
               ),
-              GestureDetector(
-                onTapDown: (_) => _resetLyricsExpansionTimer(),
-                child: _buildPlayPauseButton(player, playButtonCircleSize, playButtonIconSize),
-              ),
+              _buildPlayPauseButton(player, playButtonCircleSize, playButtonIconSize),
               IconButton(
                 tooltip: 'Next',
                 color: ZypColors.text,
@@ -1302,7 +1267,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                 icon: Icon(PhosphorIconsFill.skipForward, size: skipButtonSize),
                 onPressed: player.currentIndex + 1 < player.queue.length
                     ? () {
-                        _resetLyricsExpansionTimer();
                         player.next();
                       }
                     : null,
@@ -1321,7 +1285,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                       : ZypColors.text2,
                 ),
                 onPressed: () {
-                  _resetLyricsExpansionTimer();
                   player.cycleRepeatMode();
                 },
               ),
@@ -1339,23 +1302,13 @@ class _PlayingScreenState extends State<PlayingScreen>
                 tooltip: 'Lyrics',
                 icon: Icon(
                   PhosphorIcons.scroll,
-                  color: _lyricsViewMode == _LyricsViewMode.fullscreen
+                  color: _lyricsOpen
                       ? ZypColors.accent
                       : ZypColors.text2,
                   size: actionIconSize,
                 ),
                 onPressed: () {
-                  setState(() {
-                    if (_lyricsViewMode == _LyricsViewMode.compact) {
-                      _lyricsViewMode = _LyricsViewMode.fullscreen;
-                      _lyricsExpanded = false;
-                      _resetLyricsExpansionTimer();
-                    } else {
-                      _lyricsViewMode = _LyricsViewMode.compact;
-                      _lyricsExpanded = false;
-                      _lyricsExpansionTimer?.cancel();
-                    }
-                  });
+                  _moveSheet(_lyricsOpen ? 0 : 1);
                 },
               ),
               IconButton(
@@ -1366,13 +1319,10 @@ class _PlayingScreenState extends State<PlayingScreen>
                   size: actionIconSize,
                 ),
                 onPressed: () {
-                  _resetLyricsExpansionTimer();
                   setState(() {
                     _showQueue = !_showQueue;
-                    if (_showQueue) {
-                      _lyricsViewMode = _LyricsViewMode.compact;
-                    }
                   });
+                  if (_showQueue && _lyricsOpen) _moveSheet(0);
                 },
               ),
               IconButton(
@@ -1383,7 +1333,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                   size: actionIconSize,
                 ),
                 onPressed: () {
-                  _resetLyricsExpansionTimer();
                   setState(() {
                     _showEq = !_showEq;
                     if (_showEq) {
@@ -1414,7 +1363,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                   if (_longPressTimer != null) {
                     _longPressTimer!.cancel();
                     _longPressTimer = null;
-                    _resetLyricsExpansionTimer();
                     setState(() {
                       _showVocal = !_showVocal;
                       if (_showVocal) {
@@ -1440,7 +1388,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                           : 'Off',
                       hint: 'Opens the voice level. Hold to turn off.',
                       onTap: () {
-                        _resetLyricsExpansionTimer();
                         setState(() {
                           _showVocal = !_showVocal;
                           if (_showVocal) _showEq = false;
@@ -1472,7 +1419,6 @@ class _PlayingScreenState extends State<PlayingScreen>
                   size: actionIconSize,
                 ),
                 onPressed: () {
-                  _resetLyricsExpansionTimer();
                   _showMoreTools(context, track, player);
                 },
               ),
@@ -1524,42 +1470,6 @@ class _PlayingScreenState extends State<PlayingScreen>
         ],
       ),
     );
-  }
-
-  List<LyricLine> _parseLyrics(String text) {
-    final lines = text.split('\n');
-    final regex = RegExp(r'\[(\d{2}):(\d{2})\.(\d{2,3})\](.*)');
-    final result = <LyricLine>[];
-    var hasSynced = false;
-
-    for (final line in lines) {
-      final match = regex.firstMatch(line);
-      if (match != null) {
-        final minutes = int.parse(match.group(1)!);
-        final seconds = int.parse(match.group(2)!);
-        var msStr = match.group(3)!;
-        if (msStr.length == 2) msStr = '${msStr}0';
-        final milliseconds = int.parse(msStr);
-        final text = match.group(4)!.trim();
-        result.add(LyricLine(
-          time: Duration(minutes: minutes, seconds: seconds, milliseconds: milliseconds),
-          words: text,
-        ));
-        hasSynced = true;
-      }
-    }
-
-    if (!hasSynced) {
-      for (final line in lines) {
-        if (line.trim().isNotEmpty) {
-          result.add(LyricLine(time: Duration.zero, words: line.trim()));
-        }
-      }
-    }
-
-    // Cache so the share sheet can read the lyric words by index.
-    _parsedLyricsCache = result;
-    return result;
   }
 
   Widget _buildInlineQueueView(BuildContext context, PlayerProvider player, Track currentTrack) {
@@ -1757,7 +1667,7 @@ class QueueRow extends StatelessWidget {
                   width: 48,
                   height: 48,
                   child: (track.thumbnailUrl?.isNotEmpty ?? false)
-                      ? CachedNetworkImage(
+                      ? NetworkCover(
                           imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 200),
                           fit: BoxFit.cover,
                           errorWidget: (_, url, _) => CoverFallback(trackId: track.id, failedUrl: url, placeholder: _fallbackCover()),
@@ -1958,3 +1868,39 @@ class QueueModeButtons extends StatelessWidget {
   }
 }
 
+/// A part of the player that grows and shrinks with the lyrics sheet.
+class _SheetPart extends StatelessWidget {
+  final Animation<double> sheet;
+
+  /// How much of the part shows, from where the sheet is.
+  final double Function(double at) shown;
+  final Widget child;
+
+  const _SheetPart(
+      {required this.sheet, required this.shown, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: sheet,
+      builder: (context, child) {
+        final part = shown(sheet.value).clamp(0.0, 1.0);
+        if (part == 0) return const SizedBox.shrink();
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: part,
+            child: IgnorePointer(
+              ignoring: part < 0.5,
+              child: ExcludeSemantics(
+                excluding: part < 0.5,
+                child: Opacity(opacity: part, child: child),
+              ),
+            ),
+          ),
+        );
+      },
+      child: child,
+    );
+  }
+}

@@ -2,12 +2,12 @@ import 'package:zyp_music/core/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import '../../domain/entities/video.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/download_provider.dart';
 import 'apple_music_sheet.dart';
 import "../../core/utils/thumbnail_url.dart";
+import 'network_cover.dart';
 
 class AddToPlaylistModal extends StatelessWidget {
   final Track track;
@@ -142,7 +142,7 @@ class AddToPlaylistModal extends StatelessWidget {
         child: playlist.thumbnailUrl != null
             ? ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: CachedNetworkImage(
+                child: NetworkCover(
                   imageUrl: rewriteThumbnailSize(playlist.thumbnailUrl),
                   fit: BoxFit.cover,
                   errorWidget: (_, __, ___) => Icon(PhosphorIconsRegular.musicNote, color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54)),

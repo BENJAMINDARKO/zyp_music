@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -7,6 +6,7 @@ import '../../core/services/jump_back_in_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../presentation/providers/jump_back_in_provider.dart';
+import 'network_cover.dart';
 
 /// The full "Jump back in" list: each song with the reason it was picked.
 class JumpBackInSheet extends StatelessWidget {
@@ -175,7 +175,7 @@ class _RecommendationRow extends StatelessWidget {
                     width: 48,
                     height: 48,
                     child: (url != null && url.isNotEmpty)
-                        ? CachedNetworkImage(
+                        ? NetworkCover(
                             imageUrl: rewriteThumbnailSize(url, 200),
                             fit: BoxFit.cover,
                             errorWidget: (_, _, _) => const _NoArtwork(),

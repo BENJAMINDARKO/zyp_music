@@ -27,17 +27,20 @@ final _plainByRune = {
     for (final r in e.value.runes) r: e.key,
 };
 
+/// [s] in lower case with accented letters as plain ones.
+String foldLetters(String s) {
+  final out = StringBuffer();
+  for (final r in s.toLowerCase().runes) {
+    out.write(_plainByRune[r] ?? String.fromCharCode(r));
+  }
+  return out.toString();
+}
+
 /// The key an artist is stored and looked up under. Accents, punctuation and
 /// case don't matter ("Beyoncé" is "beyonce", "G‐Unit" is "gunit"), and names
 /// in other alphabets keep their letters. A featured artist is dropped.
 String artistKey(String? name) {
-  final lower = cleanArtistName(name).toLowerCase();
-  final out = StringBuffer();
-  for (final r in lower.runes) {
-    out.write(_plainByRune[r] ?? String.fromCharCode(r));
-  }
-  return out
-      .toString()
+  return foldLetters(cleanArtistName(name))
       .replaceAll(RegExp(r'\s[(\[]?(?:feat|ft|featuring)\b.*$'), '')
       .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}\s]', unicode: true), '')
       .replaceAll(RegExp(r'\s+'), ' ')

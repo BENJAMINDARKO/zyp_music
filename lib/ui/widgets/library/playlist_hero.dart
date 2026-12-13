@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../domain/entities/playlist.dart';
 import '../../../core/theme/app_theme.dart';
@@ -8,6 +7,7 @@ import '../../../core/utils/thumbnail_url.dart';
 import '../../../presentation/providers/playlist_provider.dart';
 import '../../../presentation/providers/download_provider.dart';
 import '../aurora_glass.dart';
+import '../network_cover.dart';
 
 class PlaylistHero extends StatelessWidget {
   final Playlist playlist;
@@ -196,7 +196,7 @@ class PlaylistHero extends StatelessWidget {
     }
     
     if (tracks.length < 4) {
-      return CachedNetworkImage(
+      return NetworkCover(
         imageUrl: rewriteThumbnailSize(tracks[0].thumbnailUrl, 800),
         fit: BoxFit.cover,
         errorWidget: (_, __, ___) => Container(color: ZypColors.panel),
@@ -229,7 +229,7 @@ class PlaylistHero extends StatelessWidget {
     if (url == null || url.isEmpty) {
       return Container(color: ZypColors.panel);
     }
-    return CachedNetworkImage(
+    return NetworkCover(
       imageUrl: rewriteThumbnailSize(url, 300),
       fit: BoxFit.cover,
       errorWidget: (_, __, ___) => Container(color: ZypColors.panel),

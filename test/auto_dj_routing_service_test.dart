@@ -19,11 +19,14 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:zyp_music/core/services/auto_dj_routing_service.dart';
 import 'package:zyp_music/core/services/country_bonus_service.dart';
 import 'package:zyp_music/core/services/dj_history_ledger.dart';
+import 'package:zyp_music/core/services/genre_enrichment_service.dart';
 import 'package:zyp_music/core/services/genre_normalization_service.dart';
 import 'package:zyp_music/core/services/genre_proximity_graph.dart';
 import 'package:zyp_music/core/services/hybrid_cache_service.dart';
 import 'package:zyp_music/core/services/local_crate_miner.dart';
 import 'package:zyp_music/core/services/track_harvest_service.dart';
+import 'package:zyp_music/data/datasources/local/playlist_database.dart';
+import 'package:zyp_music/data/models/video_model.dart';
 import 'package:zyp_music/domain/entities/auto_dj_mode.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 
@@ -46,6 +49,9 @@ void main() {
     int? randomSeed,
     GenreNormalizationService? genreNormalization,
     CountryBonusService? countryBonus,
+    GenreEnrichmentService? genreEnrichment,
+    Future<int?> Function(String albumId)? albumYear,
+    Future<String?> Function(Track track)? albumFinder,
   }) async {
     final seed = randomSeed ?? 0;
     final tmp = Directory.systemTemp.createTempSync('zyp_router_');
@@ -120,6 +126,9 @@ void main() {
       random: Random(seed),
       genreNormalization: genreNormalization,
       countryBonusService: countryBonus,
+      genreEnrichment: genreEnrichment,
+      albumYearResolver: albumYear,
+      albumFinder: albumFinder,
     );
 
     return _RouterStack(miner, ledger, router, tmp);
@@ -616,6 +625,153 @@ void main() {
         recentIds: const {},
       );
       expect(result, isNull);
+    });
+  });
+
+  group('Years and genre fit', () {
+    const current = Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Trap');
+    List<Track> radio(int n, {String genre = 'Trap'}) => [
+          for (var i = 0; i < n; i++)
+            Track(
+                id: 'r$i', title: 'R$i', author: 'Artist $i',
+                genre: genre, albumId: 'al$i'),
+        ];
+
+    test('Same Genre plays without asking for any album', () async {
+      var asked = 0;
+      final stack = await _buildStack(
+        crate: const [],
+        history: const [],
+        connectivity: NetworkAvailability.online,
+        onlineFetcher: (_) async => radio(49),
+        albumYear: (_) async {
+          asked++;
+          return 2014;
+        },
+      );
+      stack.router.lockSessionAnchor(current);
+      final pick = await stack.router.resolveNext(
+          mode: AutoDJMode.sameGenre, current: current, recentIds: const {});
+      expect(pick, isNotNull);
+      expect(asked, 0);
+    });
+
+    test('Same Genre starts with the genre itself, not a relative', () async {
+      for (var seed = 0; seed < 15; seed++) {
+        final stack = await _buildStack(
+          randomSeed: seed,
+          crate: const [],
+          history: const [],
+          connectivity: NetworkAvailability.online,
+          onlineFetcher: (_) async => [
+            const Track(id: 'h0', title: 'H0', author: 'Rapper 0', genre: 'Hip-Hop'),
+            const Track(id: 'h1', title: 'H1', author: 'Rapper 1', genre: 'Hip-Hop'),
+            const Track(id: 'h2', title: 'H2', author: 'Rapper 2', genre: 'Hip-Hop'),
+            const Track(id: 't0', title: 'T0', author: 'Trapper 0', genre: 'Trap'),
+            const Track(id: 't1', title: 'T1', author: 'Trapper 1', genre: 'Trap'),
+          ],
+        );
+        stack.router.lockSessionAnchor(current);
+        final pick = await stack.router.resolveNext(
+            mode: AutoDJMode.sameGenre, current: current, recentIds: const {});
+        expect(pick!.genre, 'Trap', reason: 'seed $seed');
+      }
+    });
+
+    test('Same Genre judges a song by its own artist, not the genre its radio '
+        'stamped on it, and stays on the first song\'s radio', () async {
+      final seeds = <String>[];
+      final enrichment = _FiledArtists(const {
+        'Trapper': ['Trap', 'Hip-Hop'],
+        'Popper': ['Pop', 'Soul'],
+      });
+      final stack = await _buildStack(
+        crate: const [],
+        history: const [],
+        connectivity: NetworkAvailability.online,
+        genreEnrichment: enrichment,
+        onlineFetcher: (t) async {
+          seeds.add(t.id);
+          return [
+            for (var i = 0; i < 5; i++)
+              Track(id: 'p$i', title: 'P$i', author: 'Popper', genre: 'Trap'),
+            for (var i = 0; i < 6; i++)
+              Track(id: 't$i', title: 'T$i', author: 'Trapper', genre: 'Trap'),
+            ...radio(6),
+          ];
+        },
+      );
+      stack.router.lockSessionAnchor(current);
+      var last = current;
+      final played = <String>{};
+      for (var i = 0; i < 5; i++) {
+        final pick = await stack.router.resolveNext(
+            mode: AutoDJMode.sameGenre, current: last, recentIds: played);
+        expect(pick, isNotNull);
+        expect(pick!.author, isNot('Popper'));
+        played.add(pick.id);
+        last = pick;
+      }
+      expect(seeds.first, 'cur');
+    });
+
+    test('Time Travel finds the year of a song saved without its album, and '
+        'asks for only as many albums as it needs', () async {
+      var asked = 0, busy = 0, most = 0;
+      final stack = await _buildStack(
+        crate: const [],
+        history: const [],
+        connectivity: NetworkAvailability.online,
+        onlineFetcher: (_) async => radio(49),
+        albumFinder: (t) async => t.id == 'cur' ? 'mine' : null,
+        albumYear: (id) async {
+          asked++;
+          most = max(most, ++busy);
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+          busy--;
+          if (id == 'mine') return 2002;
+          return int.parse(id.substring(2)).isEven ? 2024 : 2003;
+        },
+      );
+      stack.router.lockSessionAnchor(current);
+      final first = await stack.router.resolveNext(
+          mode: AutoDJMode.timeTravel, current: current, recentIds: const {});
+      expect(first!.year, 2003);
+      expect(most, greaterThan(1));
+      expect(most, lessThanOrEqualTo(8));
+      expect(asked, lessThan(30));
+      final before = asked;
+      final second = await stack.router.resolveNext(
+          mode: AutoDJMode.timeTravel, current: first, recentIds: {first.id});
+      expect(second!.year, 2003);
+      expect(asked, before, reason: 'the next songs are already lined up');
+    });
+
+    test('a failed album lookup is asked again', () async {
+      var asked = 0;
+      final stack = await _buildStack(
+        crate: const [],
+        history: const [],
+        connectivity: NetworkAvailability.online,
+        onlineFetcher: (_) async => radio(12),
+        albumYear: (id) async {
+          if (id == 'mine' && asked++ == 0) throw Exception('offline');
+          return 2002;
+        },
+      );
+      const song = Track(
+          id: 'cur', title: 'Cur', author: 'Cur', genre: 'Trap', albumId: 'mine');
+      stack.router.lockSessionAnchor(song);
+      for (var i = 0; i < 2; i++) {
+        await stack.router.resolveNext(
+            mode: AutoDJMode.timeTravel, current: song, recentIds: const {});
+      }
+      expect(asked, 2);
+    });
+
+    test('a search result keeps its album', () {
+      expect(
+          TrackModel(id: 'a', title: 'A', albumId: 'al').toEntity().albumId, 'al');
     });
   });
 
@@ -1341,6 +1497,28 @@ void main() {
 // ---------------------------------------------------------------------------
 // Test doubles
 // ---------------------------------------------------------------------------
+
+/// Knows the genres of the given artists only.
+class _FiledArtists extends GenreEnrichmentService {
+  _FiledArtists(this.genres) : super(db: PlaylistDatabase.forTesting('unused'));
+  final Map<String, List<String>> genres;
+
+  @override
+  ({String genre, String? country, String? displayName, List<String> allGenres})?
+      readMatrixFor(Track track) {
+    final g = genres[track.author];
+    return g == null
+        ? null
+        : (genre: g.first, country: 'US', displayName: track.author, allGenres: g);
+  }
+
+  @override
+  Future<List<String>> readNormalized(Track track) async =>
+      genres[track.author] ?? const [];
+
+  @override
+  Future<String?> resolveCountry(Track track) async => 'US';
+}
 
 class _RouterStack {
   final LocalCrateMiner miner;

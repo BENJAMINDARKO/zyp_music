@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../../domain/entities/video.dart';
 import '../../../presentation/providers/player_provider.dart';
@@ -16,6 +15,7 @@ import '../track_export_icon.dart';
 import '../track_context_menu.dart';
 import '../aurora_glass.dart';
 import '../cover_fallback.dart';
+import '../network_cover.dart';
 
 class DetailTrackRow extends StatelessWidget {
   final int index;
@@ -77,7 +77,7 @@ class DetailTrackRow extends StatelessWidget {
                   child: Stack(
                     children: [
                       (track.thumbnailUrl?.isNotEmpty ?? false)
-                          ? CachedNetworkImage(
+                          ? NetworkCover(
                               imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 150),
                               width: 50,
                               height: 50,

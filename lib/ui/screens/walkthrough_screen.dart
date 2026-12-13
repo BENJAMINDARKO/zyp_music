@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +14,7 @@ import '../../presentation/providers/charts_provider.dart';
 import '../../presentation/providers/discovery_provider.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/settings_provider.dart';
+import '../widgets/network_cover.dart';
 
 /// Asks for a country, some artists and some genres, which is what Home needs
 /// before there is any listening to go on. Shown once, and again from Settings.
@@ -625,7 +625,7 @@ class _Portrait extends StatelessWidget {
     );
     return ClipOval(
       child: (url?.isNotEmpty ?? false)
-          ? CachedNetworkImage(
+          ? NetworkCover(
               imageUrl: rewriteThumbnailSize(url, 240),
               width: size,
               height: size,

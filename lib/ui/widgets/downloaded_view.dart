@@ -7,6 +7,8 @@ import '../../core/utils/format_duration.dart';
 import 'playing_track_mask.dart';
 import 'explicit_icon.dart';
 import 'cover_fallback.dart';
+import '../../core/utils/thumbnail_url.dart';
+import 'network_cover.dart';
 
 class DownloadedView extends StatefulWidget {
   const DownloadedView({super.key});
@@ -68,12 +70,12 @@ class _DownloadedViewState extends State<DownloadedView> {
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: track.thumbnailUrl != null && track.thumbnailUrl!.isNotEmpty
-                  ? Image.network(
-                      track.thumbnailUrl!,
+                  ? NetworkCover(
+                      imageUrl: rewriteThumbnailSize(track.thumbnailUrl, 150),
                       width: 48,
                       height: 48,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => CoverFallback(
+                      errorWidget: (_, __, ___) => CoverFallback(
                         trackId: track.id,
                         failedUrl: track.thumbnailUrl!,
                         width: 48,

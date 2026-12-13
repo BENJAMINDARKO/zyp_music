@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:hive/hive.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:palette_generator/palette_generator.dart';
@@ -27,6 +28,8 @@ import '../../core/services/local_http_proxy_server.dart';
 import '../../core/constants/network_state.dart';
 import '../../data/repositories/charts_repository_impl.dart';
 import '../../core/utils/app_logger.dart';
+import '../../core/utils/thumbnail_url.dart';
+import '../../core/services/cover_cache.dart';
 import '../../core/utils/normalise.dart';
 import '../../domain/entities/auto_dj_mode.dart';
 import '../../domain/entities/video.dart';
@@ -1221,6 +1224,14 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _lyrics = null;
     notifyListeners();
 
+    // Saved lyrics show at once; looking for better ones can take a while.
+    final saved = await _audioRepository.getLyricsOffline(track);
+    if (saved != null && _currentTrack?.id == track.id) {
+      _lyrics = saved;
+      _isLoadingLyrics = false;
+      notifyListeners();
+    }
+
     final result = await _audioRepository.getLyrics(track);
 
     // Only update if the track hasn't changed while we were fetching
@@ -1259,7 +1270,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     try {
       final palette = await PaletteGenerator.fromImageProvider(
-        NetworkImage(url),
+        CachedNetworkImageProvider(
+            rewriteThumbnailSize(url, CoverCache.keptSize)),
         maximumColorCount: 5,
       );
       if (_currentTrack?.thumbnailUrl == url &&
