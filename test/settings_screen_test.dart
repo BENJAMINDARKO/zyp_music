@@ -53,7 +53,7 @@ void main() {
     await open(tester);
     const tabs = {
       'Look': ['Colour from artwork', 'Light progress bar', 'Progress bar style'],
-      'Home': ['Your region', 'Only artists from my region', 'Songs you like', 'Trending now'],
+      'Home': ['Your region', 'Only artists from my region', 'Artists and genres', 'Songs you like', 'New from your artists', 'Moods and genres'],
       'Playback': ['Audio quality', 'Preferred format', 'Songs to load ahead', 'Keep playing in the background'],
       'Storage': ['Download quality', 'Export folder', 'Albums and playlists', 'Clear loaded songs', 'Erase all app data'],
       'Accounts': ['YouTube account', 'ListenBrainz', 'Scrobble after'],

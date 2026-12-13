@@ -71,10 +71,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   DJHistoryLedger? _historyLedger;
   GaplessQueueMixer? _mixer;
   DspCrossfadeEngine? _dspEngine;
-  /// Whether the DJ Engine (DSP crossfade) is enabled. Completely
-  /// independent of which AutoDJ mode is active — all modes benefit
-  /// from the crossfade pipeline when this is true.
-  bool _djEngineEnabled = false;
+  /// Smart DJ: mixes each song into the next. Separate from what Auto DJ
+  /// plays; with Auto DJ off it mixes the songs in the queue, in order.
+  bool _smartDj = false;
 
   /// Phase 5: charts repository used as the cold-start
   /// fallback ("recommend songs section") when the local
@@ -352,16 +351,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool _isArmedStandby = false;
   bool get isArmedStandby => _isArmedStandby;
 
-  /// Phase 0: the currently-selected [AutoDJMode] (off / shuffle library
-  /// / similar songs / same genre / same artist / smart DJ). The mode
-  /// picker (entry points: track + album context menu "Start Auto DJ"
-  /// tile, miniplayer AUTODJ icon, fullscreen AUTODJ icon) writes to
-  /// this field. The per-mode engine logic (how each mode picks the next
-  /// track) is wired in Phase 1 — for now the picker just records the
-  /// choice and flips the legacy [QueueManager] flag so the icon's
-  /// visual state continues to work.
-  AutoDJMode _baseAutoDJMode = AutoDJMode.off;
-  AutoDJMode _smartAutoDJMode = AutoDJMode.off;
+  /// What Auto DJ plays after the queue; off by default.
+  AutoDJMode _autoDJMode = AutoDJMode.off;
 
   /// [UI-Sync] Last track id that was successfully pushed through the
   /// MediaItem transition bridge. Used as a dedup guard so a duration-
@@ -387,7 +378,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   // toggle and on app termination (via WidgetsBindingObserver) so the
   // next launch can resume the previous engagement.
   static const _baseModeKey = 'auto_dj_base_mode';
-  static const _smartModeKey = 'auto_dj_smart_mode';
+  static const _smartDjKey = 'smart_dj_on';
+
+  /// Up to 1.5.0 Smart DJ was a mode of its own, saved here.
+  static const _oldSmartModeKey = 'auto_dj_smart_mode';
 
   /// Position to seek to on the first `togglePlayPause` after a cold launch.
   /// Populated by `_loadActiveTrackState` and cleared by `togglePlayPause` /
@@ -531,7 +525,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// never needs to subscribe to the audio source directly.
   void setMixer(GaplessQueueMixer mixer) {
     _mixer = mixer;
-    mixer.midSongCuts = _smartDjSelected;
+    mixer.midSongCuts = _smartDj;
 
     // Subscribe to track queued events from the mixer (dynamic lookahead preloads)
     _mixer?.onTrackQueued = (track) {
@@ -586,7 +580,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         return enriched;
       }
       // 2. If Auto DJ is enabled, resolve via QueueManager
-      if (_baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off) {
+      if (_autoDJMode != AutoDJMode.off) {
         final nextTrack = await _queueManager?.generateNextAutoDJTrack(current);
         if (nextTrack != null) {
           var enriched = enrichFromTracker(nextTrack);
@@ -595,7 +589,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
             enriched = await versions.resolve(enriched, timeout: const Duration(seconds: 5));
           }
           AppLogger.log(
-            'nextTrackResolver: resolved via Auto DJ base=${_baseAutoDJMode.name} smart=${_smartAutoDJMode.name}: ${nextTrack.id} ("${nextTrack.title}")',
+            'nextTrackResolver: resolved via Auto DJ ${_autoDJMode.name}: ${nextTrack.id} ("${nextTrack.title}")',
             name: 'PlayerProvider',
           );
           return enriched;
@@ -687,6 +681,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Looks up each new artist that plays, in the background.
   void setArtistLearner(ArtistLearner? learner) {
     _artistLearner = learner;
+    learner?.onLearned = (a) => unawaited(_onArtistLearned(a));
   }
 
   Box? _mediaStateBox;
@@ -866,10 +861,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// switched on; a mode the listener already chose is kept.
   Future<void> playTrackWithNewSession(Track track, {bool autoQueue = true}) async {
     if (autoQueue && activeAutoDJMode == AutoDJMode.off) {
-      _baseAutoDJMode = AutoDJMode.similarSongs;
+      _autoDJMode = AutoDJMode.similarSongs;
       _isArmedStandby = false;
       _queueManager?.enableAutoDJ();
-      _queueManager?.setCurrentModes(_baseAutoDJMode, _smartAutoDJMode);
+      _queueManager?.setMode(_autoDJMode);
       _repeatMode = repeat.PlaybackRepeatMode.none;
       _updateAudioHandlerRepeatMode();
       _syncDspGate();
@@ -924,8 +919,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _saveAutoDJMode() async {
     _autoDJModeChosen = true;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_baseModeKey, _baseAutoDJMode.name);
-    await prefs.setString(_smartModeKey, _smartAutoDJMode.name);
+    await prefs.setString(_baseModeKey, _autoDJMode.name);
+    await prefs.setBool(_smartDjKey, _smartDj);
+    await prefs.remove(_oldSmartModeKey);
   }
 
   /// Puts back the Auto DJ mode from the last launch. The queue and playback
@@ -933,14 +929,25 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _loadAutoDJMode() async {
     final prefs = await SharedPreferences.getInstance();
     if (_autoDJModeChosen) return;
-    final modes = AutoDJMode.values.asNameMap();
-    _baseAutoDJMode = modes[prefs.getString(_baseModeKey)] ?? AutoDJMode.off;
-    _smartAutoDJMode = modes[prefs.getString(_smartModeKey)] ?? AutoDJMode.off;
-    if (activeAutoDJMode == AutoDJMode.off) return;
-    _queueManager?.enableAutoDJ();
-    _queueManager?.setCurrentModes(_baseAutoDJMode, _smartAutoDJMode);
+    _autoDJMode =
+        AutoDJMode.values.asNameMap()[prefs.getString(_baseModeKey)] ??
+            AutoDJMode.off;
+    _smartDj = prefs.getBool(_smartDjKey) ?? false;
+    if (prefs.getString(_oldSmartModeKey) == 'smartDj') {
+      // Smart DJ used to pick the songs too. It stays on for mixing, and
+      // the music mustn't stop for want of a mode.
+      _smartDj = true;
+      if (_autoDJMode == AutoDJMode.off) _autoDJMode = AutoDJMode.similarSongs;
+      unawaited(_saveAutoDJMode());
+    }
     _syncDspGate();
-    AppLogger.log('Auto DJ mode restored: ${activeAutoDJMode.label}',
+    if (_autoDJMode != AutoDJMode.off) {
+      _queueManager?.enableAutoDJ();
+      _queueManager?.setMode(_autoDJMode);
+    } else if (!_smartDj) {
+      return;
+    }
+    AppLogger.log('Restored Auto DJ ${_autoDJMode.label}, Smart DJ $_smartDj',
         name: 'PlayerProvider');
     notifyListeners();
   }
@@ -1270,6 +1277,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     // A copy: the queue grows and shrinks, and the list passed in is
     // often a playlist or album screen's own.
     _queue = List<Track>.of(tracks);
+    _stopFilling();
     _currentIndex = startIndex;
     _currentPlaylistId = playlistId;
     _originalQueue = null;
@@ -1383,15 +1391,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// (any non-off mode flips the legacy [QueueManager] flag so the
   /// miniplayer / fullscreen icon lights up exactly as it did before
   /// the refactor).
-  AutoDJMode get baseAutoDJMode => _baseAutoDJMode;
-  AutoDJMode get smartAutoDJMode => _smartAutoDJMode;
-  AutoDJMode get activeAutoDJMode => _smartAutoDJMode != AutoDJMode.off ? _smartAutoDJMode : _baseAutoDJMode;
+  AutoDJMode get activeAutoDJMode => _autoDJMode;
   QueueManager? get queueManager => _queueManager;
   bool get isAutoDJStandby => _isArmedStandby;
 
-  /// True when the DSP crossfade engine (DJ Engine) is active.
-  /// Independent of which AutoDJ mode is selected.
-  bool get isDjEngineActive => _djEngineEnabled;
+  /// Whether Smart DJ is mixing songs into each other.
+  bool get isSmartDjOn => _smartDj;
 
   String? _mixPreparedFor;
 
@@ -1430,7 +1435,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final duration = _duration;
     if (mixer == null || duration == null || duration <= Duration.zero) return;
     if (activeAutoDJMode == AutoDJMode.off) return;
-    if (!_djEngineEnabled && !_smartDjSelected) return;
+    if (!_smartDj) return;
     if (_repeatMode == repeat.PlaybackRepeatMode.one) return;
     if (_djExtending || _earlyPick != null) return;
     if (_earlyPickedFor == current.id) return;
@@ -1443,8 +1448,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _pickEarly(Track current) async {
-    final base = _baseAutoDJMode;
-    final smart = _smartAutoDJMode;
+    final mode = _autoDJMode;
     try {
       final found = await _queueManager?.generateNextAutoDJTrack(current);
       if (found == null) return;
@@ -1454,8 +1458,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // The listener may have skipped, switched mode or queued a song of
       // their own meanwhile; that comes first.
       if (_currentTrack?.id != current.id ||
-          base != _baseAutoDJMode ||
-          smart != _smartAutoDJMode ||
+          mode != _autoDJMode ||
           _currentIndex + 1 < _queue.length) {
         return;
       }
@@ -1477,96 +1480,50 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _dspEngine?.prepareNext(current, next, duration);
   }
 
-  /// Toggles the DJ Engine (DSP crossfade) on/off independently
-  /// of whichever AutoDJ mode is currently active.
-  Future<void> toggleDjEngine() async {
-    _djEngineEnabled = !_djEngineEnabled;
+  /// Turns Smart DJ on or off. The queue, and what Auto DJ plays, stay as
+  /// they are.
+  Future<void> setSmartDj(bool on) async {
+    if (_smartDj == on) return;
+    _smartDj = on;
+    _mixPreparedFor = null;
     _syncDspGate();
     notifyListeners();
+    await _saveAutoDJMode();
   }
 
-  /// Smart DJ always mixes its transitions; the DJ Engine toggle adds
-  /// them to the other modes.
-  bool get _smartDjSelected =>
-      _baseAutoDJMode == AutoDJMode.smartDj ||
-      _smartAutoDJMode == AutoDJMode.smartDj;
-
   void _syncDspGate() {
-    final on = _djEngineEnabled || _smartDjSelected;
-    _dspEngine?.setActive(on);
-    if (!on) _dspEngine?.cancel();
-    // Smart DJ mixes like a DJ: scratch cuts, some of them mid-song.
-    _dspEngine?.smartCuts = _smartDjSelected;
-    _mixer?.midSongCuts = _smartDjSelected;
+    _queueManager?.smartDj = _smartDj;
+    _dspEngine?.setActive(_smartDj);
+    if (!_smartDj) _dspEngine?.cancel();
+    _dspEngine?.smartCuts = _smartDj;
+    _mixer?.midSongCuts = _smartDj;
   }
 
   /// Backwards compatibility getters for older UI components
   AutoDJMode get autoDJMode => activeAutoDJMode;
 
+  /// What the player shows under its title, such as "Deep Cuts · Smart DJ".
+  String get djLabel => [
+        if (_autoDJMode != AutoDJMode.off) _autoDJMode.label,
+        if (_smartDj) 'Smart DJ',
+      ].join(' \u00b7 ');
+
+  /// Chooses what Auto DJ plays. With nothing loaded, a mode starts playing
+  /// at once, and the result says whether it found a song.
+  ///
   /// [restartQueue] false when the caller is about to start a queue of
   /// its own, so the switch doesn't clear or replay around the old song.
   Future<ColdStartResult> setAutoDJMode(AutoDJMode mode,
       {bool restartQueue = true}) async {
-    if (mode == AutoDJMode.off) {
-      await setSmartAutoDJMode(AutoDJMode.off);
-      return setBaseAutoDJMode(AutoDJMode.off);
-    }
-    if (mode == AutoDJMode.smartDj) {
-      return setSmartAutoDJMode(mode, restartQueue: restartQueue);
-    } else {
-      return setBaseAutoDJMode(mode, restartQueue: restartQueue);
-    }
-  }
-
-  /// Sets the base [AutoDJMode] for the engine (off, shuffle, similar, genre, artist).
-  ///
-  /// * Updates [_baseAutoDJMode] and notifies listeners.
-  /// * Mirrors the change into the legacy [QueueManager] flag so the
-  ///   miniplayer + fullscreen AUTODJ icon lights up for any non-off
-  ///   mode. This preserves the pre-refactor visual behaviour with
-  ///   zero risk of the icon staying dark when the engine is armed.
-  /// * Does NOT touch the manual queue, the current playback, or the
-  ///   position. Toggling modes is a no-op for playback continuity.
-  /// * The per-mode engine logic — what each mode actually appends to
-  ///   the queue — is wired in Phase 1. Until then, tapping a mode
-  ///   simply records the choice and lights up the icon.
-  ///
-  /// **Phase 5 cold-start rule (the spec's "Idle Cold-Start
-  /// Playback Rule"):** when the player is in an empty / idle
-  /// state — no current track and no queued items — selecting any
-  /// non-off mode triggers an instant cold-start: the engine
-  /// resolves a track for the chosen mode, fills the queue, and
-  /// calls `play()` so the user hears audio immediately. This
-  /// eliminates the "I tapped a mode and nothing happened" dead
-  /// air the pre-Phase-5 flow suffered from when the user armed
-  /// the engine from the cold-idle miniplayer / fullscreen icon.
-  ///
-  /// Returns a [ColdStartResult] so the picker UI can show the
-  /// right snackbar text ("<mode> armed" vs "no library found").
-  /// The result is always populated, even on the no-op paths
-  /// (the same-mode guard, the off-mode path, and the
-  /// not-cold-idle path all return
-  /// [ColdStartResult.skipped]).
-  Future<ColdStartResult> setBaseAutoDJMode(AutoDJMode mode,
-      {bool restartQueue = true}) async {
-    if (_baseAutoDJMode == mode) return ColdStartResult.skipped;
-    _baseAutoDJMode = mode;
-    return _applyAutoDJModeChanges(mode, restartQueue: restartQueue);
-  }
-
-  Future<ColdStartResult> setSmartAutoDJMode(AutoDJMode mode,
-      {bool restartQueue = true}) async {
-    if (_smartAutoDJMode == mode) return ColdStartResult.skipped;
-    _smartAutoDJMode = mode;
+    if (_autoDJMode == mode) return ColdStartResult.skipped;
+    _autoDJMode = mode;
     return _applyAutoDJModeChanges(mode, restartQueue: restartQueue);
   }
 
   Future<ColdStartResult> _applyAutoDJModeChanges(AutoDJMode triggeredMode,
       {bool restartQueue = true}) async {
-    debugPrint('applyAutoDJModeChanges: base=${_baseAutoDJMode.label} smart=${_smartAutoDJMode.label}');
-    _syncDspGate();
     unawaited(_saveAutoDJMode());
-    final isActive = _baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off;
+    final isActive = _autoDJMode != AutoDJMode.off;
     
     if (isActive) {
       _queueManager?.enableAutoDJ();
@@ -1575,10 +1532,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _queueManager?.disableAutoDJ();
     }
     
-    _queueManager?.setCurrentModes(_baseAutoDJMode, _smartAutoDJMode);
+    _queueManager?.setMode(_autoDJMode);
 
-    // DJ Engine gate is NOT touched here — it is mode-agnostic
-    // and only toggled by the user via toggleDjEngine().
     notifyListeners();
 
     if (isActive && _isColdIdle) {
@@ -1595,6 +1550,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // queued after it goes, and the new mode picks from this song.
       final current = _currentTrack!;
       _dspEngine?.cancel();
+      _stopFilling();
       _routingService?.lockSessionAnchor(current);
       _clearUpcoming();
       await _mixer?.truncateQueueAfterCurrent();
@@ -1641,11 +1597,13 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     Track seed = _queue.isNotEmpty ? _queue.last : currentTrack;
     int fetched = 0;
     _djExtending = true;
+    final turn = _fillTurn;
     try {
     for (int i = 0; i < toGenerate; i++) {
-      if ((_baseAutoDJMode == AutoDJMode.off && _smartAutoDJMode == AutoDJMode.off) || !manager.isActive) break;
+      if (_autoDJMode == AutoDJMode.off || !manager.isActive) break;
       try {
         final candidate = await manager.generateNextAutoDJTrack(seed);
+        if (turn != _fillTurn) return; // a new queue has started
         if (candidate == null) break;
         
         // Only verify the URI token for the very first generated track to ensure
@@ -1653,6 +1611,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // allows the queue to populate instantly.
         if (fetched == 0) {
           final result = await _audioRepository.getAudioUrl(candidate);
+          if (turn != _fillTurn) return;
           if (result.url.isEmpty) continue;
         }
         
@@ -1676,7 +1635,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     
     } finally {
-      _djExtending = false;
+      if (turn == _fillTurn) _djExtending = false;
     }
     if (fetched > 1) {
       notifyListeners();
@@ -1697,6 +1656,15 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// True while [_warmUpNewMode] is filling the queue, so two fills never
   /// race and line up the same picks twice.
   bool _djExtending = false;
+
+  /// Goes up when a new queue or mode starts, so a fill still running for the
+  /// old one stops there instead of adding its songs to the new one.
+  int _fillTurn = 0;
+
+  void _stopFilling() {
+    _fillTurn++;
+    _djExtending = false;
+  }
 
   /// Takes out the upcoming songs the DJ added, so a new anchor or mode
   /// isn't stuck behind the old picks. Songs the listener queued stay.
@@ -1984,16 +1952,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _repeatMode =
         repeat.PlaybackRepeatMode.values[(_repeatMode.index + 1) %
             repeat.PlaybackRepeatMode.values.length];
-    final isActive = _baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off;
+    final isActive = _autoDJMode != AutoDJMode.off;
     if (isActive) {
-      _baseAutoDJMode = AutoDJMode.off;
-      _smartAutoDJMode = AutoDJMode.off;
+      _autoDJMode = AutoDJMode.off;
       _queueManager?.disableAutoDJ();
-      _queueManager?.setCurrentModes(AutoDJMode.off, AutoDJMode.off);
-      _syncDspGate();
+      _queueManager?.setMode(AutoDJMode.off);
       unawaited(_saveAutoDJMode());
-      // DJ Engine is NOT disabled here — it is an independent
-      // toggle that survives AutoDJ mode changes.
     }
     _updateAudioHandlerRepeatMode();
     notifyListeners();
@@ -2230,9 +2194,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // short-circuit on a cache hit. Fire-and-forget; never
       // block the user-facing track change on a remote
       // round-trip.
-      // Unknown artists are looked up in the background (Wikidata, then
-      // MusicBrainz) and join the matrix; never blocks the track change.
-      _artistLearner?.notePlayed(track.author);
+      // Unknown artists are looked up in the background and join the
+      // matrix; never blocks the track change.
+      unawaited(_artistLearner?.lookUp(track.author) ?? Future<void>.value());
 
 // Kick off the harvester so the background `_tick` loop runs.
       // YouTube tracks don't carry a genre tag, so we first lock
@@ -2285,16 +2249,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // the mini-player should already show upcoming tracks so
       // the user can preview the next ~10 songs the engine
       // picked from the matrix + YouTube search.
-      if (_baseAutoDJMode != AutoDJMode.off ||
-          _smartAutoDJMode != AutoDJMode.off) {
+      if (_autoDJMode != AutoDJMode.off) {
         final tracksAhead = _queue.length - _currentIndex - 1;
         if (tracksAhead < 10) {
-          unawaited(_warmUpNewMode(
-            _smartAutoDJMode != AutoDJMode.off
-                ? _smartAutoDJMode
-                : _baseAutoDJMode,
-            currentTrack: actualTrack,
-          ));
+          unawaited(_warmUpNewMode(_autoDJMode, currentTrack: actualTrack));
         }
       }
   } catch (e) {
@@ -2307,42 +2265,55 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Checks if the manually-played track's artist needs enrichment,
-  /// and if so, prompts the user via the enrichment dialog (wired
-  /// through the routing service's callback). Only fires on explicit
-  /// user playback — NOT during AutoDJ auto-queuing.
+  /// Artists the listener was asked about since the app started.
+  final _askedAbout = <String>{};
+
+  /// Asks the listener what [track]'s artist plays, but only when every
+  /// source was reached and none knows, and the song is still the one
+  /// playing. A network failure never brings the question up.
   Future<void> _maybePromptEnrichment(Track track) async {
-    final key = normalise(track.author ?? '');
-    if (key.isEmpty) return;
-    final enrichment = _genreEnrichment;
-    if (enrichment != null) {
-      try {
-        final existing = await enrichment.readNormalized(track);
-        if (existing.isNotEmpty) return;
-      } catch (_) {
-        return;
-      }
-    }
+    final learner = _artistLearner;
+    final ask = _routingService?.onEnrichmentNeeded;
+    if (learner == null || ask == null) return;
+    if (await learner.lookUp(track.author) != ArtistAnswer.unknown) return;
+    final saved = await _genreEnrichment?.readNormalized(track);
+    if (saved != null && saved.isNotEmpty) return;
+    if (_currentTrack?.id != track.id) return;
+    if (!_askedAbout.add(artistKey(leadArtist(track.author)))) return;
+    await ask(track); // the answer arrives through [_onArtistLearned]
+  }
+
+  /// An artist's genre became known while the session was already running.
+  /// If the session is about that artist it gets its genre now, and the
+  /// songs lined up without knowing it that don't fit make way.
+  Future<void> _onArtistLearned(LearnedArtist artist) async {
     final router = _routingService;
-    if (router == null) return;
-    final result = await router.onEnrichmentNeeded?.call(track);
-    if (result != null) {
-      // Lock the session anchor with the user-supplied enrichment
-      // data. This pins the operating genre/country for the
-      // entire AutoDJ session — auto-queued tracks can't drift it.
-      router.lockSessionAnchor(
-        track,
-        genre: result.genre,
-        subGenres: result.subGenres,
-        country: result.country,
-      );
-      // Eager warm-up: immediately fetch tracks for the genre+country
-      // so the first resolveNext has a pre-populated pool.
-      final hs = _harvestService;
-      if (hs != null) {
-        await hs.forceWarmUp(result.genre, country: result.country);
+    if (router == null || !router.applyArtistLookup(artist.name)) return;
+    final genre = router.sessionAnchorGenre;
+    if (genre != null) {
+      final country = router.sessionAnchorCountry;
+      _harvestService?.onTrackStarted(genre, country: country);
+      await _harvestService?.forceWarmUp(genre, country: country);
+    }
+    final current = _currentTrack;
+    if (_autoDJMode == AutoDJMode.off || current == null) return;
+    final misfits = <String>{};
+    for (final t in _queue.skip(_currentIndex + 1).toList()) {
+      if (router.isDjPick(t.id) && !await router.fitsSession(t, _autoDJMode)) {
+        misfits.add(t.id);
       }
     }
+    if (_currentTrack?.id != current.id) return;
+    if (misfits.isNotEmpty) {
+      for (var i = _queue.length - 1; i > _currentIndex; i--) {
+        if (misfits.contains(_queue[i].id)) _queue.removeAt(i);
+      }
+      _mixPreparedFor = null;
+      _mixer?.clearLookaheadFor(current.id);
+      notifyListeners();
+      unawaited(_syncRestoredStateToAudioHandler());
+    }
+    await _warmUpNewMode(_autoDJMode, currentTrack: current);
   }
 
   Future<void> _preloadNextTrack() async {
@@ -2879,7 +2850,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         // (karaoke) can work on it.
         // Only a crossfade turns the volume down. Outside one, the
         // song must be audible, whatever an interrupted mix left.
-        if (!(_dspEngine?.isCrossfading ?? false) &&
+        if (!(_dspEngine?.holdsVolume ?? false) &&
             mixer.player.volume < 0.99) {
           AppLogger.log('volume was ${mixer.player.volume}; restored',
               name: 'PlayerProvider');
@@ -3003,7 +2974,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _audioRepository.resume();
       } else if (_currentIndex + 1 < _queue.length) {
         await next();
-      } else if (_baseAutoDJMode != AutoDJMode.off || _smartAutoDJMode != AutoDJMode.off) {
+      } else if (_autoDJMode != AutoDJMode.off) {
         await _generateAutoDJNext();
       } else if (_repeatMode == repeat.PlaybackRepeatMode.none) {
         _stopAfterQueue();
@@ -3024,7 +2995,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       _stopAfterQueue();
       return;
     }
+    final turn = _fillTurn;
     final next = await manager.generateNextAutoDJTrack(current);
+    if (turn != _fillTurn) return; // the listener started something else
     if (next == null) {
       noticeNotifier.value =
           "Auto DJ couldn't find another song, so playback stopped.";
@@ -3047,7 +3020,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _position = Duration.zero;
     _bufferedPosition = Duration.zero;
     _processingState = ProcessingState.idle;
-    _queueManager?.disableAutoDJ();
+    // A mode that only ran out of songs is still on for the next song tapped.
+    if (_autoDJMode == AutoDJMode.off) _queueManager?.disableAutoDJ();
     notifyListeners();
   }
 

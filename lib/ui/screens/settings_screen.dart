@@ -19,6 +19,7 @@ import '../../core/services/hybrid_cache_service.dart';
 import '../../core/services/update_service.dart';
 import '../../presentation/providers/player_provider.dart';
 import 'equalizer_screen.dart';
+import 'walkthrough_screen.dart';
 import 'settings_accounts.dart';
 import '../../core/theme/app_theme.dart';
 
@@ -288,8 +289,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               SettingRow(
                 title: 'Your region',
-                subtitle: 'Sets the chart behind Suggested songs and Trending '
-                    'now, and guides search and Smart DJ.',
+                subtitle: 'Sets the chart on the Music tab, and guides search '
+                    'and Auto DJ.',
                 right: SettingSelectPill(
                   value: regionName,
                   onTap: () => _showRegionPicker(provider),
@@ -308,27 +309,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         ),
         SettingGroup(
+          title: 'Your taste',
+          child: SettingRow(
+            title: 'Artists and genres',
+            subtitle: 'What Home starts from. Genre tabs follow your picks '
+                'and what you play.',
+            right: const Icon(
+              PhosphorIconsRegular.caretRight,
+              color: ZypColors.text3,
+              size: 20,
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const WalkthroughScreen()),
+            ),
+          ),
+        ),
+        SettingGroup(
           title: 'Show on Home',
           child: Column(
             children: [
               _switchRow(
                 provider,
                 title: 'Suggested songs',
-                subtitle: 'From your region\'s chart.',
+                subtitle: 'By artists like the ones you play.',
                 value: provider.showRecommendedSongs,
                 settingKey: 'showRecommendedSongs',
               ),
               _switchRow(
                 provider,
                 title: 'Albums from artists you play',
-                subtitle: 'Picked from your listening history.',
+                subtitle: 'By the artists you play most.',
                 value: provider.showRecommendedAlbums,
                 settingKey: 'showRecommendedAlbums',
               ),
               _switchRow(
                 provider,
                 title: 'Artists you like',
-                subtitle: 'Artists you have liked.',
+                subtitle: 'Artists you follow.',
                 value: provider.showRecommendedArtists,
                 settingKey: 'showRecommendedArtists',
               ),
@@ -348,38 +365,25 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               _switchRow(
                 provider,
-                title: 'Trending now',
+                title: 'New from your artists',
+                subtitle: 'This year\'s albums and singles by artists you '
+                    'play or follow.',
+                value: provider.showNewReleases,
+                settingKey: 'showNewReleases',
+              ),
+              _switchRow(
+                provider,
+                title: 'Popular in your region',
                 subtitle: 'Your region\'s chart.',
                 value: provider.showTrendingNow,
                 settingKey: 'showTrendingNow',
               ),
               _switchRow(
                 provider,
-                title: 'Suggested artists',
-                subtitle: 'Artists you play most.',
-                value: provider.showSuggestedArtists,
-                settingKey: 'showSuggestedArtists',
-              ),
-              _switchRow(
-                provider,
-                title: 'Start listening',
-                subtitle: 'Mixes by mood. Appears once you have some history.',
+                title: 'Moods and genres',
+                subtitle: 'Music for a mood or a genre, starting with yours.',
                 value: provider.showStartListening,
                 settingKey: 'showStartListening',
-              ),
-              _switchRow(
-                provider,
-                title: 'Top artists',
-                subtitle: 'Artists you have liked.',
-                value: provider.showTopArtists,
-                settingKey: 'showTopArtists',
-              ),
-              _switchRow(
-                provider,
-                title: 'Popular albums and singles',
-                subtitle: 'Picked from your listening history.',
-                value: provider.showPopularAlbums,
-                settingKey: 'showPopularAlbums',
               ),
             ],
           ),
@@ -1240,7 +1244,7 @@ class _SettingsCountryPicker extends StatelessWidget {
                       ),
                       SizedBox(height: 4),
                       Text(
-                        'Sets the chart on Home and the Music tab',
+                        'Sets the chart on the Music tab',
                         style: TextStyle(color: ZypColors.text2, fontSize: 14),
                       ),
                     ],

@@ -15,6 +15,12 @@ import 'presentation/providers/miniplayer_visibility_provider.dart';
 import 'presentation/providers/equalizer_provider.dart';
 import 'presentation/providers/jump_back_in_provider.dart';
 import 'presentation/providers/charts_provider.dart';
+import 'presentation/providers/discovery_provider.dart';
+import 'core/services/artist_pages.dart';
+import 'core/services/genre_families.dart';
+import 'core/services/song_list_catalogue.dart';
+import 'core/services/song_lists.dart';
+import 'ui/screens/walkthrough_screen.dart';
 import 'data/repositories/charts_repository_impl.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 import 'ui/layout/main_layout.dart';
@@ -129,7 +135,8 @@ class ZYPMusic extends StatelessWidget {
           },
         ),
         ChangeNotifierProvider(
-          create: (_) {
+          create: (context) {
+            final playlists = context.read<PlaylistProvider>();
             final charts = ChartsProvider(chartsRepository);
             // Judge a song by its lead artist: "Black Sherif & Burna Boy"
             // counts as Ghanaian.
@@ -146,11 +153,13 @@ class ZYPMusic extends StatelessWidget {
                   localOnly: settingsProvider.chartsLocalOnly,
                   countryOf: countryOf,
                 );
-            charts.setTopArtistsSource(() async => [
+            charts.setTopArtistsSource(() async => {
                   for (final a in await playlistDatabase
                       .getTopArtistsFromHistory(limit: 6))
                     a.artistName,
-                ]);
+                  // Someone new has picks but no history.
+                  for (final a in playlists.favoriteArtists) a.name,
+                }.toList());
             settingsProvider.addListener(sync);
             sync();
             return charts;
@@ -207,6 +216,36 @@ class ZYPMusic extends StatelessWidget {
         ChangeNotifierProvider.value(
           value: homeFeedProvider,
         ),
+        ChangeNotifierProvider(
+          create: (context) {
+            final playlists = context.read<PlaylistProvider>();
+            final charts = context.read<ChartsProvider>();
+            Track by(String artist) => Track(id: '', title: '', author: artist);
+            final discovery = DiscoveryProvider(
+              pages: ArtistPages(
+                  chartsRepository.remoteDataSource.youtubeDataSource),
+              lists: SongLists(
+                chartsRepository.remoteDataSource.youtubeDataSource,
+                isAfrican: (a) async =>
+                    africanCountries.contains(
+                        await genreEnrichmentService.resolveCountry(by(a))) ||
+                    familiesOf(await genreEnrichmentService
+                            .readNormalized(by(a)))
+                        .any((f) => africanFamilies.contains(f.id)),
+              ),
+              plays: playlistDatabase.getArtistPlays,
+              followed: () => playlists.favoriteArtists,
+              pickedGenres: () => settingsProvider.tasteGenres,
+              chartArtists: () => charts.regionTopArtists,
+              region: () => settingsProvider.preferredGl ?? 'GH',
+              genresOf: (a) => genreEnrichmentService.readNormalized(by(a)),
+              countryOf: (a) => genreEnrichmentService.resolveCountry(by(a)),
+            );
+            playlists.addListener(discovery.picksMayHaveChanged);
+            settingsProvider.addListener(discovery.picksMayHaveChanged);
+            return discovery;
+          },
+        ),
         Provider<GenreProximityGraph>.value(
           value: genreProximityGraph,
         ),
@@ -249,7 +288,11 @@ class ZYPMusic extends StatelessWidget {
             ],
           );
         },
-        home: const MainLayout(),
+        home: Selector<SettingsProvider, bool>(
+          selector: (_, settings) => settings.walkthroughDone,
+          builder: (_, done, _) =>
+              done ? const MainLayout() : const WalkthroughScreen(),
+        ),
       ),
     );
   }

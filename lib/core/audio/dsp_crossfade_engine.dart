@@ -12,6 +12,7 @@ import '../../service/equalizer_service.dart';
 import '../services/audio_feature_service.dart';
 import 'beat_grid.dart';
 import 'dj_channel.dart';
+import 'dj_effects.dart';
 import 'drop_synth.dart';
 import 'gapless_queue_mixer.dart';
 import 'scratch_synth.dart';
@@ -34,6 +35,10 @@ enum TransitionStyle {
 
   /// The outgoing song drowns in reverb, which rings on over the drop.
   reverbWash,
+
+  /// The next song drops in, is scratched a few seconds later, and is pulled
+  /// back to its start to drop again.
+  rewind,
 }
 
 /// When an exit (echo, backspin or reverb) starts, how long it runs before
@@ -63,8 +68,8 @@ typedef _MixBeats = ({BeatGrid? outgoing, BeatGrid? incoming});
 ///      spec's "built-in pitch-preserving" path).
 ///   2. **Aligns the downbeat** of `playerB` to the next 4-beat
 ///      bar boundary of `playerA` (bar-quantized delay).
-///   3. **Crossfades** over a 10-second window with an
-///      equal-power `cos/sin` gain curve at a 16ms tick.
+///   3. **Crossfades** for up to 20 seconds, with both songs near full
+///      level through the middle, at a 16ms tick.
 ///   4. **Releases** `playerA` and promotes `playerB` to the
 ///      primary listener source via [MusicAudioHandler.replacePlayer]
 ///      and [GaplessQueueMixer.adoptPlayer].
@@ -90,8 +95,18 @@ class DspCrossfadeEngine {
   static const double kRateMin = 0.92;
   static const double kRateMax = 1.08;
 
-  /// Spec §4.2: 10-second crossfade window.
-  static const Duration kCrossfadeDuration = Duration(seconds: 10);
+  /// The longest blend, for two songs whose beats are known and line up.
+  static const Duration kCrossfadeDuration = Duration(seconds: 20);
+
+  /// A blend of songs that can't be lined up. Much longer and the two beats
+  /// are heard fighting.
+  static const int kLooseBlendMs = 12000;
+
+  /// How long before the end of the music a hard change is made.
+  static const int kHardChangeMs = 14000;
+
+  /// Spare time on top of a mix, for reaching a bar line.
+  static const int kMixSlackMs = 2500;
 
   /// Spec §4.2: 16ms tick (≈60Hz).
   static const Duration kCrossfadeTick = Duration(milliseconds: 16);
@@ -129,12 +144,28 @@ class DspCrossfadeEngine {
   /// How far into the filter a blended-out song is swept.
   static const double kSweep = 0.65;
 
-  /// How loud the airhorn and the other drop sounds are.
-  static const double kDropVolume = 0.5;
+  /// How loud the airhorn and the other drop sounds are on a song change.
+  /// About 5 dB under full: a horn is sharp, and many listen on headphones.
+  static const double kDropVolume = 0.56;
+
+  /// The same in the middle of a blend, where both songs are still playing.
+  static const double kBlendDropVolume = 0.45;
+
+  /// How far a song is turned down under a drop sound, so the sound carries
+  /// at whatever volume the phone is set to.
+  static const double kDuck = 0.6;
+
+  /// Share of song changes that are rewinds, where they suit the genre.
+  /// Never two in a row.
+  static const double kRewindChance = 0.05;
+
+  /// The blend between two calm songs whose tempos clash: long enough to be
+  /// smooth, too short for the beats to be heard fighting.
+  static const int kShortFadeMs = 5000;
 
   /// The least notice a backspin gets: it can only play back what was heard
   /// after it was asked for.
-  static const double kSpinNoticeMs = 2000;
+  static const double kSpinNoticeMs = 3500;
 
   /// Further off the beat than this, two songs can be heard to clash.
   static const double kClashMs = 40;
@@ -151,6 +182,9 @@ class DspCrossfadeEngine {
   final GaplessQueueMixer _mixer;
   final MusicAudioHandler _audioHandler;
   final PlaylistDatabase _db;
+
+  /// A song's genres, most typical first.
+  final Future<List<String>> Function(Track) _genresOf;
 
   /// Called right before playerA is stopped during crossfade.
   /// PlayerProvider uses this to cancel the completion listener
@@ -198,8 +232,13 @@ class DspCrossfadeEngine {
 
   int _hardTurn = 0;
   int _blendTurn = 0;
+  int _scratchTurn = 0;
+  bool _lastWasRewind = false;
+  final _random = math.Random();
+  final _drops = DropBudget();
 
   (String, String, Future<_MixBeats>)? _prepared;
+  (String, String, Future<DjMood>)? _mood;
 
   /// Measures the beats around the coming transition: the end of [outgoing]
   /// and the start of [incoming], which may still be downloading. Cheap to
@@ -209,13 +248,61 @@ class DspCrossfadeEngine {
     final p = _prepared;
     if (p != null && p.$1 == outgoing.id && p.$2 == incoming.id) return;
     if (smartCuts) unawaited(_dropsReady ??= _makeDrops());
-    final at =
-        _mixer.plannedTransitionMs(outgoing.id, outgoingLength.inMilliseconds);
+    final genres = _genreMood(outgoing, incoming);
+    _mood = (outgoing.id, incoming.id, _measureMood(genres, outgoing, incoming));
     _prepared = (
       outgoing.id,
       incoming.id,
-      _measureBeats(outgoing.id, incoming.id, at),
+      genres.then((mood) {
+        // Calm songs play to their end, so that is where to measure.
+        if (mood == DjMood.calm && smartCuts) _mixer.dropCut(outgoing.id);
+        final at = _mixer.plannedTransitionMs(
+            outgoing.id, outgoingLength.inMilliseconds);
+        return _measureBeats(outgoing.id, incoming.id, at);
+      }),
     );
+  }
+
+  Future<DjMood> _genreMood(Track outgoing, Track incoming) async {
+    try {
+      final a = await _genresOf(outgoing);
+      final b = await _genresOf(incoming);
+      return DjMood.of(a).meet(DjMood.of(b));
+    } catch (e) {
+      AppLogger.log('genres unavailable: $e', name: _logTag);
+      return DjMood.calm;
+    }
+  }
+
+  /// [genres], unless either song turns out to be a slow one.
+  Future<DjMood> _measureMood(
+      Future<DjMood> genres, Track outgoing, Track incoming) async {
+    final mood = await genres;
+    if (mood == DjMood.calm) return mood;
+    try {
+      final features = AudioFeatureService.instance;
+      for (final t in [outgoing, incoming]) {
+        final energy = (await features.ensure(t.id, streaming: true)).energy;
+        if (DjMood.isSlow(energy)) return DjMood.calm;
+      }
+    } catch (e) {
+      AppLogger.log('energy unavailable: $e', name: _logTag);
+    }
+    return mood;
+  }
+
+  /// The mood measured by [prepareNext]. When energy is still being
+  /// measured, the genres decide alone.
+  Future<DjMood> _moodFor(Track outgoing, Track incoming) async {
+    const patience = Duration(milliseconds: 1500);
+    final m = _mood;
+    if (m != null && m.$1 == outgoing.id && m.$2 == incoming.id) {
+      return m.$3.timeout(patience,
+          onTimeout: () => _genreMood(outgoing, incoming)
+              .timeout(patience, onTimeout: () => DjMood.calm));
+    }
+    return _genreMood(outgoing, incoming)
+        .timeout(patience, onTimeout: () => DjMood.calm);
   }
 
   Future<void>? _dropsReady;
@@ -238,7 +325,7 @@ class DspCrossfadeEngine {
     final b = await features.beatGrid(incoming);
     final a = await features.beatGrid(
       outgoing,
-      from: Duration(milliseconds: math.max(0, transitionMs - 35000)),
+      from: Duration(milliseconds: math.max(0, transitionMs - 25000)),
     );
     return (outgoing: a, incoming: b);
   }
@@ -251,16 +338,33 @@ class DspCrossfadeEngine {
         onTimeout: () => none);
   }
 
+  /// Whether two known tempos are too far apart to blend without clashing.
+  static bool tempoClash(double? bpmA, double? bpmB) {
+    if (bpmA == null || bpmB == null || bpmA <= 0 || bpmB <= 0) return false;
+    final ratio = bpmA / bpmB;
+    return ratio < kRateMin || ratio > kRateMax;
+  }
+
   /// Cut instead of blending when Smart DJ asked for a mid-song cut, or
-  /// when the tempos are too far apart to blend without clashing.
+  /// when the tempos are too far apart to blend without clashing. Calm songs
+  /// always blend, except that every other clash drowns in reverb.
   static TransitionStyle chooseTransition({
     required bool smartCuts,
     required bool midSong,
+    required DjMood mood,
     double? bpmA,
     double? bpmB,
     int turn = 0,
+    bool rewind = false,
   }) {
     if (!smartCuts) return TransitionStyle.blend;
+    final clash = tempoClash(bpmA, bpmB);
+    if (mood == DjMood.calm) {
+      return clash && turn.isOdd
+          ? TransitionStyle.reverbWash
+          : TransitionStyle.blend;
+    }
+    if (rewind && mood == DjMood.hype) return TransitionStyle.rewind;
     // The hard changes take turns. An echo or a wash needs the tempo.
     final timed = bpmA != null && bpmA > 0;
     final hard = switch (turn % 4) {
@@ -269,12 +373,7 @@ class DspCrossfadeEngine {
       2 => TransitionStyle.backspin,
       _ => timed ? TransitionStyle.reverbWash : TransitionStyle.backspin,
     };
-    if (midSong) return hard;
-    if (bpmA != null && bpmB != null && bpmA > 0 && bpmB > 0) {
-      final ratio = bpmA / bpmB;
-      if (ratio < kRateMin || ratio > kRateMax) return hard;
-    }
-    return TransitionStyle.blend;
+    return midSong || clash ? hard : TransitionStyle.blend;
   }
 
   /// The sampler sound for a hard change, if any: every third one gets one,
@@ -290,8 +389,10 @@ class DspCrossfadeEngine {
     required GaplessQueueMixer mixer,
     required MusicAudioHandler audioHandler,
     required PlaylistDatabase db,
+    required Future<List<String>> Function(Track) genresOf,
   })  : _mixer = mixer,
         _audioHandler = audioHandler,
+        _genresOf = genresOf,
         _db = db;
 
   /// Subscribes to the mixer's `crossfadeReadyStream`. Each
@@ -327,6 +428,9 @@ class DspCrossfadeEngine {
       name: _logTag,
     );
   }
+
+  /// True while a mix has turned a song down.
+  bool get holdsVolume => _isCrossfading;
 
   /// True while a crossfade is running.
   bool get isCrossfading => _isCrossfading;
@@ -395,14 +499,29 @@ class DspCrossfadeEngine {
       return;
     }
     try {
+      final mood = await _moodFor(outgoing, incoming);
+      final midSong = event.source == CrossfadeSource.midSongCut;
+      if (midSong && mood == DjMood.calm) {
+        AppLogger.log('too calm to cut; playing to the end', name: _logTag);
+        _mixer.dropCut(outgoing.id);
+        // The beats were measured around the cut.
+        _prepared = null;
+        _isCrossfading = false;
+        final length = _mixer.player.duration;
+        if (length != null) prepareNext(outgoing, incoming, length);
+        return;
+      }
       await _runCrossfade(
         runId: myRunId,
         outgoing: outgoing,
         incoming: incoming,
+        mood: mood,
         startPositionMs: event.positionMs,
         crossfadeDurationMs: event.crossfadeDurationMs,
-        midSong: event.source == CrossfadeSource.midSongCut,
+        midSong: midSong,
+        musicEndMs: event.musicEndMs,
       );
+      if (myRunId != _runId) _mixer.rearmMix(event.trackId);
     } catch (e, st) {
       AppLogger.log('crossfade failed: $e\n$st', name: _logTag);
     } finally {
@@ -420,7 +539,9 @@ class DspCrossfadeEngine {
     required Track incoming,
     required int startPositionMs,
     required int crossfadeDurationMs,
+    required DjMood mood,
     bool midSong = false,
+    int? musicEndMs,
   }) async {
     if (runId != _runId) return;
     // 4.1.1 Look up the two BPMs.
@@ -434,16 +555,31 @@ class DspCrossfadeEngine {
     var style = chooseTransition(
       smartCuts: smartCuts,
       midSong: midSong,
+      mood: mood,
       bpmA: bpmA,
       bpmB: bpmB,
       turn: _hardTurn,
+      rewind: !_lastWasRewind && _random.nextDouble() < kRewindChance,
     );
+    _lastWasRewind = style == TransitionStyle.rewind;
     // 4.1.2 Clamp the raw tempo ratio to ±8%. A hard change drops the
     // next song in at its own tempo.
-    final blend = style == TransitionStyle.blend;
+    var blend = style == TransitionStyle.blend;
+    final clash = tempoClash(bpmA, bpmB);
     var dropSound = blend ? null : dropFor(_hardTurn);
-    if (!blend) _hardTurn++;
-    final rate = !blend ? 1.0 : _computeClampedRateRatio(bpmA: bpmA, bpmB: bpmB);
+    // A DJ's rewind is often announced with a horn.
+    if (style == TransitionStyle.rewind && _random.nextBool()) {
+      dropSound ??= DropSound.airhorn;
+    }
+    if (dropSound != null && !_drops.allows(dropSound, mood)) dropSound = null;
+    // A calm clash takes its turn even when it ends up as a short fade.
+    if (!blend || clash) _hardTurn++;
+    // Stretching a song can't hide a clash, so it is left at its own tempo.
+    final rate = !blend || (smartCuts && clash)
+        ? 1.0
+        : _computeClampedRateRatio(bpmA: bpmA, bpmB: bpmB);
+    AppLogger.log('mood: ${mood.name}${clash ? ", tempos clash" : ""}',
+        name: _logTag);
     AppLogger.log(
       'BPMs: A=${bpmA?.toStringAsFixed(2) ?? "?"} '
       'B=${bpmB?.toStringAsFixed(2) ?? "?"} '
@@ -463,10 +599,21 @@ class DspCrossfadeEngine {
     final playerB = EqualizerService.createPlayer();
     final deskA = DjChannel(playerA);
     final deskB = DjChannel(playerB);
+    final playing = playerA.currentIndex;
+    // The old song is still the one playing. Once it has ended, its player
+    // has moved on to the next song by itself, and mixing that song into
+    // itself would start it over.
+    bool current() =>
+        runId == _runId &&
+        identical(_mixer.player, playerA) &&
+        playerA.currentIndex == playing &&
+        playerA.processingState != ProcessingState.completed;
     AudioPlayer? scratch;
     AudioPlayer? sampler;
+    AudioPlayer? teaser;
     final held = _Held();
     Future<void>? aligning;
+    StreamSubscription<bool>? pauses;
     var swapped = false;
     try {
       final source = await _mixer.buildSourceFor(incoming);
@@ -474,19 +621,66 @@ class DspCrossfadeEngine {
       await playerB.setAudioSource(concatenationB);
       await playerB.setSpeed(rate);
       await playerB.setVolume(0.0);
+      if (style == TransitionStyle.rewind) {
+        teaser = EqualizerService.createPlayer();
+        await teaser.setAudioSource(await _mixer.buildSourceFor(incoming));
+        await teaser.setVolume(1.0);
+      }
+      if (!current()) {
+        AppLogger.log('the next song loaded too late to mix in', name: _logTag);
+        return;
+      }
+
+      final tempoMatched = blend &&
+          bpmA != null &&
+          bpmB != null &&
+          (bpmA * speedA / bpmB - rate).abs() < 0.001;
+      if (blend) {
+        crossfadeDurationMs = blendLengthMs(
+          lined: tempoMatched && gridA != null && gridB != null,
+          requestedMs: musicEndMs == null ? crossfadeDurationMs : null,
+        );
+        if (smartCuts && clash) {
+          crossfadeDurationMs = math.min(crossfadeDurationMs, kShortFadeMs);
+        }
+      }
+      if (!midSong && musicEndMs != null) {
+        // Everything is loaded with time in hand: let the song play on until
+        // the mix is due.
+        final wantMs =
+            (blend ? crossfadeDurationMs : kHardChangeMs) + kMixSlackMs;
+        while ((_remainingMs(playerA, musicEndMs) ?? 0) > wantMs) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          if (!current()) return;
+        }
+        if ((_remainingMs(playerA, musicEndMs) ?? 0) < kShortestBlendMs) return;
+      }
+
+      // A pause, whether from the app, a headset or a phone call, only
+      // reaches the old song's player. Stop the mix with it, or the next song
+      // would play on.
+      pauses = playerA.playingStream.listen((playing) {
+        if (!playing && !swapped && runId == _runId) cancel();
+      });
 
       // 4.3 Bar-quantized beat alignment. We must respect the
       // runId token so a user-driven manual skip during the
       // bar-wait window cancels the crossfade cleanly.
       // Never run past the end of the outgoing song: if it ends
       // first, its player moves on by itself and the swap fights it.
-      final remainingMs = _remainingMs(playerA);
+      final remainingMs = _remainingMs(playerA, musicEndMs);
       final positionMs = (await deskA.clock())?.positionMs ??
           playerA.position.inMilliseconds.toDouble();
       final sinceRead = Stopwatch()..start();
       var scratchMs = 0;
       ExitPlan? exit;
-      if (!blend && style != TransitionStyle.cut) {
+      final teaseMs = rewindAtMs(gridB, bpmB);
+      if (style == TransitionStyle.rewind) {
+        final needs = teaseMs + ScratchSynth.lengthMs(bpmB) + 3500;
+        if (remainingMs != null && remainingMs < needs) {
+          style = TransitionStyle.cut;
+        }
+      } else if (!blend && style != TransitionStyle.cut) {
         exit = planExit(
           style: style,
           bpm: bpmA,
@@ -497,22 +691,35 @@ class DspCrossfadeEngine {
               ).toDouble(),
           remainingMs: remainingMs,
         );
-        // Too close to the end for the effect to play out: cut instead.
-        if (exit == null) style = TransitionStyle.cut;
+        // Too close to the end for the effect to play out: cut instead, or
+        // fade quickly between calm songs.
+        if (exit == null) {
+          blend = mood == DjMood.calm;
+          style = blend ? TransitionStyle.blend : TransitionStyle.cut;
+          if (blend) crossfadeDurationMs = kShortFadeMs;
+        }
       }
       final cut = style == TransitionStyle.cut;
+      final rewind = style == TransitionStyle.rewind;
       AppLogger.log('transition: ${style.name}', name: _logTag);
+      // The scratch player takes as long to be heard as any other.
+      final scratchLeadMs = cut ? _startLatencyMs.round() : 0;
       if (cut) {
         try {
+          const kinds = ScratchKind.values;
+          final turn = _scratchTurn++;
+          // In time with the song it is scratched over.
+          final tempo = bpmA == null ? null : bpmA * speedA;
           scratch = AudioPlayer();
           final file = await ScratchSynth.fileFor(
-            ScratchKind.values[runId % ScratchKind.values.length],
+            kinds[turn % kinds.length],
             await getTemporaryDirectory(),
-            variant: runId % 4,
+            variant: turn ~/ kinds.length % 4,
+            bpm: tempo,
           );
-          final d = await scratch.setFilePath(file.path);
-          await scratch.setVolume(0.9);
-          scratchMs = d?.inMilliseconds ?? 600;
+          await scratch.setFilePath(file.path);
+          await scratch.setVolume(1.0);
+          scratchMs = ScratchSynth.lengthMs(tempo).round();
         } catch (e) {
           // No scratch: the cut still happens, as a clean drop.
           AppLogger.log('scratch unavailable: $e', name: _logTag);
@@ -521,7 +728,7 @@ class DspCrossfadeEngine {
           if (s != null) unawaited(s.dispose());
           scratchMs = 400;
         }
-        crossfadeDurationMs = scratchMs;
+        crossfadeDurationMs = scratchLeadMs + scratchMs;
       } else {
         crossfadeDurationMs = fitCrossfadeMs(
           requestedMs: crossfadeDurationMs,
@@ -531,13 +738,12 @@ class DspCrossfadeEngine {
       if (dropSound != null) {
         // A sound that builds up to the drop needs the time to do it.
         final leadIn = exit == null ? 0 : exit.inMs + exit.captureMs;
-        if (dropSound.leadMs > leadIn - 1000) dropSound = DropSound.laser;
-        sampler = await _loadDrop(dropSound);
+        if (dropSound.leadMs > 0 && dropSound.leadMs > leadIn - 1000) {
+          dropSound =
+              _drops.allows(DropSound.laser, mood) ? DropSound.laser : null;
+        }
+        if (dropSound != null) sampler = await _loadDrop(dropSound);
       }
-      final tempoMatched = blend &&
-          bpmA != null &&
-          bpmB != null &&
-          (bpmA * speedA / bpmB - rate).abs() < 0.001;
       // Loading the scratch takes a moment; the song has moved on since.
       final nowMs = positionMs + sinceRead.elapsedMilliseconds * speedA;
       var delayMs = gridA != null
@@ -548,7 +754,7 @@ class DspCrossfadeEngine {
               // What plays before the moment that should land on the bar: the
               // scratch, or the next song's opening up to its first bar line.
               leadMs: cut
-                  ? scratchMs.toDouble()
+                  ? (scratchLeadMs + scratchMs).toDouble()
                   : _startLatencyMs +
                       (tempoMatched && gridB != null ? gridB.barMs / rate : 0),
             )
@@ -557,14 +763,17 @@ class DspCrossfadeEngine {
               currentPositionMs: nowMs.round(),
             );
       // A cut's scratch ends on the bar, where the next song drops.
-      if (cut && gridA == null) delayMs = math.max(0, delayMs - scratchMs);
+      if (cut && gridA == null) {
+        delayMs = math.max(0, delayMs - scratchLeadMs - scratchMs);
+      }
       if (blend) {
         (delayMs, crossfadeDurationMs) = fitBarDelay(
           delayMs: delayMs,
           crossfadeMs: crossfadeDurationMs,
           remainingMs: remainingMs,
         );
-      } else if (remainingMs != null &&
+      } else if (!rewind &&
+          remainingMs != null &&
           delayMs + crossfadeDurationMs > remainingMs - kEndMarginMs) {
         delayMs = 0;
       }
@@ -602,7 +811,7 @@ class DspCrossfadeEngine {
       }
       if (delayMs > 0) {
         await Future<void>.delayed(Duration(milliseconds: delayMs));
-        if (runId != _runId) {
+        if (!current()) {
           AppLogger.log('superseded during bar-wait; abort', name: _logTag);
           return;
         }
@@ -618,27 +827,41 @@ class DspCrossfadeEngine {
       // awaited; wait until the player reports it is playing.
       final swapBass = blend && crossfadeDurationMs >= 3000;
       if (swapBass) await deskB.move(bassDb: DjChannel.kBassCutDb);
-      final sincePlay = Stopwatch()..start();
-      unawaited(playerB.play());
-      unawaited(_measureStartLatency(deskB, sincePlay, rate));
-      await playerB.playerStateStream
-          .firstWhere((st) =>
-              st.playing && st.processingState == ProcessingState.ready)
-          .timeout(const Duration(seconds: 8));
-      if (runId != _runId) return;
+      Future<void> startB() async {
+        final sincePlay = Stopwatch()..start();
+        unawaited(playerB.play());
+        unawaited(_measureStartLatency(deskB, sincePlay, rate));
+        await playerB.playerStateStream
+            .firstWhere((st) =>
+                st.playing && st.processingState == ProcessingState.ready)
+            .timeout(const Duration(seconds: 8));
+      }
+
+      // A cut starts the next song during the scratch, so that its opening
+      // isn't lost underneath.
+      if (!cut && !rewind) await startB();
+      if (!current()) return;
+      if (rewind) {
+        if (!await _rewindDrop(runId, current, playerA, playerB, teaser!,
+            teaseMs, bpmB, startB, sampler, dropSound)) {
+          return;
+        }
+      }
 
       if (cut) {
         if (sampler != null) {
           unawaited(_playDrop(runId, sampler, dropSound!,
-              inMs: scratchMs.toDouble()));
+              inMs: (scratchLeadMs + scratchMs).toDouble()));
         }
-        if (!await _scratchCut(runId, playerA, playerB, scratch, scratchMs)) {
+        if (!await _scratchCut(
+            current, playerA, playerB, scratch, scratchLeadMs, scratchMs,
+            startB)) {
           return;
         }
       }
       if (exit != null) {
         final dropMs = (exit.inMs + exit.captureMs).round();
-        if (!await _exitDrop(runId, playerA, playerB, sinceStart, dropMs,
+        if (!await _exitDrop(current, playerB, sinceStart, dropMs,
             exit.tailMs.round())) {
           return;
         }
@@ -677,20 +900,40 @@ class DspCrossfadeEngine {
         ));
       }
 
+      if (swapBass && tempoMatched && gridA != null && smartCuts) {
+        // The bass changing hands is a blend's drop, so it can be marked too.
+        final sound = blendSoundFor(_blendTurn);
+        if (sound != null && _drops.allows(sound, mood)) {
+          final loaded = await _loadDrop(sound, volume: kBlendDropVolume);
+          if (loaded != null) {
+            final now = (await deskA.clock())?.positionMs;
+            unawaited(_playDrop(runId, loaded, sound,
+                inMs: now == null
+                    ? crossfadeDurationMs / 2
+                    : gridA.barNearest(now, crossfadeDurationMs / 2,
+                        speed: speedA)));
+          }
+        }
+      }
+
       var elapsedMs = 0;
       var entry = 0.0;
       final stopwatch = Stopwatch()..start();
       while (blend && elapsedMs < crossfadeDurationMs) {
-        if (runId != _runId || !identical(_mixer.player, playerA)) {
+        if (!current()) {
+          final ended = runId == _runId && identical(_mixer.player, playerA);
+          // The old song ran out with the new one already up: carry on with
+          // the new one.
+          if (ended && elapsedMs > crossfadeDurationMs * 0.4) break;
           AppLogger.log('superseded mid-crossfade; abort', name: _logTag);
           return;
         }
         final t = elapsedMs / crossfadeDurationMs;
         if (t >= kNudgeUntil) held.over = true;
-        final gainA = _equalPowerFadeOut(t);
+        final gainA = fadeOut(t);
         // Let go of a held song gently, not at the level the fade is at.
         if (!held.silent) entry = math.min(1.0, entry + kEntryStep);
-        final gainB = _equalPowerFadeIn(t) * entry;
+        final gainB = fadeIn(t) * entry;
 
         // Awaiting prevents method-channel flooding and ensures
         // the native audio thread processes the gain changes
@@ -713,7 +956,12 @@ class DspCrossfadeEngine {
       // Snap the gains to their terminal values so the
       // listener doesn't notice any quantisation drift.
       await playerA.setVolume(0.0);
-      await playerB.setVolume(1.0);
+      if (blend) await playerB.setVolume(1.0);
+      // After a hard change the new song is ducked under the drop sound.
+      final ducking = !blend && sampler != null
+          ? _duck(() => runId == _runId, playerB,
+              (sampler.duration?.inMilliseconds ?? 2000) - dropSound!.leadMs)
+          : null;
 
       // CRITICAL: Unregister playerA from EqualizerService before
       // it is disposed by adoptPlayer. Without this, the EQ
@@ -763,6 +1011,7 @@ class DspCrossfadeEngine {
 
       await deskB.reset(rampMs: 300);
       await aligning;
+      await ducking;
 
       // 4.4 Linear tempo normalization. Ramp the rate from
       // `rate` back to 1.0 over 4 seconds, then snap to
@@ -784,6 +1033,9 @@ class DspCrossfadeEngine {
       rethrow;
     } finally {
       held.over = true;
+      unawaited(pauses?.cancel());
+      final t = teaser;
+      if (t != null) unawaited(_safeDisposePlayer(t));
       if (!swapped && sampler != null) {
         unawaited(sampler.dispose().catchError((_) {}));
       }
@@ -818,55 +1070,130 @@ class DspCrossfadeEngine {
   }
 
   /// The DJ cut: the next song runs silently while the scratch plays
-  /// over the outgoing song, which brakes and drops away like a record
-  /// being slowed by hand; then the next song slams in. Returns false if
-  /// the listener stepped in.
+  /// over the outgoing song, which drops away and then brakes like a record
+  /// being slowed by hand; then the next song slams in. The scratch is heard
+  /// [leadMs] after it is started. Returns false if the listener stepped in.
   Future<bool> _scratchCut(
-    int runId,
+    bool Function() current,
     AudioPlayer playerA,
     AudioPlayer playerB,
     AudioPlayer? scratch,
+    int leadMs,
     int scratchMs,
+    Future<void> Function() startB,
   ) async {
     final speed0 = playerA.speed;
     final pitch0 = playerA.pitch;
     if (scratch != null) unawaited(scratch.play());
     final sw = Stopwatch()..start();
-    while (sw.elapsedMilliseconds < scratchMs) {
-      if (runId != _runId || !identical(_mixer.player, playerA)) {
+    Future<bool>? started;
+    final dropMs = leadMs + scratchMs;
+    while (sw.elapsedMilliseconds < dropMs) {
+      if (sw.elapsedMilliseconds >= dropMs - _startLatencyMs - 60) {
+        started ??= startB().then((_) => true, onError: (_) => false);
+      }
+      if (!current()) {
         AppLogger.log('superseded mid-cut; abort', name: _logTag);
         try {
           await scratch?.stop();
         } catch (_) {}
         return false;
       }
-      final t = sw.elapsedMilliseconds / scratchMs;
+      final t = math.max(0, sw.elapsedMilliseconds - leadMs) / scratchMs;
+      // The song keeps its beat for the first half, so that the scratch is
+      // heard in time with it.
+      final brake = math.max(0.0, t * 2 - 1);
       try {
         await playerA.setVolume(1.0 - 0.8 * t);
-        await playerA.setSpeed(speed0 * (1.0 - 0.3 * t));
-        await playerA.setPitch(pitch0 * (1.0 - 0.3 * t));
+        if (brake > 0) {
+          await playerA.setSpeed(speed0 * (1.0 - 0.3 * brake));
+          await playerA.setPitch(pitch0 * (1.0 - 0.3 * brake));
+        }
       } catch (_) {}
-      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
     }
-    if (runId != _runId || !identical(_mixer.player, playerA)) return false;
+    started ??= startB().then((_) => true, onError: (_) => false);
+    if (!await started || !current()) return false;
     // The drop.
     await playerA.setVolume(0.0);
     await playerB.setVolume(1.0);
     return true;
   }
 
+  /// How far into the next song a rewind scratches it: on a bar line, a few
+  /// seconds in.
+  static double rewindAtMs(BeatGrid? grid, double? bpm) {
+    if (grid == null && (bpm == null || bpm <= 0)) return 4000;
+    final bar = 240000 / (grid?.bpm ?? bpm!);
+    var at = (grid?.barMs ?? 0) % bar;
+    while (at < 3000) {
+      at += bar;
+    }
+    return at;
+  }
+
+  /// The rewind: [teaser] plays the next song over the cut-off old one, is
+  /// scratched to its own beat at [teaseMs] and falls silent, and [playerB]
+  /// drops it again from the start. Returns false if the listener stepped in.
+  Future<bool> _rewindDrop(
+    int runId,
+    bool Function() current,
+    AudioPlayer playerA,
+    AudioPlayer playerB,
+    AudioPlayer teaser,
+    double teaseMs,
+    double? bpm,
+    Future<void> Function() startB,
+    AudioPlayer? sampler,
+    DropSound? dropSound,
+  ) async {
+    unawaited(teaser.play());
+    final desk = DjChannel(teaser);
+    await teaser.playerStateStream
+        .firstWhere(
+            (st) => st.playing && st.processingState == ProcessingState.ready)
+        .timeout(const Duration(seconds: 8));
+    await Future<void>.delayed(
+        Duration(milliseconds: math.max(0, _startLatencyMs.round() - 60)));
+    for (var v = 0.75; v >= 0; v -= 0.25) {
+      if (!current()) return false;
+      await playerA.setVolume(v);
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+    // The position settles shortly after playback starts.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!current()) return false;
+    final at = (await desk.clock())?.positionMs ??
+        teaser.position.inMilliseconds.toDouble();
+    final since = Stopwatch()..start();
+    final inMs = math.max(600.0, teaseMs - at);
+    final scratchMs = ScratchSynth.lengthMs(bpm);
+    unawaited(desk.scratch(
+        inMs: inMs, scratchMs: scratchMs, beats: ScratchSynth.timing(bpm).beats));
+    AppLogger.log('rewind: scratching in ${inMs.round()}ms', name: _logTag);
+    final dropMs = (inMs + scratchMs).round();
+    if (sampler != null) {
+      unawaited(_playDrop(runId, sampler, dropSound!, inMs: dropMs.toDouble()));
+    }
+    while (since.elapsedMilliseconds < dropMs - _startLatencyMs - 60) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      if (!current()) return false;
+    }
+    await startB();
+    if (!current()) return false;
+    return _exitDrop(current, playerB, since, dropMs, 0);
+  }
+
   /// The drop after an exit: the next song starts silently and comes up at [dropMs]
   /// on [since], the moment the outgoing song is natively cut to its effect.
   /// Returns once that has faded, or false if the listener stepped in.
   Future<bool> _exitDrop(
-    int runId,
-    AudioPlayer playerA,
+    bool Function() current,
     AudioPlayer playerB,
     Stopwatch since,
     int dropMs,
     int tailMs,
   ) async {
-    bool current() => runId == _runId && identical(_mixer.player, playerA);
     final wait = dropMs - since.elapsedMilliseconds;
     if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
     if (!current()) return false;
@@ -880,12 +1207,38 @@ class DspCrossfadeEngine {
     return true;
   }
 
-  Future<AudioPlayer?> _loadDrop(DropSound sound) async {
+  /// Turns [player] down for about [ms] while a drop sound plays over it,
+  /// then brings it back up.
+  Future<void> _duck(
+      bool Function() keep, AudioPlayer player, int ms) async {
+    const upMs = 500;
+    final sw = Stopwatch()..start();
+    try {
+      await player.setVolume(kDuck);
+      while (sw.elapsedMilliseconds < ms) {
+        if (!keep()) return;
+        final up = (sw.elapsedMilliseconds - (ms - upMs)) / upMs;
+        if (up > 0) {
+          await player.setVolume(kDuck + (1 - kDuck) * math.min(1.0, up));
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+      await player.setVolume(1.0);
+    } catch (_) {}
+  }
+
+  /// What marks the bass changing hands in a blend: a riser into every
+  /// third one.
+  static DropSound? blendSoundFor(int turn) =>
+      turn % 3 == 1 ? DropSound.riser : null;
+
+  Future<AudioPlayer?> _loadDrop(DropSound sound,
+      {double volume = kDropVolume}) async {
     final player = AudioPlayer();
     try {
       final file = await DropSynth.fileFor(sound, await getTemporaryDirectory());
       await player.setFilePath(file.path);
-      await player.setVolume(kDropVolume);
+      await player.setVolume(volume);
       return player;
     } catch (e) {
       // The change still happens, just without the sound.
@@ -899,17 +1252,19 @@ class DspCrossfadeEngine {
   /// player go. Stops early if the listener steps in.
   Future<void> _playDrop(int runId, AudioPlayer player, DropSound sound,
       {required double inMs}) async {
+    bool going() => runId == _runId;
     try {
       final wait = (inMs - sound.leadMs - _startLatencyMs).round();
       if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
-      if (runId != _runId) return;
+      if (!going()) return;
       AppLogger.log('drop sound: ${sound.name}', name: _logTag);
+      _drops.played(sound);
       unawaited(player.play().catchError((_) {}));
       final length = player.duration?.inMilliseconds ?? 2000;
       final playing = Stopwatch()..start();
       while (playing.elapsedMilliseconds < length + _startLatencyMs + 200) {
         await Future<void>.delayed(const Duration(milliseconds: 50));
-        if (runId != _runId) return;
+        if (!going()) return;
       }
     } catch (e) {
       AppLogger.log('drop sound stopped: $e', name: _logTag);
@@ -1037,8 +1392,8 @@ class DspCrossfadeEngine {
   }
 
   /// Times an exit so the next song drops on a bar line. An echo or a wash
-  /// takes one bar of the outgoing song (half a bar when time is short) and
-  /// then fades; a backspin takes two beats and leaves nothing behind. Null
+  /// takes two bars of the outgoing song (less when time is short) and then
+  /// fades; a backspin takes four beats and leaves nothing behind. Null
   /// when the outgoing song ends too soon, or an echo has no tempo.
   static ExitPlan? planExit({
     required TransitionStyle style,
@@ -1054,11 +1409,11 @@ class DspCrossfadeEngine {
     final delay = 0.75 * beat;
     final tail = switch (style) {
       TransitionStyle.backspin => 150.0,
-      TransitionStyle.reverbWash => 3000.0,
-      _ => math.min(6 * delay, 3000.0),
+      TransitionStyle.reverbWash => 6000.0,
+      _ => math.min(12 * delay, 6000.0),
     };
     final captures =
-        spin ? [(2 * beat).clamp(700.0, 1100.0)] : [bar, bar / 2];
+        spin ? [(4 * beat).clamp(1400.0, 2200.0)] : [2 * bar, bar, bar / 2];
     final notice = spin ? kSpinNoticeMs : 0.0;
     for (final capture in captures) {
       final start = notice + (untilBarMs - capture - notice) % bar;
@@ -1094,17 +1449,24 @@ class DspCrossfadeEngine {
   }
 
   /// Time left in [player]'s current song, when known.
-  static int? _remainingMs(AudioPlayer player) {
-    final d = player.duration;
+  static int? _remainingMs(AudioPlayer player, [int? musicEndMs]) {
+    final d = player.duration?.inMilliseconds;
     if (d == null) return null;
-    return d.inMilliseconds - player.position.inMilliseconds;
+    return math.min(d, musicEndMs ?? d) - player.position.inMilliseconds;
   }
 
   /// Leaves this much of the outgoing song after the crossfade.
   static const int kEndMarginMs = 600;
 
-  /// The crossfade length that fits: the requested length (3–10 s),
+  /// The crossfade length that fits: the requested length (3–20 s),
   /// shortened so it ends before the outgoing song does.
+  /// How long a blend should be. [lined] songs keep time with each other, so
+  /// they can run together for long.
+  static int blendLengthMs({required bool lined, int? requestedMs}) {
+    final most = lined ? kCrossfadeDuration.inMilliseconds : kLooseBlendMs;
+    return requestedMs == null ? most : math.min(most, requestedMs);
+  }
+
   static int fitCrossfadeMs({required int requestedMs, required int? remainingMs}) {
     var ms = requestedMs.clamp(3000, kCrossfadeDuration.inMilliseconds);
     if (remainingMs != null) {
@@ -1132,22 +1494,24 @@ class DspCrossfadeEngine {
     return raw.clamp(kRateMin, kRateMax);
   }
 
-  /// Spec §4.2:
-  ///   Gain_A(t) = cos(t * π/2)   (fading out)
-  ///   Gain_B(t) = sin(t * π/2)   (fading in)
-  ///
-  /// At t=0: A=cos(0)=1, B=sin(0)=0 (full A, silent B).
-  /// At t=1: A=cos(π/2)=0, B=sin(π/2)=1 (silent A, full B).
-  /// At t=0.5: A=B=1/√2 ≈ 0.7071 (the equal-power midpoint —
-  /// the key property the spec calls out: A² + B² = 1 at every
-  /// t, so the perceived acoustic energy is preserved).
-  static double _equalPowerFadeOut(double t) {
-    return math.cos(t * math.pi / 2.0);
+  /// The old song's level through a blend. It holds nearly full until the
+  /// new one is well established, so both are clearly heard together, and
+  /// then goes.
+  static double fadeOut(double t) => fadeIn(1 - t);
+
+  /// The new song's level through a blend: up to [kTogether] in the first
+  /// third, level with the old song through the middle, then full.
+  static double fadeIn(double t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    if (t < 0.35) return kTogether * math.sin(t / 0.35 * math.pi / 2);
+    if (t < 0.65) return kTogether;
+    return kTogether + (1 - kTogether) * (t - 0.65) / 0.35;
   }
 
-  static double _equalPowerFadeIn(double t) {
-    return math.sin(t * math.pi / 2.0);
-  }
+  /// How loud each song is while both play. Their basses never play at once,
+  /// which leaves room for them to be this loud.
+  static const double kTogether = 0.85;
 
   /// Spec §4.3: bar-quantized delay.
   ///   barDurationMs = (60000.0 / currentBpm) * 4

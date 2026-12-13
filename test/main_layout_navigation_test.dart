@@ -1,3 +1,6 @@
+import 'package:zyp_music/core/services/artist_pages.dart';
+import 'package:zyp_music/core/services/song_lists.dart';
+import 'package:zyp_music/presentation/providers/discovery_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -181,7 +184,6 @@ void main() {
     tester.view.physicalSize = const Size(480, 844);
     tester.view.devicePixelRatio = 1.0;
     Hive.init('/tmp/zyp_test_hive');
-    // A chosen country, or Home opens its country picker over everything.
     SharedPreferences.setMockInitialValues({'preferredGl': 'GH'});
     final settings = SettingsProvider();
     await settings.load();
@@ -217,6 +219,17 @@ void main() {
             playlistProvider: context.read<PlaylistProvider>(),
           )),
           ChangeNotifierProvider(create: (_) => HybridCacheService()),
+          ChangeNotifierProvider(create: (_) => DiscoveryProvider(
+            pages: ArtistPages(YoutubeRemoteDataSource()),
+            lists: SongLists(YoutubeRemoteDataSource(), isAfrican: (_) async => true),
+            plays: () async => [],
+            followed: () => [],
+            pickedGenres: () => [],
+            chartArtists: () => [],
+            region: () => 'GH',
+            genresOf: (_) async => [],
+            countryOf: (_) async => null,
+          )),
         ],
         child: const MaterialApp(home: MainLayout()),
       ),

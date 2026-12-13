@@ -14,7 +14,6 @@ import 'app.dart';
 import 'core/utils/app_logger.dart';
 import 'domain/entities/video.dart';
 import 'data/datasources/local/playlist_database.dart';
-import 'data/datasources/remote/musicbrainz_datasource.dart';
 import 'data/datasources/remote/youtube_remote_datasource.dart';
 import 'data/datasources/remote/lyrics_remote_datasource.dart';
 import 'data/repositories/audio_repository_impl.dart';
@@ -121,7 +120,6 @@ Future<void> main() async {
   // dictionary would silently produce empty normalized lists.
   // Spec 2B: load the proximity matrix before any score()
   // call, same reasoning.
-  final musicBrainz = MusicBrainzDataSource();
   final genreNormalization = GenreNormalizationService();
   await genreNormalization.initialize();
   final genreProximityGraph = GenreProximityGraph();
@@ -136,24 +134,24 @@ Future<void> main() async {
   // Fire-and-forget: pull latest genre/country matrices from CDN
   // (silent no-op if the weekly throttle hasn't expired).
 
-  final genreEnrichment = GenreEnrichmentService(
-    mb: musicBrainz,
-    db: localDatabase,
-    normalization: genreNormalization,
-  );
+  final genreEnrichment = GenreEnrichmentService(db: localDatabase);
   await genreEnrichment.initialize();
 
   // Artists the matrix doesn't know are looked up as they play, kept here
   // and suggested to the shared matrix.
+  String genreOf(String g) => ArtistLearner.normalizeGenreWith(
+        g,
+        table: genreNormalization.normalize,
+        knownGenres: genreProximityGraph.knownGenres,
+      );
+  final artistLookup =
+      ArtistLookup(genreOf: genreOf, curated: genreEnrichment.curated);
   final artistLearner = ArtistLearner(
     prefs: await SharedPreferences.getInstance(),
-    matrixKnows: genreEnrichment.containsArtist,
+    matrixKnows: genreEnrichment.isCurated,
     mergeIntoMatrix: genreEnrichment.addLearned,
-    normalizeGenre: (g) => ArtistLearner.normalizeGenreWith(
-      g,
-      table: genreNormalization.normalize,
-      knownGenres: genreProximityGraph.knownGenres,
-    ),
+    normalizeGenre: genreOf,
+    lookup: artistLookup,
   )..start();
 
   // Fire-and-forget: pull the latest matrix from the CDN once a day and,
@@ -184,6 +182,7 @@ Future<void> main() async {
     final authService = AuthService();
     final remoteDataSource = YoutubeRemoteDataSource(authService: authService);
     await remoteDataSource.init();
+    artistLookup.similarArtists = remoteDataSource.similarArtists;
 
     final audioHandler = await AudioService.init(
       builder: () => MusicAudioHandler(),
@@ -308,15 +307,13 @@ Future<void> main() async {
       remoteDataSource.setGl(gl);
     }
 
-    // Listen for region changes at runtime — update YTMusic's gl
-    // and refresh the home feed whenever the user picks a new country.
+    // Listen for region changes at runtime and update YTMusic's gl.
     var region = settingsProvider.preferredGl;
     settingsProvider.addListener(() {
       final gl = settingsProvider.preferredGl;
       if (gl != null && gl != region) {
         region = gl;
         remoteDataSource.setGl(gl);
-        homeFeedProvider.refreshYTMusicHome();
         countryBonus.preferredFallbackGl = gl;
         print('[CountryBonusService] Fallback region updated in real-time to: $gl');
       }
@@ -449,8 +446,8 @@ Future<void> main() async {
       player: audioHandler.player,
       sourceBuilder: (track) => audioRepository.buildAudioSource(track),
       nextTrackResolver: (current) => routingService.resolveNext(
-        baseMode: queueManager.baseMode,
-        smartMode: queueManager.smartMode,
+        mode: queueManager.mode,
+        mix: queueManager.smartDj,
         current: current,
         recentIds: const <String>{},
         // Spec 2G Fix #5: the gapless mixer's 15-second
@@ -479,6 +476,7 @@ Future<void> main() async {
       mixer: mixer,
       audioHandler: audioHandler,
       db: localDatabase,
+      genresOf: routingService.genresOf,
     );
     dspEngine.start();
 

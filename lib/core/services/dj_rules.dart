@@ -47,7 +47,7 @@ class DjAnchor {
       );
 }
 
-/// Picks the next song for Similar, Smart DJ, Same artist and Deep cuts.
+/// Picks the next song for Similar, Same artist and Deep cuts.
 ///
 /// Every pick is measured against the session [anchor], which only the
 /// listener sets (by starting a song, picking one from the queue or
@@ -67,10 +67,6 @@ class DjAnchor {
 ///
 /// Per mode:
 ///  - Similar: genre closeness of 0.55 to the anchor, same world region.
-///  - Smart DJ: 0.40 to the anchor and 0.30 to the song before; tempo,
-///    energy and era close to the anchor and the last few songs, with
-///    energy never more than 0.35 from the anchor's. One pick in ten may
-///    leave the region, never the genre.
 ///  - Same artist: only songs crediting the anchor's artist; nearer years
 ///    first.
 ///  - Deep cuts: 0.55 to the anchor, from artists not in the listening
@@ -78,6 +74,10 @@ class DjAnchor {
 ///
 /// The limits never relax into other genres: when nothing passes, [pick]
 /// returns null.
+///
+/// Smart DJ doesn't pick songs. With it on, the best few songs the mode
+/// accepts are ranked by how well they mix out of the song before
+/// ([bestToMix]); it never adds one the mode would refuse.
 class AnchoredDj {
   AnchoredDj({
     required this.proximity,
@@ -97,12 +97,8 @@ class AnchoredDj {
   static const int artistCooldown = 10;
   static const int rotationCap = 2;
   static const int rotationUnique = 10;
-  static const double regionLeave = 0.10;
-  static const int markovWindow = 3;
   static const int topK = 5;
   static const double sameRegion = 0.85;
-  static const double minFlowGenre = 0.30;
-  static const double maxEnergyJump = 0.35;
   static const int unverifiedRadioDepth = 25;
   static const double unverifiedDiscount = 0.5;
 
@@ -213,7 +209,8 @@ class AnchoredDj {
   /// [previous] is the song the pick will follow. [anchorRadio] holds the
   /// ids on the anchor's own radio, in order: the only place an unknown
   /// artist is taken from. [familiarArtists] are lead artists from the
-  /// listening history (for Deep cuts).
+  /// listening history (for Deep cuts). With [mix], the best of the accepted
+  /// songs to mix out of [previous] is taken.
   Track? pick({
     required AutoDJMode mode,
     required List<Track> candidates,
@@ -222,6 +219,7 @@ class AnchoredDj {
     DjFeatures? Function(String id)? featuresOf,
     Set<String> familiarArtists = const <String>{},
     List<String> anchorRadio = const <String>[],
+    bool mix = false,
   }) {
     if (mode == AutoDJMode.off) return null;
     final features = featuresOf ?? (_) => null;
@@ -248,25 +246,11 @@ class AnchoredDj {
     anchor = a;
     final anchorTrack = a.track;
 
-    final leave = mode == AutoDJMode.smartDj && _random.nextDouble() < regionLeave;
     final anchorCredits = credits(anchorTrack.author);
     final anchorLead = leadArtist(anchorTrack.author);
     final previousLead = leadArtist(previous.author);
     final previousGenres = profileOf(previous).genres;
     final previousUnverified = previous.id != anchorTrack.id && previousGenres.isEmpty;
-
-    // Tempo and energy to aim for: the anchor's, blended with the last few songs'.
-    final aimed = <DjFeatures>[
-      if (a.features != null) a.features!,
-      for (final t in _recent.take(markovWindow))
-        if (features(t.id) != null) features(t.id)!,
-    ];
-    final bpms = aimed.map((f) => f.bpm).whereType<double>().where((b) => b > 0).toList();
-    final energies = aimed.map((f) => f.energy).whereType<double>().toList();
-    final targetBpm = bpms.isEmpty ? null : bpms.reduce((x, y) => x + y) / bpms.length;
-    final targetEnergy =
-        energies.isEmpty ? null : energies.reduce((x, y) => x + y) / energies.length;
-    final anchorEnergy = a.features?.energy;
 
     final heard = <String>{
       songKey(anchorTrack),
@@ -285,7 +269,7 @@ class AnchoredDj {
 
       if (sameArtist) {
         // Search also returns covers and namesakes: keep only real credits.
-        if (credits(t.author).intersection(anchorCredits).isEmpty && artist != anchorLead) {
+        if (credits(t.author).intersection(anchorCredits).isEmpty) {
           continue;
         }
         final s = 1.0 / (1.0 + rank * 0.04) * yearBonus(a.year, t.year);
@@ -301,16 +285,13 @@ class AnchoredDj {
       if (verified) {
         final toAnchor = proximity(a.genres, profile.genres);
         if (toAnchor < minGenre(mode)) continue;
-        if (mode == AutoDJMode.smartDj && previousGenres.isNotEmpty) {
-          if (proximity(previousGenres, profile.genres) < minFlowGenre) continue;
-        }
         score *= toAnchor;
         if (mode != AutoDJMode.deepCuts &&
             outOfEra(anchorGenres: a.genres, anchorYear: a.year, genres: profile.genres, year: t.year)) {
           continue;
         }
         final region = regionScore(a.country, profile.country);
-        if (region < sameRegion && !leave) continue;
+        if (region < sameRegion) continue;
         score *= region;
       } else {
         // Unknown artist: trust only the anchor's own radio, near its top,
@@ -328,18 +309,6 @@ class AnchoredDj {
         if (familiarArtists.contains(artist) || artist == anchorLead) continue;
       }
 
-      if (mode == AutoDJMode.smartDj) {
-        score *= max(yearBonus(a.year, t.year), 0.4);
-        final f = features(t.id);
-        if (targetBpm != null && f?.bpm != null && f!.bpm! > 0) {
-          score *= tempoCloseness(targetBpm, f.bpm!);
-        }
-        final e = f?.energy;
-        if (e != null) {
-          if (anchorEnergy != null && (anchorEnergy - e).abs() > maxEnergyJump) continue;
-          if (targetEnergy != null) score *= max(1.0 - (targetEnergy - e).abs(), 0.3);
-        }
-      }
       scored.add(MapEntry(t, score));
     }
 
@@ -347,6 +316,10 @@ class AnchoredDj {
     scored.sort((x, y) => y.value.compareTo(x.value));
     // Roulette over the best few, so one anchor doesn't always lead to one song.
     final top = scored.take(topK).toList();
+    if (mix) {
+      return bestToMix([for (final e in top) e.key], previous: previous, featuresOf: features) ??
+          top.first.key;
+    }
     var roll = _random.nextDouble() * top.fold<double>(0, (s, e) => s + e.value);
     for (final e in top) {
       roll -= e.value;
@@ -361,17 +334,51 @@ class AnchoredDj {
       case AutoDJMode.similarSongs:
       case AutoDJMode.deepCuts:
         return 0.55;
-      case AutoDJMode.smartDj:
-        return 0.40;
       default:
         return 0.0;
     }
   }
 
+  /// Of [songs] (best first), the one whose tempo and energy are closest to
+  /// [previous]. Null when [previous] or every song is unmeasured, or none
+  /// comes close: the mode's own favourite should play then, and the change
+  /// is made with a cut or an echo instead of a blend.
+  static Track? bestToMix(
+    List<Track> songs, {
+    required Track previous,
+    required DjFeatures? Function(String id) featuresOf,
+  }) {
+    final from = featuresOf(previous.id);
+    if (from == null) return null;
+    Track? best;
+    var bestFit = minMixFit;
+    for (final t in songs) {
+      final f = featuresOf(t.id);
+      if (f == null) continue;
+      final fit = mixFit(from, f);
+      if (fit > bestFit) {
+        best = t;
+        bestFit = fit;
+      }
+    }
+    return best;
+  }
+
+  static const double minMixFit = 0.45;
+
+  /// How well a song measured [b] follows one measured [a], 0..1.
+  static double mixFit(DjFeatures a, DjFeatures b) {
+    final tempoA = a.bpm ?? 0, tempoB = b.bpm ?? 0;
+    final tempo = tempoA > 0 && tempoB > 0 ? tempoCloseness(tempoA, tempoB) : 0.5;
+    final ea = a.energy, eb = b.energy;
+    final energy = ea != null && eb != null ? max(1.0 - (ea - eb).abs(), 0.3) : 0.7;
+    return tempo * energy;
+  }
+
   static String norm(String? s) => (s ?? '').trim().toLowerCase();
 
   static final RegExp _creditSplit = RegExp(
-    r'\s*(?:,|&|\+|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b)\s*',
+    r'\s*(?:,|&|\+|/|(?<=\s)x(?=\s)|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b)\s*',
     caseSensitive: false,
   );
 
@@ -479,70 +486,5 @@ class AnchoredDj {
     if (counts.isEmpty) return null;
     final best = counts.entries.reduce((x, y) => y.value > x.value ? y : x);
     return best.value >= 2 ? best.key : null;
-  }
-}
-
-/// Builds a mood card's mix from each chosen artist's own songs.
-class MoodMix {
-  static const int perArtist = 3;
-  static const int maxSongs = 30;
-
-  /// [songs] are search results for each of [artists]. Only songs credited
-  /// to that artist are kept (search also returns covers, tributes and
-  /// namesakes), edits and long mixes are left out, and the artists take
-  /// turns so no two songs by one artist play back to back.
-  static List<Track> build(List<String> artists, Map<String, List<Track>> songs) {
-    final seen = <String>{};
-    final perArtistLists = <List<Track>>[];
-    for (final a in artists) {
-      final name = AnchoredDj.norm(a);
-      final probe = Track(id: '', title: '', author: a);
-      final kept = (songs[a] ?? const <Track>[])
-          .where((t) =>
-              AnchoredDj.credits(t.author).contains(name) &&
-              !AnchoredDj.isJunk(t, probe) &&
-              seen.add(t.id))
-          .take(perArtist)
-          .toList();
-      if (kept.isNotEmpty) perArtistLists.add(kept);
-    }
-    final out = <Track>[];
-    var round = 0;
-    while (out.length < maxSongs && perArtistLists.any((l) => round < l.length)) {
-      for (final l in perArtistLists) {
-        if (round < l.length && out.length < maxSongs) out.add(l[round]);
-      }
-      round++;
-    }
-    return out;
-  }
-
-  /// Matrix artists filed under any of [genres] (and, when given, from one
-  /// of [countries]), shuffled, plus any [named] artists first; at most
-  /// [limit].
-  static List<String> pickArtists({
-    required Iterable<({String name, String? country, List<String> genres})> matrix,
-    List<String> genres = const <String>[],
-    List<String> countries = const <String>[],
-    List<String> named = const <String>[],
-    int limit = 10,
-    Random? random,
-  }) {
-    final wanted = genres.map(AnchoredDj.norm).toSet();
-    final where = countries.map((c) => c.toUpperCase()).toSet();
-    final pool = matrix
-        .where((a) =>
-            a.genres.any((g) => wanted.contains(AnchoredDj.norm(g))) &&
-            (where.isEmpty || (a.country != null && where.contains(a.country))))
-        .map((a) => a.name)
-        .toList()
-      ..shuffle(random ?? Random());
-    final out = <String>[];
-    final seen = <String>{};
-    for (final n in [...named, ...pool]) {
-      if (out.length >= limit) break;
-      if (seen.add(AnchoredDj.norm(n))) out.add(n);
-    }
-    return out;
   }
 }

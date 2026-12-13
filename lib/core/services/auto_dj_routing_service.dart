@@ -281,13 +281,9 @@ class AutoDjRoutingService {
   final Future<int?> Function(String albumId)? _albumYearResolver;
   final Map<String, int> _albumYearCache = <String, int>{};
 
-  /// Last genre that was successfully resolved by a Similar Songs seed.
-  /// Used as a fallback when [_sessionAnchorGenre] is null.
-  String? _similarGenreContext;
-
   // ---- Loophole-fix: session anchor -----------------------------------
   // Auto-queued tracks used to be able to drift the operating genre by
-  // updating [_similarGenreContext] on every resolveNext. The session
+  // updating it on every resolveNext. The session
   // anchor is now the ONLY source of truth for the operating
   // genre/country; it locks when the user *manually* plays a track
   // (or toggles AutoDJ with a current track) and stays pinned until
@@ -315,6 +311,9 @@ class AutoDjRoutingService {
   // generation token so a fresh session anchor invalidates stale
   // buffered picks.
   final Queue<_ScoredTrack> _validatedBuffer = Queue<_ScoredTrack>();
+
+  /// Smart DJ is on: choose among a mode's best songs by how they mix.
+  bool _mix = false;
   int _bufferGeneration = 0;
   static const int _validatedBufferSize = 8;
   static const int _validatedBufferRefillThreshold = 4;
@@ -714,7 +713,8 @@ class AutoDjRoutingService {
     if (author == null) return null;
     final trimmed = author.trim();
     if (trimmed.isEmpty) return null;
-    return normalise(trimmed);
+    final key = artistKey(trimmed);
+    return key.isEmpty ? null : key;
   }
 
   /// Returns true when [t] is a compilation / mix / non-track content
@@ -944,14 +944,6 @@ void notifyHistoryRowCommitted() {
     List<String> get sessionAnchorSubGenres =>
         List<String>.unmodifiable(_sessionAnchorSubGenres);
 
-    /// Sets the genre context for Similar Songs mode. Called by
-  /// [PlayerProvider] after a user-initiated enrichment completes so
-  /// the engine can keep routing even when subsequent auto-queued
-  /// tracks aren't in the enrichment matrix.
-  void setGenreContext(String genre) {
-    _similarGenreContext = genre;
-  }
-
   /// Loophole-fix: locks the session anchor — the ONLY source of
   /// truth for the operating genre/country during AutoDJ.
   /// Auto-queued tracks can no longer overwrite this; only a fresh
@@ -1025,24 +1017,9 @@ void lockSessionAnchor(
         }
       }
 
-      // ----------------------------------------------------------------------
-      // BUGFIX: the previous version computed `anchorGenre` into a
-      // local and used it to update `_similarGenreContext` — but
-      // NEVER assigned it to the `_sessionAnchorGenre` field. The
-      // effect was that Smart DJ's `_sessionAnchorGenre ??`
-      // fallbacks always saw `null`, even for tracks with real
-      // genres. This is the long-standing root cause of the
-      // "Seed has no usable genre" log the user has been seeing.
-      // ----------------------------------------------------------------------
       _sessionAnchorGenre = anchorGenre;
       _sessionAnchorCountry = anchorCountry;
       _sessionAnchorSubGenres = anchorSubGenres;
-
-      // Also promote to the legacy context so Smart DJ / Same Genre
-      // modes that still read [_similarGenreContext] stay in sync.
-      if (anchorGenre != null) {
-        _similarGenreContext = anchorGenre;
-      }
 
       // Bump the buffer generation token so any stale buffered
       // candidates from the previous anchor are rejected on pop.
@@ -1059,6 +1036,41 @@ void lockSessionAnchor(
         name: _logTag,
       );
     }
+
+  /// [artist]'s genre was just learned. When the session is about them and
+  /// had no genre, or they were asked about, it gets its genre and country
+  /// now. Returns whether it changed.
+  bool applyArtistLookup(String artist) {
+    final anchor = _dj.anchor;
+    if (anchor == null) return false;
+    final key = artistKey(artist);
+    if (artistKey(anchor.track.author) != key &&
+        artistKey(leadArtist(anchor.track.author)) != key) {
+      return false;
+    }
+    final known = _genreEnrichment?.readMatrixFor(anchor.track);
+    if (known == null || known.genre == _sessionAnchorGenre) return false;
+    lockSessionAnchor(anchor.track);
+    return true;
+  }
+
+  /// Whether [t] still belongs in the session under [mode]. Songs by artists
+  /// nobody has filed are given the benefit of the doubt.
+  Future<bool> fitsSession(Track t, AutoDJMode mode) async {
+    final anchor = _dj.anchor;
+    if (anchor == null || anchor.genres.isEmpty) return true;
+    if (mode == AutoDJMode.shuffleLibrary || mode == AutoDJMode.sameArtist) {
+      return true;
+    }
+    final p = (await _profilesFor([t]))[AnchoredDj.leadArtist(t.author)] ??
+        DjProfile.unknown;
+    if (mode == AutoDJMode.countryTour) {
+      return anchor.country == null || p.country == null || p.country == anchor.country;
+    }
+    if (!p.isKnown || mode == AutoDJMode.timeTravel) return true;
+    return _bestGraphProximity(anchor.genres, p.genres) >=
+        AnchoredDj.minGenre(AutoDJMode.similarSongs);
+  }
 
   /// Disarms the session anchor and clears all session-scoped
   /// rotation counters. Called when AutoDJ is toggled off.
@@ -1137,9 +1149,12 @@ void lockSessionAnchor(
   /// loads a new track via a tile tap, context menu, search
   /// selection, or playlist open while Auto DJ is armed.
   ///
-  /// The re-anchor is intentionally lightweight:
+  /// The re-anchor:
   ///
   ///   * Records [newTrack] as the new seed for telemetry.
+  ///   * Locks the session anchor to it. The queue starts filling before
+  ///     the song plays, so waiting for playback to lock it would pick
+  ///     those songs for the previous session.
   ///   * Logs the artist / genre fingerprint of the new seed so the
   ///     routing post-mortem makes it clear which manual swap
   ///     triggered the next batch of recommendations.
@@ -1161,6 +1176,7 @@ void lockSessionAnchor(
       'genre=${newTrack.genre ?? 'Unknown'}',
       name: _logTag,
     );
+    lockSessionAnchor(newTrack);
   }
 
   /// Public entry point. Routes the request through the per-mode
@@ -1178,30 +1194,20 @@ void lockSessionAnchor(
   /// immediate last track). Modes other than Same-Genre ignore
   /// the parameter. Callers MUST pass an immutable list (the
   /// routing service does not mutate it).
+  ///
+  /// With [mix] (Smart DJ on), the song that mixes best out of [current] is
+  /// taken from the few best the mode accepts.
   Future<Track?> resolveNext({
     required Track current,
-    AutoDJMode? baseMode,
-    AutoDJMode? smartMode,
-    AutoDJMode? mode,
+    required AutoDJMode mode,
+    bool mix = false,
     required Set<String> recentIds,
     List<Track> history = const <Track>[],
   }) async {
-    final actualBaseMode = baseMode ??
-        (mode != null &&
-                (mode == AutoDJMode.shuffleLibrary ||
-                    mode == AutoDJMode.similarSongs ||
-                    mode == AutoDJMode.sameGenre ||
-                    mode == AutoDJMode.sameArtist)
-            ? mode
-            : AutoDJMode.off);
-    final actualSmartMode = smartMode ??
-        (mode != null && mode == AutoDJMode.smartDj
-            ? mode
-            : AutoDJMode.off);
-
+    _mix = mix;
     final exclude = <String>{...recentIds, current.id};
     AppLogger.log(
-      'resolveNext baseMode=${actualBaseMode.name} smartMode=${actualSmartMode.name} current=${current.id} '
+      'resolveNext mode=${mode.name} mix=$mix current=${current.id} '
       'exclude.size=${exclude.length} history.size=${history.length}',
       name: _logTag,
     );
@@ -1245,11 +1251,7 @@ void lockSessionAnchor(
 
     try {
       AppLogger.log('[AutoDJEngine] resolveNext current track: "${current.title}" year: ${current.year ?? "null"}', name: _logTag);
-      // If smartMode is active, we route to smart logic, but tell it to filter its
-      // candidate pool based on the baseMode.
-      final activeMode = actualSmartMode != AutoDJMode.off ? actualSmartMode : actualBaseMode;
-
-      switch (activeMode) {
+      switch (mode) {
         case AutoDJMode.off:
           return null;
 
@@ -1265,13 +1267,6 @@ void lockSessionAnchor(
 
         case AutoDJMode.sameArtist:
           return _markPick(await _anchoredPick(AutoDJMode.sameArtist, current, exclude));
-
-case AutoDJMode.smartDj:
-          // Smart DJ over Same artist keeps to the artist; otherwise Smart DJ's own rules.
-          return _markPick(await _anchoredPick(
-              actualBaseMode == AutoDJMode.sameArtist ? AutoDJMode.sameArtist : AutoDJMode.smartDj,
-              current,
-              exclude));
 
         case AutoDJMode.timeTravel:
           return _markPick(await _timeTravel(current, exclude, history, bypassCountryLock));
@@ -1405,23 +1400,25 @@ case AutoDJMode.smartDj:
       AppLogger.log('Shuffle Library: Generated new block: ${_currentBlockTrackIds.length} tracks', name: _logTag);
     }
 
-    String? pickedId;
-    for (final id in _currentBlockTrackIds) {
-      if (!exclude.contains(id) && allIds.contains(id)) {
-        pickedId = id;
-        break;
-      }
+    Future<String?> fromBlock() async {
+      final ok = allIds.toSet();
+      final ids = _currentBlockTrackIds
+          .where((id) => !exclude.contains(id) && ok.contains(id))
+          .take(_mix ? 5 : 1)
+          .toList();
+      if (ids.length < 2) return ids.firstOrNull;
+      final songs = [
+        for (final id in ids) blockSource.firstWhere((t) => t.id == id)
+      ];
+      return (await _bestToMix(songs, current))?.id ?? ids.first;
     }
+
+    String? pickedId = await fromBlock();
 
     if (pickedId == null) {
       _generateNextBlock(allIds);
       AppLogger.log('Shuffle Library: Current block exhausted or excluded, regenerated next block: ${_currentBlockTrackIds.length} tracks', name: _logTag);
-      for (final id in _currentBlockTrackIds) {
-        if (!exclude.contains(id) && allIds.contains(id)) {
-          pickedId = id;
-          break;
-        }
-      }
+      pickedId = await fromBlock();
     }
 
     if (pickedId == null) {
@@ -1495,7 +1492,7 @@ case AutoDJMode.smartDj:
   }
 
   // ---------------------------------------------------------------------------
-  // Anchored modes: Similar, Smart DJ, Same artist, Deep cuts
+  // Anchored modes: Similar, Same artist, Deep cuts
   // ---------------------------------------------------------------------------
 
   /// Runs a mode's own picker, passing over songs from another era than
@@ -1557,7 +1554,7 @@ case AutoDJMode.smartDj:
       ...subGenres.where((g) => !_isUnknownGenre(g)),
     ];
     if (genres.isEmpty) {
-      final pick = _genreEnrichment?.readMatrixFor(_leadProbe(track));
+      final pick = _genreEnrichment?.readMatrixFor(track);
       if (pick != null) genres.addAll(pick.allGenres);
       country ??= pick?.country;
     }
@@ -1583,17 +1580,10 @@ case AutoDJMode.smartDj:
     }
   }
 
-  /// [t] with only its lead artist, for matrix and cache lookups
-  /// ("Burna Boy & Ed Sheeran" → "Burna Boy").
-  Track _leadProbe(Track t) {
-    final author = t.author ?? '';
-    final cleaned = author.replaceAll(RegExp(r'\s*-\s*topic\s*$', caseSensitive: false), '');
-    final lead = cleaned.split(RegExp(
-      r'\s*(?:,|&|\+|/|\bx\b|\bfeat\.?|\bft\.?|\bfeaturing\b|\bwith\b|\band\b)\s*',
-      caseSensitive: false,
-    )).firstWhere((s) => s.trim().isNotEmpty, orElse: () => cleaned);
-    return Track(id: t.id, title: t.title, author: lead.trim());
-  }
+  /// The genres of [track]'s lead artist, most typical first. Empty when
+  /// nobody has filed the artist.
+  Future<List<String>> genresOf(Track track) async =>
+      (await _profilesFor([track])).values.firstOrNull?.genres ?? const [];
 
   /// Genres and country of each lead artist in [tracks], from the matrix
   /// first and the enrichment cache after.
@@ -1602,9 +1592,8 @@ case AutoDJMode.smartDj:
     for (final t in tracks) {
       final key = AnchoredDj.leadArtist(t.author);
       if (key.isEmpty || out.containsKey(key)) continue;
-      final probe = _leadProbe(t);
       final enricher = _genreEnrichment;
-      final matrix = enricher?.readMatrixFor(probe);
+      final matrix = enricher?.readMatrixFor(t);
       if (matrix != null) {
         out[key] = DjProfile(matrix.allGenres, matrix.country?.toUpperCase());
         continue;
@@ -1612,8 +1601,8 @@ case AutoDJMode.smartDj:
       var genres = <String>[];
       String? country = t.country;
       if (enricher != null) {
-        genres = List<String>.from(await enricher.readNormalized(probe));
-        country ??= await enricher.resolveCountry(probe);
+        genres = List<String>.from(await enricher.readNormalized(t));
+        country ??= await enricher.resolveCountry(t);
       }
       if (genres.isEmpty && !_isUnknownGenre(t.genre)) {
         genres = <String>[_genreNormalization?.normalize(t.genre) ?? t.genre!];
@@ -1663,7 +1652,7 @@ case AutoDJMode.smartDj:
 
   /// Songs found by searching the anchor's lead artist, fetched once per anchor.
   Future<List<Track>> _artistSongs(Track anchor) async {
-    final lead = _leadProbe(anchor).author ?? '';
+    final lead = leadArtist(anchor.author);
     if (lead.isEmpty) return const <Track>[];
     if (_artistSongsSeed == lead && _artistSongsPool.isNotEmpty) return _artistSongsPool;
     final harvest = _harvestService;
@@ -1706,6 +1695,7 @@ case AutoDJMode.smartDj:
     Track current,
     Set<String> exclude,
   ) async {
+    final mix = _mix;
     _dj.registerPlayed(current);
     if (_dj.anchor == null && !current.id.startsWith('__')) {
       lockSessionAnchor(current);
@@ -1729,7 +1719,7 @@ case AutoDJMode.smartDj:
       if (candidates.isEmpty) return null;
       final profiles = await _profilesFor([anchor.track, current, ...candidates]);
       final useMode = as ?? mode;
-      final features = useMode == AutoDJMode.smartDj
+      final features = mix
           ? await _featuresFor([current, ...candidates])
           : const <String, DjFeatures>{};
       return _dj.pick(
@@ -1740,6 +1730,7 @@ case AutoDJMode.smartDj:
         featuresOf: (id) => features[id],
         familiarArtists: familiar,
         anchorRadio: radioIds,
+        mix: mix,
       );
     }
 
@@ -1812,6 +1803,94 @@ case AutoDJMode.smartDj:
     return pick;
   }
 
+  /// [t]'s year, or its album's (asked for once per album).
+  Future<int?> _yearOf(Track t) async {
+    if (t.year != null) return t.year;
+    final album = t.albumId;
+    final resolver = _albumYearResolver;
+    if (album == null || resolver == null) return null;
+    final cached = _albumYearCache[album];
+    if (cached != null) return cached > 0 ? cached : null;
+    try {
+      final year = await resolver(album);
+      _albumYearCache[album] = year ?? -1; // -1: asked, and it has none
+      return year;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// What a mode plays while it doesn't know the session's genre, country or
+  /// year, or finds nothing that fits: the song's own YouTube radio, held to
+  /// the limits of Similar Songs. Never the whole library at random.
+  ///
+  /// When everything that suits has been played, a library song that [fits]
+  /// the mode plays again, rather than the music stopping.
+  Future<Track?> _radioPick(
+    Track current,
+    Set<String> exclude, {
+    bool Function(Track t, DjProfile p)? fits,
+  }) async {
+    final pick = await _anchoredPick(AutoDJMode.similarSongs, current, exclude);
+    if (pick != null || fits == null) return pick;
+    final crate = _filterSuppressed(await _crateMiner.mine(excludeIds: exclude)).toList();
+    final profiles = await _profilesFor(crate);
+    final again = [
+      for (final t in crate)
+        if (fits(t, profiles[AnchoredDj.leadArtist(t.author)] ?? DjProfile.unknown)) t,
+    ];
+    if (again.isEmpty) return null;
+    final t = again[_random.nextInt(again.length)];
+    registerTrackPlayed(t.id);
+    AppLogger.log('Nothing new fits; playing "${t.title}" again.', name: _logTag);
+    return t;
+  }
+
+  /// Which of the best few in [pool] (best first) to play: a random one, or
+  /// with Smart DJ on the one that mixes best out of [current].
+  Future<int> _pickIndex(List<_ScoredTrack> pool, Track current) async {
+    final best = pool.take(6).map((e) => e.track).toList();
+    if (_mix) {
+      final pick = await _bestToMix(best, current);
+      return pick == null ? 0 : best.indexOf(pick);
+    }
+    return _random.nextInt(best.length);
+  }
+
+  Future<Track?> _bestToMix(List<Track> best, Track current) async {
+    final features = await _featuresFor([current, ...best]);
+    return AnchoredDj.bestToMix(best,
+        previous: current, featuresOf: (id) => features[id]);
+  }
+
+  /// The next song already scored for this mode and session that can still
+  /// play, or null.
+  Future<Track?> _popBuffered(
+      Track current, Set<String> exclude, String label) async {
+    _validatedBuffer.removeWhere((b) =>
+        b.generation != _bufferGeneration ||
+        exclude.contains(b.track.id) ||
+        _globalPlaybackHistory.contains(b.track.id) ||
+        _isRotationBlocked(b.track.author) ||
+        _getArtistCooldownPenalty(b.track.author) == 0.0);
+    if (_validatedBuffer.isEmpty) return null;
+    var next = _validatedBuffer.first;
+    if (_mix) {
+      final ready = _validatedBuffer.toList();
+      final pick =
+          await _bestToMix([for (final b in ready) b.track], current);
+      if (pick != null) next = ready.firstWhere((b) => b.track.id == pick.id);
+    }
+    _validatedBuffer.remove(next);
+    registerTrackPlayed(next.track.id);
+    _bumpSessionPlayCount(next.track.author);
+    AppLogger.log(
+        '[$label] Buffer pop: ${next.track.title} by ${next.track.author} '
+        '(Score: ${next.score.toStringAsFixed(3)})',
+        name: _logTag);
+    return next.track;
+  }
+
   /// Attempts to resolve a [Track]'s genre + country through the
   /// enrichment service. Returns a copy with enriched fields, or
   /// null if neither genre nor country can be resolved.
@@ -1843,25 +1922,8 @@ case AutoDJMode.smartDj:
     // Year resolution: fetch album year when the track has an albumId
     // but no year. Cache the result per albumId to avoid redundant API
     // calls across the candidate pool.
-    if (norm.year == null && norm.albumId != null && _albumYearResolver != null) {
-      final cached = _albumYearCache[norm.albumId];
-      if (cached != null) {
-        norm = norm.copyWith(year: cached);
-      } else {
-        try {
-          final year = await _albumYearResolver!(norm.albumId!);
-          if (year != null) {
-            _albumYearCache[norm.albumId!] = year;
-            norm = norm.copyWith(year: year);
-            AppLogger.log('[AutoDJEngine] Resolved year=$year for albumId=${norm.albumId} track="${norm.title}"', name: _logTag);
-          } else {
-            _albumYearCache[norm.albumId!] = -1; // mark as resolved but no year
-          }
-        } catch (_) {
-          // Non-fatal: year remains null, scoring will use 1.0 neutral
-        }
-      }
-    }
+    final year = await _yearOf(norm);
+    if (year != null && year != norm.year) norm = norm.copyWith(year: year);
     return _isUnknownGenre(norm.genre) ? null : norm;
   }
 
@@ -1943,7 +2005,7 @@ case AutoDJMode.smartDj:
     Set<String> exclude = const {},
   }) async {
     final String? seedKey = _genreEnrichment != null && seed?.author != null
-        ? normalise(seed!.author!)
+        ? artistKey(leadArtist(seed!.author!))
         : null;
     if (seedKey == null || _genreEnrichment == null || _harvestService == null) {
       return const [];
@@ -1989,42 +2051,25 @@ case AutoDJMode.smartDj:
     //    stale (different generation) entries, skip now-ineligible
     //    entries (excluded / global-deduped / rotation-blocked /
     //    hard-cooled).
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale — from a prior anchor / mode
-      }
-      final Track t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue; // no longer eligible
-      }
-      _validatedBuffer.removeFirst();
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[SameGenre] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
+    final ready = await _popBuffered(current, exclude, 'SameGenre');
+    if (ready != null) return ready;
 
     // 2. Session anchor: pinned operating genre & country. Same
     //    resolution order as [_similarSongs]: anchor wins, then
     //    enriched-seed, then legacy context.
     Track? seed = await _enrichCandidate(current);
     AppLogger.log('[AutoDJEngine] _sameGenre current year: ${current.year ?? "null"}, seed year: ${seed?.year ?? "null"}', name: _logTag);
+    // With a session running, only its anchor says what the genre is: an
+    // earlier session's genre, or the last pick's, would let it drift.
+    final anchor = _dj.anchor;
     final String? operatingGenre = _sessionAnchorGenre ??
-        seed?.genre ??
-        _similarGenreContext;
+        (anchor != null ? anchor.genres.firstOrNull : seed?.genre);
     final String? operatingCountry = _sessionAnchorCountry ??
-        seed?.country;
+        (anchor != null ? anchor.country : seed?.country);
 
     if (operatingGenre == null) {
-      AppLogger.log('[SameGenre] No operating genre; skipping → ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[SameGenre] Genre not known yet; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude);
     }
 
     // 3. Lock the rotation set: prefer the user's manually-curated
@@ -2066,8 +2111,8 @@ case AutoDJMode.smartDj:
       }
 
     if (rawCandidates.isEmpty) {
-      AppLogger.log('Same Genre v2: No candidates after enrichment.', name: _logTag);
-      return null;
+      AppLogger.log('[SameGenre] No candidates; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude);
     }
 
     // 5. Score: max proximity over the rotation set. TierA =
@@ -2189,15 +2234,20 @@ case AutoDJMode.smartDj:
     } else if (tierB.isNotEmpty) {
       pickPool = tierB;
     } else {
-      AppLogger.log('[SameGenre] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[SameGenre] Nothing in the genre; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude,
+          fits: (t, p) =>
+              p.isKnown &&
+              _bestGraphProximity([operatingGenre], p.genres) >=
+                  AnchoredDj.minGenre(AutoDJMode.similarSongs) &&
+              !_isRegionLocked(
+                  seedCountry: operatingCountry, candidateCountry: p.country));
     }
 
     pickPool.sort((a, b) => b.score.compareTo(a.score));
 
-    final int selectionRange = min(6, pickPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
-final Track selected = pickPool[pickedIndex].track;
+    final int pickedIndex = await _pickIndex(pickPool, current);
+    final Track selected = pickPool[pickedIndex].track;
       final bool wasOnline =
           _connectivityProbe() == NetworkAvailability.online;
 
@@ -2441,36 +2491,18 @@ final Track selected = pickPool[pickedIndex].track;
     bool bypassCountryLock,
   ) async {
     // 1. Buffer: pre-validated first-out.
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale
-      }
-      final Track t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue;
-      }
-      _validatedBuffer.removeFirst();
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[TimeTravel] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
+    final ready = await _popBuffered(current, exclude, 'TimeTravel');
+    if (ready != null) return ready;
 
     // 2. Anchor year = seed's year. We don't store year on the
     //    session anchor, so we read it from the now-playing track
     //    (the manual play that locked the anchor in the first
     //    place). Null year → no era to anchor on → fallback.
-    final int? anchorYear = current.year;
+    final int? anchorYear =
+        _dj.anchor?.year ?? await _yearOf(_dj.anchor?.track ?? current);
     if (anchorYear == null) {
-      AppLogger.log('[TimeTravel] Seed has no year; falling back to ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[TimeTravel] Year not known; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude);
     }
 
     // 3. Session anchor: used for the sub-genre boost and the
@@ -2567,14 +2599,14 @@ final Track selected = pickPool[pickedIndex].track;
     } else if (tierB.isNotEmpty) {
       pickPool = tierB;
     } else {
-      AppLogger.log('[TimeTravel] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[TimeTravel] Nothing from the era; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude,
+          fits: (t, _) => t.year != null && (t.year! - anchorYear).abs() <= 5);
     }
 
     pickPool.sort((a, b) => b.score.compareTo(a.score));
 
-    final int selectionRange = min(6, pickPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
+    final int pickedIndex = await _pickIndex(pickPool, current);
     final Track selected = pickPool[pickedIndex].track;
     final bool wasOnline = onlineSourcedIds.contains(selected.id);
 
@@ -2623,38 +2655,20 @@ final Track selected = pickPool[pickedIndex].track;
     bool bypassCountryLock,
   ) async {
     // 1. Buffer: pre-validated first-out.
-    while (_validatedBuffer.isNotEmpty) {
-      final buffered = _validatedBuffer.first;
-      if (buffered.generation != _bufferGeneration) {
-        _validatedBuffer.removeFirst();
-        continue; // stale
-      }
-      final Track t = buffered.track;
-      if (exclude.contains(t.id) ||
-          _globalPlaybackHistory.contains(t.id) ||
-          _isRotationBlocked(t.author) ||
-          _getArtistCooldownPenalty(t.author) == 0.0) {
-        _validatedBuffer.removeFirst();
-        continue;
-      }
-      _validatedBuffer.removeFirst();
-      registerTrackPlayed(t.id);
-      _bumpSessionPlayCount(t.author);
-      AppLogger.log('[CountryTour] Buffer pop: ${t.title} by ${t.author} '
-          '(Score: ${buffered.score.toStringAsFixed(3)})', name: _logTag);
-      return t;
-    }
+    final ready = await _popBuffered(current, exclude, 'CountryTour');
+    if (ready != null) return ready;
 
     // 2. Operating country: anchor first; else enriched seed
     //    country; else null → no tour to run.
     Track? seed = await _enrichCandidate(current);
-    final String? operatingCountry =
-        _sessionAnchorCountry ?? seed?.country;
+    final djAnchor = _dj.anchor;
+    final String? operatingCountry = _sessionAnchorCountry ??
+        (djAnchor != null ? djAnchor.country : seed?.country);
     final String? operatingGenre = _sessionAnchorGenre ?? seed?.genre;
 
     if (operatingCountry == null) {
-      AppLogger.log('[CountryTour] No operating country; falling back to ShuffleLibrary.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[CountryTour] Country not known; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude);
     }
     final String operatingCountryNorm = operatingCountry.trim().toUpperCase();
 
@@ -2748,14 +2762,14 @@ final Track selected = pickPool[pickedIndex].track;
     } else if (tierB.isNotEmpty) {
       pickPool = tierB;
     } else {
-      AppLogger.log('[CountryTour] Both tiers empty. ShuffleLibrary safety fallback.', name: _logTag);
-      return _shuffleLibrary(current, exclude);
+      AppLogger.log('[CountryTour] Nothing from the country; following the song\'s radio.', name: _logTag);
+      return _radioPick(current, exclude,
+          fits: (_, p) => p.country == operatingCountry.toUpperCase());
     }
 
     pickPool.sort((a, b) => b.score.compareTo(a.score));
 
-    final int selectionRange = min(6, pickPool.length);
-    final int pickedIndex = _random.nextInt(selectionRange);
+    final int pickedIndex = await _pickIndex(pickPool, current);
     final Track selected = pickPool[pickedIndex].track;
     final bool wasOnline = onlineSourcedIds.contains(selected.id);
 

@@ -23,85 +23,6 @@ class CachedArtistGenres {
   });
 }
 
-/// Result of [PlaylistDatabase.getTopSongsPerTopGenre] — one track per
-/// top-listened genre.
-class TopGenreTrack {
-  final String trackId;
-  final String? title;
-  final String? artistName;
-  final String? thumbnailUrl;
-  final String primaryGenre;
-  final int playCount;
-
-  const TopGenreTrack({
-    required this.trackId,
-    required this.title,
-    required this.artistName,
-    required this.thumbnailUrl,
-    required this.primaryGenre,
-    required this.playCount,
-  });
-
-  TopGenreTrack copyWith({
-    String? trackId,
-    String? title,
-    String? artistName,
-    String? thumbnailUrl,
-    String? primaryGenre,
-    int? playCount,
-  }) {
-    return TopGenreTrack(
-      trackId: trackId ?? this.trackId,
-      title: title ?? this.title,
-      artistName: artistName ?? this.artistName,
-      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
-      primaryGenre: primaryGenre ?? this.primaryGenre,
-      playCount: playCount ?? this.playCount,
-    );
-  }
-}
-
-/// Result of [PlaylistDatabase.getMostPlayedAlbumsAndSingles] — mixed list
-/// of albums and singles.
-class PopularItem {
-  final String kind;
-  final String id;
-  final String? title;
-  final String? artistName;
-  final String? thumbnailUrl;
-  final int playCount;
-
-  const PopularItem({
-    required this.kind,
-    required this.id,
-    required this.title,
-    required this.artistName,
-    required this.thumbnailUrl,
-    required this.playCount,
-  });
-
-  bool get isAlbum => kind == 'album';
-  bool get isSingle => kind == 'single';
-
-  PopularItem copyWith({
-    String? kind,
-    String? id,
-    String? title,
-    String? artistName,
-    String? thumbnailUrl,
-    int? playCount,
-  }) {
-    return PopularItem(
-      kind: kind ?? this.kind,
-      id: id ?? this.id,
-      title: title ?? this.title,
-      artistName: artistName ?? this.artistName,
-      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
-      playCount: playCount ?? this.playCount,
-    );
-  }
-}
-
 /// Result of [PlaylistDatabase.getListeningStats] — aggregate stats for
 /// the Library Stats UI.
 class ListeningStats {
@@ -166,22 +87,6 @@ class AlbumPlayStat {
   const AlbumPlayStat({
     required this.albumId,
     required this.albumTitle,
-    required this.playCount,
-  });
-}
-
-class _AlbumAggregate {
-  final String albumId;
-  final String? albumTitle;
-  final String? artistName;
-  final String? thumbnailUrl;
-  int playCount;
-
-  _AlbumAggregate({
-    required this.albumId,
-    required this.albumTitle,
-    required this.artistName,
-    required this.thumbnailUrl,
     required this.playCount,
   });
 }
@@ -1590,138 +1495,6 @@ class PlaylistDatabase {
   // Home Feed Queries (Phase 1)
   // -------------------------------------------------------------------------
 
-  /// Returns the top track from each of the top N most-played genres in the
-  /// full 180-day window of dj_listening_history.
-  Future<List<TopGenreTrack>> getTopSongsPerTopGenre({
-    int genreLimit = 6,
-    int trackLimitPerGenre = 1,
-  }) async {
-    final db = await database;
-
-    final topGenresResult = await db.rawQuery('''
-      SELECT primary_genre, COUNT(*) as plays
-      FROM dj_listening_history
-      WHERE primary_genre != 'Unknown' AND primary_genre IS NOT NULL
-      GROUP BY primary_genre
-      ORDER BY plays DESC
-      LIMIT ?
-    ''', [genreLimit]);
-
-    if (topGenresResult.isEmpty) return [];
-
-    final result = <TopGenreTrack>[];
-
-    for (final genreRow in topGenresResult) {
-      final genre = genreRow['primary_genre'] as String;
-
-      final trackResult = await db.rawQuery('''
-        SELECT
-          h.track_id,
-          h.artist_name,
-          h.primary_genre,
-          COUNT(*) as plays,
-          h.title,
-          h.thumbnail_url AS thumbnailUrl
-        FROM dj_listening_history h
-        WHERE h.primary_genre = ?
-        GROUP BY h.track_id
-        ORDER BY plays DESC
-        LIMIT ?
-      ''', [genre, trackLimitPerGenre]);
-
-      for (final trackRow in trackResult) {
-        result.add(TopGenreTrack(
-          trackId: trackRow['track_id'] as String,
-          title: trackRow['title'] as String?,
-          artistName: trackRow['artist_name'] as String?,
-          thumbnailUrl: trackRow['thumbnailUrl'] as String?,
-          primaryGenre: trackRow['primary_genre'] as String,
-          playCount: trackRow['plays'] as int,
-        ));
-      }
-    }
-
-    return result;
-  }
-
-  /// Returns the top N most-played items, mixed between albums and singles,
-  /// ranked by total play count in the 180-day window.
-  Future<List<PopularItem>> getMostPlayedAlbumsAndSingles({
-    int limit = 10,
-  }) async {
-    final db = await database;
-
-    final rows = await db.rawQuery('''
-      SELECT
-        h.track_id,
-        h.artist_name,
-        COUNT(*) as plays,
-        COALESCE(h.title, dt.title) AS title,
-        COALESCE(h.author, dt.author) AS author,
-        dt.album,
-        dt.albumId,
-        COALESCE(h.thumbnail_url, dt.thumbnailUrl) AS thumbnailUrl
-      FROM dj_listening_history h
-      LEFT JOIN downloaded_tracks dt ON dt.id = h.track_id
-      GROUP BY h.track_id
-    ''');
-
-    final albumAggregates = <String, _AlbumAggregate>{};
-    final singleEntries = <PopularItem>[];
-
-    for (final row in rows) {
-      final trackId = row['track_id'] as String;
-      final title = row['title'] as String?;
-      final album = row['album'] as String?;
-      final albumId = row['albumId'] as String?;
-      final plays = row['plays'] as int;
-      final artistName = row['author'] as String?;
-      final thumbnailUrl = row['thumbnailUrl'] as String?;
-
-      final isSingle = album == null ||
-          album.isEmpty ||
-          (title != null && album.toLowerCase() == title.toLowerCase());
-
-      if (isSingle) {
-        singleEntries.add(PopularItem(
-          kind: 'single',
-          id: trackId,
-          title: title ?? 'Unknown',
-          artistName: artistName,
-          thumbnailUrl: thumbnailUrl,
-          playCount: plays,
-        ));
-      } else if (albumId != null) {
-        final existing = albumAggregates[albumId];
-        if (existing == null) {
-          albumAggregates[albumId] = _AlbumAggregate(
-            albumId: albumId,
-            albumTitle: album,
-            artistName: artistName,
-            thumbnailUrl: thumbnailUrl,
-            playCount: plays,
-          );
-        } else {
-          existing.playCount += plays;
-        }
-      }
-    }
-
-    final albumEntries = albumAggregates.values.map((agg) => PopularItem(
-          kind: 'album',
-          id: agg.albumId,
-          title: agg.albumTitle,
-          artistName: agg.artistName,
-          thumbnailUrl: agg.thumbnailUrl,
-          playCount: agg.playCount,
-        ));
-
-    final all = [...albumEntries, ...singleEntries];
-    all.sort((a, b) => b.playCount.compareTo(a.playCount));
-
-    return all.take(limit).toList();
-  }
-
   /// Returns aggregate listening statistics for the last 30 days.
   Future<ListeningStats> getListeningStats() async {
     final db = await database;
@@ -1795,6 +1568,30 @@ class PlaylistDatabase {
       topArtists: topArtists,
       topAlbums: topAlbums,
     );
+  }
+
+  /// How often each artist was played, most played first. A play from the
+  /// last 30 days counts three times, so the list follows what the listener
+  /// is into now.
+  Future<List<({String name, int plays})>> getArtistPlays({
+    int limit = 80,
+  }) async {
+    final db = await database;
+    final recent = DateTime.now()
+        .subtract(const Duration(days: 30))
+        .millisecondsSinceEpoch;
+    final rows = await db.rawQuery('''
+      SELECT artist_name, SUM(CASE WHEN timestamp > ? THEN 3 ELSE 1 END) AS plays
+      FROM dj_listening_history
+      WHERE artist_name != '' AND artist_name != 'Unknown'
+      GROUP BY artist_name
+      ORDER BY plays DESC
+      LIMIT ?
+    ''', [recent, limit]);
+    return [
+      for (final r in rows)
+        (name: r['artist_name'] as String, plays: r['plays'] as int),
+    ];
   }
 
   Future<List<HistoryArtistEntry>> getTopArtistsFromHistory({

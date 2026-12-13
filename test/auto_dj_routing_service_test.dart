@@ -597,7 +597,7 @@ void main() {
       },
     );
 
-    test('plays something from the library when no genre matches',
+    test('plays nothing rather than another genre',
         () async {
       final stack = await _buildStack(
         crate: const [
@@ -612,10 +612,10 @@ void main() {
         // Genre graph: Stoner Metal -> Doom Metal -> Black Metal ->
         // Death Metal -> Thrash Metal -> Metal -> Hard Rock -> Rock
         // -> etc. None of those are K-Pop. After BFS exhausts
-        // (cap at 3 hops), any library song beats silence.
+        // (cap at 3 hops), a random library song would be drift.
         recentIds: const {},
       );
-      expect(result?.id, 'x');
+      expect(result, isNull);
     });
   });
 
@@ -665,7 +665,7 @@ void main() {
   // The mathematical validation gate (Markov formula)
   // ---------------------------------------------------------------------------
 
-  group('AutoDjRoutingService.smartDj — Markov formula', () {
+  group('Similar Songs with Smart DJ on — Markov formula', () {
     test('ranks higher-frequency transitions higher per the formula',
         () async {
       // History that, taken as a 3-token state, has B→A
@@ -749,11 +749,12 @@ void main() {
         connectivity: NetworkAvailability.online,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: const Track(id: 'A', title: 'A', author: 'ArtistA', genre: 'Rock'),
         recentIds: const {},
       );
-      // The smartDj must pick something from the crate.
+      // It must pick something from the crate.
       expect(result, isNotNull);
       expect({'A', 'B', 'C'}.contains(result!.id), isTrue);
     });
@@ -777,7 +778,8 @@ void main() {
         connectivity: NetworkAvailability.online,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: const Track(id: 'cur', title: 'Cur', author: 'Cur', genre: 'Rock'),
         recentIds: const {},
       );
@@ -802,7 +804,8 @@ void main() {
         connectivity: NetworkAvailability.online,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: const Track(id: 'cur', title: 'Cur', author: 'X', genre: 'Rock'),
         recentIds: const {},
       );
@@ -821,7 +824,7 @@ void main() {
   // candidate gets ×0.3 on top of the diversity penalty.
   // ---------------------------------------------------------------------------
 
-  group('AutoDjRoutingService.smartDj — post-cap (Spec 2C §C)', () {
+  group('Similar Songs with Smart DJ on — post-cap (Spec 2C §C)', () {
     test('empty history → cap is a no-op, all scores unchanged', () async {
       // Pool: 5 Black Sherif, no other artists. History is
       // empty, so the `lastTwoArtists` set is empty and the
@@ -845,7 +848,8 @@ void main() {
         connectivity: NetworkAvailability.offline,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: const Track(
           id: 'cur',
           title: 'Cur',
@@ -910,7 +914,8 @@ void main() {
         connectivity: NetworkAvailability.offline,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: bsTrack,
         recentIds: const {},
         history: [bsTrack, bsTrack], // Last 2 played: BS × 2.
@@ -968,7 +973,8 @@ void main() {
         connectivity: NetworkAvailability.offline,
       );
       final result = await stack.router.resolveNext(
-        mode: AutoDJMode.smartDj,
+        mode: AutoDJMode.similarSongs,
+        mix: true,
         current: bsTrack,
         recentIds: const {},
         history: [bsTrack, bsTrack],
@@ -996,7 +1002,7 @@ void main() {
   // distinct artists in a 5-track run.
   // ---------------------------------------------------------------------------
 
-  group('AutoDjRoutingService.smartDj — 5-track integration (Spec 2C §D.2)', () {
+  group('Similar Songs with Smart DJ on — 5-track integration (Spec 2C §D.2)', () {
     test('5 sequential picks stay in the anchor genre and region', () async {
       // Pool: 5 Black Sherif + 3 Sarkodie + 2 Drake. The
       // session history grows with each pick. The bug-fix
@@ -1054,7 +1060,8 @@ void main() {
       final sessionHistory = <Track>[seed, seed]; // Start with 2 BS.
       for (int i = 0; i < 5; i++) {
         final pick = await stack.router.resolveNext(
-          mode: AutoDJMode.smartDj,
+          mode: AutoDJMode.similarSongs,
+        mix: true,
           current: current,
           recentIds: const <String>{},
           history: List<Track>.from(sessionHistory),
@@ -1084,6 +1091,20 @@ void main() {
   // ---------------------------------------------------------------------------
   // Offline validation gate — no exceptions, no null, real picks
   // ---------------------------------------------------------------------------
+
+  test('a chosen song becomes the session before it plays', () async {
+    final stack = await _buildStack(
+      crate: const [],
+      history: const [],
+      connectivity: NetworkAvailability.online,
+    );
+    final router = stack.router;
+    router.lockSessionAnchor(const Track(id: 'old', title: 'Old', author: 'X'));
+    router.updateActiveSeedProfile(
+        const Track(id: 'new', title: 'New', author: 'Y', genre: 'afrobeats'));
+    expect(router.djAnchor?.track.id, 'new');
+    expect(router.sessionAnchorGenre, 'afrobeats');
+  });
 
   group('AutoDjRoutingService.offline', () {
     test('every active mode produces a non-throwing result with a local crate',

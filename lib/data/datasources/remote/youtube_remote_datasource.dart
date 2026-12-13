@@ -8,9 +8,12 @@ import 'package:youtube_explode_dart/youtube_explode_dart.dart'
     hide Playlist, Video;
 import 'package:dart_ytmusic_api/yt_music.dart' as ytm;
 import 'package:dart_ytmusic_api/types.dart' as ytm_types;
+import 'package:dart_ytmusic_api/parsers/video_parser.dart';
+import 'package:dart_ytmusic_api/utils/traverse.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../domain/entities/album.dart';
 import '../../../domain/entities/artist.dart';
+import '../../../domain/entities/video.dart' show Track;
 import '../../models/playlist_model.dart';
 import '../../models/video_model.dart';
 import '../../../service/auth_service.dart';
@@ -449,6 +452,73 @@ class YoutubeRemoteDataSource {
     )).toList();
   }
 
+  /// The artists YouTube Music lists as similar to the first of [names] it
+  /// has, or null when it has none of them. Read from the artist page
+  /// itself: the package's own `similarArtists` is often a row of playlists.
+  Future<({String name, List<String> similar})?> similarArtists(
+      List<String> names) async {
+    for (final name in names) {
+      final want = artistKey(name).replaceAll(' ', '');
+      final hit = (await _ytMusic.searchArtists(name))
+          .where((a) => artistKey(a.name).replaceAll(' ', '') == want)
+          .firstOrNull;
+      if (hit == null) continue;
+      return (name: hit.name, similar: await similarTo(hit.artistId));
+    }
+    return null;
+  }
+
+  /// The artists on the "Fans might also like" row of an artist's page.
+  Future<List<String>> similarTo(String artistId) async => artistCards(
+      await _ytMusic.constructRequest('browse', body: {'browseId': artistId}));
+
+  /// The names on the artist cards anywhere in a YouTube Music page.
+  static List<String> artistCards(Object? page) {
+    final names = <String>[];
+    void walk(Object? x) {
+      if (x is List) return x.forEach(walk);
+      if (x is! Map) return;
+      final card = x['musicTwoRowItemRenderer'];
+      if (card is Map) {
+        final run = card['title']?['runs']?[0];
+        final type = run?['navigationEndpoint']?['browseEndpoint']
+                ?['browseEndpointContextSupportedConfigs']
+            ?['browseEndpointContextMusicConfig']?['pageType'];
+        if (type == 'MUSIC_PAGE_TYPE_ARTIST') names.add(run['text'].toString());
+      }
+      x.values.forEach(walk);
+    }
+
+    walk(page);
+    return names;
+  }
+
+  /// The first hundred or so songs of a YouTube Music playlist, in a single
+  /// request. [getPlaylist] asks for all of them, and for more than songs.
+  Future<List<({Track song, String? artistId})>> playlistSongs(String playlistId) async {
+    final page = await _ytMusic.constructRequest('browse', body: {
+      'browseId': playlistId.startsWith('VL') ? playlistId : 'VL$playlistId',
+    });
+    final songs = traverseList(
+      page,
+      ['musicPlaylistShelfRenderer', 'musicResponsiveListItemRenderer'],
+    ).map(VideoParser.parsePlaylistVideo).nonNulls;
+    return [
+      for (final s in songs)
+        (
+          artistId: s.artist.artistId,
+          song: Track(
+            id: s.videoId,
+            title: s.name,
+            author: cleanArtistName(s.artist.name),
+            duration:
+                s.duration == null ? null : Duration(seconds: s.duration!),
+            thumbnailUrl: rewriteThumbnailSize(s.thumbnails.lastOrNull?.url),
+          ),
+        ),
+    ];
+  }
+
   Future<List<PlaylistModel>> searchPlaylists(String query) async {
     // Pagination: `dart_ytmusic_api` 1.3.6's `searchPlaylists`
     // signature is `(String query)` only — no
@@ -482,10 +552,6 @@ class YoutubeRemoteDataSource {
 
   Future<List<ytm_types.UpNextsDetails>> getUpNexts(String videoId) async {
     return await _ytMusic.getUpNexts(videoId);
-  }
-
-  Future<List<ytm_types.HomeSection>> getHomeSections() async {
-    return await _ytMusic.getHomeSections();
   }
 
   void setGl(String code) {

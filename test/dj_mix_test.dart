@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zyp_music/core/audio/beat_grid.dart';
+import 'package:zyp_music/core/audio/dj_effects.dart';
 import 'package:zyp_music/core/audio/drop_synth.dart';
 import 'package:zyp_music/core/audio/dsp_crossfade_engine.dart';
 import 'package:zyp_music/core/services/local_http_proxy_server.dart';
@@ -54,7 +55,12 @@ void main() {
   group('Transition choice', () {
     TransitionStyle pick(int turn, {double? a = 100, bool smart = true}) =>
         DspCrossfadeEngine.chooseTransition(
-            smartCuts: smart, midSong: true, bpmA: a, bpmB: 100, turn: turn);
+            smartCuts: smart,
+            midSong: true,
+            mood: DjMood.hype,
+            bpmA: a,
+            bpmB: 100,
+            turn: turn);
 
     test('the hard changes take turns', () {
       expect([for (var t = 0; t < 5; t++) pick(t)], [
@@ -105,12 +111,14 @@ void main() {
         expect(off > 1000 ? 2000 - off : off, closeTo(0, 1e-6),
             reason: style.name);
       }
-      expect(plan(TransitionStyle.echoOut)!.captureMs, 2000);
+      expect(plan(TransitionStyle.echoOut)!.captureMs, 4000);
       expect(plan(TransitionStyle.echoOut)!.delayMs, 375);
     });
 
-    test('uses half a bar when short of time, and nothing when too short', () {
-      expect(plan(TransitionStyle.echoOut, untilBar: 1000, left: 4500)!.captureMs,
+    test('uses less of the song when short of time, and nothing when too short', () {
+      expect(plan(TransitionStyle.echoOut, untilBar: 1000, left: 8500)!.captureMs,
+          2000);
+      expect(plan(TransitionStyle.echoOut, untilBar: 1000, left: 6500)!.captureMs,
           1000);
       expect(plan(TransitionStyle.echoOut, untilBar: 1000, left: 3000), isNull);
       expect(plan(TransitionStyle.backspin, left: 3000), isNull);
@@ -135,7 +143,176 @@ void main() {
           DspCrossfadeEngine.catchUp(e, lateMs: ms, remainingMs: left);
       expect(late(200).inMs, closeTo(500, 1e-6));
       expect(late(900).inMs, closeTo(1800, 1e-6));
-      expect(late(900, left: 7000).inMs, 0); // no room for another bar
+      expect(late(900, left: 11000).inMs, 0); // no room for another bar
+    });
+  });
+
+  group('Rewind', () {
+    TransitionStyle pick(DjMood mood, {bool smart = true}) =>
+        DspCrossfadeEngine.chooseTransition(
+            smartCuts: smart,
+            midSong: false,
+            mood: mood,
+            bpmA: 100,
+            bpmB: 100,
+            rewind: true);
+
+    test('only Smart DJ does it', () {
+      expect(pick(DjMood.hype), TransitionStyle.rewind);
+      expect(pick(DjMood.hype, smart: false), TransitionStyle.blend);
+    });
+
+    test('only genres known for it get one', () {
+      expect(pick(DjMood.mild), TransitionStyle.blend);
+      expect(pick(DjMood.calm), TransitionStyle.blend);
+    });
+
+    test('the scratch lands on a bar line a few seconds in', () {
+      const grid = BeatGrid(bpm: 120, beatMs: 300, barMs: 300, confidence: 3);
+      expect(DspCrossfadeEngine.rewindAtMs(grid, null), 4300);
+      for (var bpm = 60.0; bpm < 190; bpm += 7) {
+        expect(DspCrossfadeEngine.rewindAtMs(null, bpm),
+            inInclusiveRange(3000, 7000));
+      }
+      expect(DspCrossfadeEngine.rewindAtMs(null, null), 4000);
+    });
+  });
+
+  group('Blend levels', () {
+    test('both songs are near full through the middle', () {
+      for (final t in [0.35, 0.5, 0.65]) {
+        expect(DspCrossfadeEngine.fadeIn(t), closeTo(0.85, 0.01));
+        expect(DspCrossfadeEngine.fadeOut(t), closeTo(0.85, 0.01));
+      }
+    });
+
+    test('they start and end where they should, without jumps', () {
+      expect(DspCrossfadeEngine.fadeIn(0), 0);
+      expect(DspCrossfadeEngine.fadeIn(1), 1);
+      expect(DspCrossfadeEngine.fadeOut(0), 1);
+      expect(DspCrossfadeEngine.fadeOut(1), 0);
+      for (var t = 0.0; t < 0.999; t += 0.001) {
+        final step = DspCrossfadeEngine.fadeIn(t + 0.001) -
+            DspCrossfadeEngine.fadeIn(t);
+        expect(step, inInclusiveRange(-1e-9, 0.01));
+      }
+    });
+
+    test('songs that line up blend for twice as long as before', () {
+      expect(DspCrossfadeEngine.blendLengthMs(lined: true), 20000);
+      expect(DspCrossfadeEngine.blendLengthMs(lined: false), 12000);
+    });
+  });
+
+  group('Calm songs', () {
+    TransitionStyle pick(int turn, {double b = 100, bool mid = false}) =>
+        DspCrossfadeEngine.chooseTransition(
+            smartCuts: true,
+            midSong: mid,
+            mood: DjMood.calm,
+            bpmA: 100,
+            bpmB: b,
+            turn: turn);
+
+    test('blend whenever their tempos are close', () {
+      for (var t = 0; t < 8; t++) {
+        expect(pick(t), TransitionStyle.blend);
+        expect(pick(t, mid: true), TransitionStyle.blend);
+      }
+    });
+
+    test('fade or drown in reverb in turn when their tempos clash', () {
+      expect([for (var t = 0; t < 4; t++) pick(t, b: 140)], [
+        TransitionStyle.blend,
+        TransitionStyle.reverbWash,
+        TransitionStyle.blend,
+        TransitionStyle.reverbWash,
+      ]);
+    });
+  });
+
+  group('Mood', () {
+    test('goes by the genre an artist is best known for', () {
+      expect(DjMood.of(['Dancehall', 'Afrobeats']), DjMood.hype);
+      expect(DjMood.of(['Hip-Hop', 'R&B']), DjMood.hype);
+      expect(DjMood.of(['Afro-Fusion', 'Dancehall']), DjMood.mild);
+      for (final g in [
+        'House', 'Techno', 'Trance', 'Amapiano', 'Highlife', 'Gospel', //
+        'Christian Hip-Hop', 'Pop', 'Nothing We Know',
+      ]) {
+        expect(DjMood.of([g, 'Dancehall']), DjMood.calm, reason: g);
+      }
+      expect(DjMood.of([]), DjMood.calm);
+    });
+
+    test('is the calmer of two songs', () {
+      expect(DjMood.hype.meet(DjMood.calm), DjMood.calm);
+      expect(DjMood.mild.meet(DjMood.hype), DjMood.mild);
+      expect(DjMood.hype.meet(DjMood.hype), DjMood.hype);
+    });
+
+    test('slow songs are calm, unmeasured ones are not held back', () {
+      expect(DjMood.isSlow(0.3), isTrue);
+      expect(DjMood.isSlow(0.7), isFalse);
+      expect(DjMood.isSlow(null), isFalse);
+    });
+  });
+
+  group('How often drop sounds play', () {
+    const horn = DropSound.airhorn;
+    late DateTime now;
+    late DropBudget budget;
+    setUp(() {
+      now = DateTime(2026);
+      budget = DropBudget(now: () => now);
+    });
+    void after(int minutes) => now = now.add(Duration(minutes: minutes));
+
+    test('two horns an hour, a quarter of an hour apart', () {
+      expect(budget.allows(horn, DjMood.hype), isTrue);
+      budget.played(horn);
+      after(14);
+      expect(budget.allows(horn, DjMood.hype), isFalse);
+      after(1);
+      expect(budget.allows(horn, DjMood.hype), isTrue);
+      budget.played(horn);
+      after(44);
+      expect(budget.allows(horn, DjMood.hype), isFalse);
+      after(1); // an hour since the first
+      expect(budget.allows(horn, DjMood.hype), isTrue);
+    });
+
+    test('one horn an hour for afrobeats, none for calm songs', () {
+      expect(budget.allows(horn, DjMood.calm), isFalse);
+      expect(budget.allows(horn, DjMood.mild), isTrue);
+      budget.played(horn);
+      after(30);
+      expect(budget.allows(horn, DjMood.mild), isFalse);
+      expect(budget.allows(horn, DjMood.hype), isTrue);
+    });
+
+    test('four sounds an hour of any kind', () {
+      for (final s in [horn, DropSound.siren, DropSound.riser, DropSound.laser]) {
+        expect(budget.allows(s, DjMood.hype), isTrue);
+        budget.played(s);
+      }
+      after(30);
+      for (final s in DropSound.values) {
+        expect(budget.allows(s, DjMood.hype), isFalse);
+      }
+      after(30);
+      expect(budget.allows(DropSound.siren, DjMood.hype), isTrue);
+    });
+
+    test('asking uses nothing up', () {
+      for (var i = 0; i < 20; i++) {
+        expect(budget.allows(horn, DjMood.hype), isTrue);
+      }
+    });
+
+    test('blends never get a horn', () {
+      final s = [for (var t = 0; t < 6; t++) DspCrossfadeEngine.blendSoundFor(t)];
+      expect(s.whereType<DropSound>(), [DropSound.riser, DropSound.riser]);
     });
   });
 
@@ -160,9 +337,9 @@ void main() {
       test('${sound.name} is loud, unclipped and ends in silence', () {
         final x = DropSynth.render(sound);
         final seconds = x.length / DropSynth.sampleRate;
-        expect(seconds, inInclusiveRange(0.8, 3.0));
+        expect(seconds, inInclusiveRange(2.0, 5.5));
         final peak = x.fold<double>(0, (m, v) => v.abs() > m ? v.abs() : m);
-        expect(peak, closeTo(0.8, 0.05));
+        expect(peak, closeTo(0.95, 0.05));
         expect(x.every((v) => v.isFinite), isTrue);
         expect(x.last.abs(), lessThan(0.001));
       });
@@ -180,8 +357,8 @@ void main() {
         return e / (b - a);
       }
 
-      expect(level(1.5, 1.8), greaterThan(level(0.2, 0.5) * 4));
-      expect(level(1.8, 1.95), greaterThan(level(1.5, 1.8)));
+      expect(level(3.3, 3.6), greaterThan(level(0.4, 1.0) * 4));
+      expect(level(3.6, 3.75), greaterThan(level(3.3, 3.6)));
     });
   });
 

@@ -32,9 +32,8 @@ class _Router implements AutoDjRoutingService {
   @override
   Future<Track?> resolveNext({
     required Track current,
-    AutoDJMode? baseMode,
-    AutoDJMode? smartMode,
-    AutoDJMode? mode,
+    required AutoDJMode mode,
+    bool mix = false,
     required Set<String> recentIds,
     List<Track> history = const <Track>[],
   }) async {
@@ -99,7 +98,7 @@ QueueManager manager(List<Track> library) => QueueManager(
       connectivity: _Online(),
     )
       ..setRouter(_Router(library))
-      ..setCurrentModes(AutoDJMode.off, AutoDJMode.smartDj)
+      ..setMode(AutoDJMode.similarSongs)
       ..enableAutoDJ();
 
 void main() {
@@ -152,11 +151,12 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       final first = await launch();
       expect(first.activeAutoDJMode, AutoDJMode.off);
-      await first.setAutoDJMode(AutoDJMode.smartDj);
+      await first.setAutoDJMode(AutoDJMode.deepCuts);
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
       final second = await launch();
-      expect(second.activeAutoDJMode, AutoDJMode.smartDj);
+      expect(second.activeAutoDJMode, AutoDJMode.deepCuts);
+      expect(second.isSmartDjOn, isFalse);
       await second.setAutoDJMode(AutoDJMode.off);
       await Future<void>.delayed(const Duration(milliseconds: 50));
 
@@ -164,8 +164,38 @@ void main() {
     });
 
     test('an unknown saved mode counts as off', () async {
-      SharedPreferences.setMockInitialValues({'auto_dj_smart_mode': 'gone'});
+      SharedPreferences.setMockInitialValues({'auto_dj_base_mode': 'gone'});
       expect((await launch()).activeAutoDJMode, AutoDJMode.off);
+    });
+
+    test('Smart DJ is off until turned on, then remembered on its own', () async {
+      SharedPreferences.setMockInitialValues({});
+      final first = await launch();
+      expect(first.isSmartDjOn, isFalse);
+      await first.setSmartDj(true);
+      final second = await launch();
+      expect(second.isSmartDjOn, isTrue);
+      expect(second.activeAutoDJMode, AutoDJMode.off, reason: 'it only mixes the queue');
+    });
+
+    test('from 1.5.0, Smart DJ stays on with the mode saved beside it', () async {
+      SharedPreferences.setMockInitialValues(
+          {'auto_dj_smart_mode': 'smartDj', 'auto_dj_base_mode': 'deepCuts'});
+      final p = await launch();
+      expect(p.isSmartDjOn, isTrue);
+      expect(p.activeAutoDJMode, AutoDJMode.deepCuts);
+    });
+
+    test('from 1.5.0, Smart DJ alone becomes Similar Songs, once', () async {
+      SharedPreferences.setMockInitialValues(
+          {'auto_dj_smart_mode': 'smartDj', 'auto_dj_base_mode': 'off'});
+      final p = await launch();
+      expect(p.isSmartDjOn, isTrue);
+      expect(p.activeAutoDJMode, AutoDJMode.similarSongs);
+      await p.setAutoDJMode(AutoDJMode.off);
+      final next = await launch();
+      expect(next.activeAutoDJMode, AutoDJMode.off);
+      expect(next.isSmartDjOn, isTrue);
     });
   });
 
@@ -197,7 +227,8 @@ void main() {
     // due to mix 5 s before its end.
     setUp(() async {
       SharedPreferences.setMockInitialValues({
-        'auto_dj_smart_mode': AutoDJMode.smartDj.name,
+        'auto_dj_base_mode': AutoDJMode.similarSongs.name,
+        'smart_dj_on': true,
       });
       repo = _Repo();
       router = _Router([]);
@@ -235,6 +266,23 @@ void main() {
       expect(router.calls, 1);
     });
 
+    test('songs still being picked for the last song stay out of a new queue', () async {
+      final wait = router.wait = Completer<void>();
+      p.setQueue([song('old')]); // starts filling, slowly
+      await settle();
+      router.library
+        ..clear()
+        ..addAll([song('c'), song('d')]);
+      router.wait = null;
+      p.setQueue([song('new')]);
+      await settle();
+      expect(ids(), ['new', 'c', 'd']);
+      router.library.insert(0, song('late'));
+      wait.complete();
+      await settle();
+      expect(ids(), isNot(contains('late')));
+    });
+
     test('a removed pick is replaced by another song', () async {
       await at(76);
       p.removeFromQueue(1);
@@ -258,6 +306,14 @@ void main() {
       await at(126);
       wait.complete();
       await settle();
+      expect(ids(), ['now', 'a']);
+      expect(router.calls, 1);
+    });
+
+    test('turning Smart DJ off and on leaves the queue alone', () async {
+      await at(76);
+      await p.setSmartDj(false);
+      await p.setSmartDj(true);
       expect(ids(), ['now', 'a']);
       expect(router.calls, 1);
     });

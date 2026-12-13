@@ -31,116 +31,57 @@ void main() {
       } catch (_) {}
     });
 
-    test('initial state is null for all results', () {
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
-      expect(provider.topSongsPerTopGenre, isNull);
-      expect(provider.popularAlbumsAndSingles, isNull);
+    HomeFeedProvider make() => HomeFeedProvider(
+        database: database, dataSource: YoutubeRemoteDataSource());
+
+    test('loads listening stats once, and forgets them when told', () async {
+      final provider = make();
       expect(provider.listeningStats, isNull);
-    });
-
-    test('loadTopSongsPerTopGenre populates result and notifies listeners',
-        () async {
-      // Seed one row so the query returns something
-      final d = await database.database;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await d.insert('dj_listening_history', {
-        'track_id': 't1',
-        'artist_name': 'Artist',
-        'primary_genre': 'Rock',
-        'timestamp': now,
-      });
-
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
       var notified = false;
       provider.addListener(() => notified = true);
 
-      await provider.loadTopSongsPerTopGenre();
-
-      expect(provider.topSongsPerTopGenre, isNotNull);
-      expect(provider.topSongsPerTopGenre!.length, equals(1));
-      expect(notified, isTrue);
-    });
-
-    test('concurrent load calls are deduplicated', () async {
-      final d = await database.database;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await d.insert('dj_listening_history', {
-        'track_id': 't1',
-        'artist_name': 'Artist',
-        'primary_genre': 'Rock',
-        'timestamp': now,
-      });
-
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
-      // Fire 3 concurrent loads
       await Future.wait([
-        provider.loadTopSongsPerTopGenre(),
-        provider.loadTopSongsPerTopGenre(),
-        provider.loadTopSongsPerTopGenre(),
+        provider.loadListeningStats(),
+        provider.loadListeningStats(),
       ]);
-
-      expect(provider.topSongsPerTopGenre, isNotNull);
-      expect(provider.topSongsPerTopGenre!.length, equals(1));
-    });
-
-    test('invalidate clears all cached results', () async {
-      final d = await database.database;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await d.insert('dj_listening_history', {
-        'track_id': 't1',
-        'artist_name': 'Artist',
-        'primary_genre': 'Rock',
-        'timestamp': now,
-      });
-
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
-      await provider.loadAll();
-
       expect(provider.listeningStats, isNotNull);
+      expect(notified, isTrue);
 
       provider.invalidate();
       expect(provider.listeningStats, isNull);
-      expect(provider.topSongsPerTopGenre, isNull);
-      expect(provider.popularAlbumsAndSingles, isNull);
     });
 
-    test('loadAll runs all three queries in parallel', () async {
-      final d = await database.database;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      await d.insert('dj_listening_history', {
-        'track_id': 't1',
-        'artist_name': 'Artist',
-        'primary_genre': 'Rock',
-        'timestamp': now,
-      });
-
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
-      await provider.loadAll();
-
-      expect(provider.topSongsPerTopGenre, isNotNull);
-      expect(provider.popularAlbumsAndSingles, isNotNull);
-      expect(provider.listeningStats, isNotNull);
-    });
-
-    test('load failure produces empty result and does not crash', () async {
-      // Close the database so queries throw
+    test('a failed load gives empty stats instead of crashing', () async {
       await database.close();
       try {
         await File(dbPath).delete();
       } catch (_) {}
 
-      final provider = HomeFeedProvider(
-          database: database, dataSource: YoutubeRemoteDataSource());
-      // Should not throw
-      await provider.loadTopSongsPerTopGenre();
+      final provider = make();
+      await provider.loadListeningStats();
+      expect(provider.listeningStats, isNotNull);
+    });
 
-      expect(provider.topSongsPerTopGenre, isNotNull);
-      expect(provider.topSongsPerTopGenre, isEmpty);
+    test('plays from the last month weigh more than old ones', () async {
+      final d = await database.database;
+      final now = DateTime.now();
+      Future<void> play(String artist, int daysAgo) =>
+          d.insert('dj_listening_history', {
+            'track_id': '$artist$daysAgo',
+            'artist_name': artist,
+            'timestamp':
+                now.subtract(Duration(days: daysAgo)).millisecondsSinceEpoch,
+          });
+      for (var i = 0; i < 4; i++) {
+        await play('Old favourite', 200 + i);
+      }
+      await play('New favourite', 1);
+      await play('New favourite', 2);
+
+      expect(await database.getArtistPlays(), [
+        (name: 'New favourite', plays: 6),
+        (name: 'Old favourite', plays: 4),
+      ]);
     });
   });
 }

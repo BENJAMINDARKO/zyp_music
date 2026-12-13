@@ -3,15 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
-import 'package:zyp_music/presentation/providers/home_feed_provider.dart';
+import 'package:zyp_music/core/services/genre_families.dart';
+import 'package:zyp_music/presentation/providers/discovery_provider.dart';
 import 'package:zyp_music/presentation/providers/charts_provider.dart';
 import 'package:zyp_music/core/services/hybrid_cache_service.dart';
-import 'package:zyp_music/presentation/providers/playlist_provider.dart';
 import 'package:zyp_music/presentation/providers/download_provider.dart';
-import 'package:zyp_music/data/datasources/local/playlist_database.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/domain/entities/album.dart';
-import 'package:zyp_music/domain/entities/artist.dart';
 import 'package:zyp_music/presentation/providers/player_provider.dart';
 import 'package:zyp_music/ui/screens/music_now_screen.dart';
 
@@ -43,125 +41,27 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }
 
-class _SeededHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider {
-  @override
-  List<HistoryArtistEntry>? get topArtistsFromHistory => [
-        const HistoryArtistEntry(
-          artistName: 'Artist X',
-          playCount: 15,
-          sampleTrackId: 'sx1',
-          thumbnailUrl: null,
-        ),
-        const HistoryArtistEntry(
-          artistName: 'Artist Y',
-          playCount: 10,
-          sampleTrackId: 'sy1',
-          thumbnailUrl: null,
-        ),
-      ];
+class _Discovery extends ChangeNotifier implements DiscoveryProvider {
+  _Discovery({this.newReleases = const []});
+  int loads = 0;
+  final opened = <String>[];
 
   @override
-  List<TopGenreTrack>? get topSongsPerTopGenre => [
-        const TopGenreTrack(
-          trackId: 'tg1',
-          title: 'Genre Track 1',
-          artistName: 'Genre Artist',
-          thumbnailUrl: null,
-          primaryGenre: 'Afrobeat',
-          playCount: 20,
-        ),
-      ];
-
+  final List<({Album album, bool single})> newReleases;
   @override
-  List<PopularItem>? get popularAlbumsAndSingles => [
-        const PopularItem(
-          kind: 'album',
-          id: 'al1',
-          title: 'Cool Album',
-          artistName: 'Album Artist',
-          thumbnailUrl: null,
-          playCount: 30,
-        ),
-        const PopularItem(
-          kind: 'single',
-          id: 'si1',
-          title: 'Hot Single',
-          artistName: 'Single Artist',
-          thumbnailUrl: null,
-          playCount: 25,
-        ),
-      ];
-
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingListeningStats => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-
-  bool _loadAllCalled = false;
-  bool get loadAllCalled => _loadAllCalled;
-
-  @override Future<void> loadAll() async { _loadAllCalled = true; }
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadListeningStats() async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
-
+  List<GenreFamily> get genres => [familyById('highlife')!];
   @override
-  void addListener(VoidCallback listener) {
-    super.addListener(listener);
-  }
-
+  bool isLoading(String id) => false;
   @override
-  void removeListener(VoidCallback listener) {
-    super.removeListener(listener);
-  }
-
-  @override dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _SeededPlaylistProvider extends ChangeNotifier implements PlaylistProvider {
+  bool hasFailed(String id) => false;
   @override
-  List<Artist> get favoriteArtists => [
-        const Artist(id: 'art1', name: 'Top Artist 1'),
-        const Artist(id: 'art2', name: 'Top Artist 2'),
-        const Artist(id: 'art3', name: 'Top Artist 3'),
-      ];
-
-  @override List<Track> get favoriteTracks => [];
-  @override List<Album> get favoriteAlbums => [];
-  @override bool isFavorite(String id) => false;
-  @override bool isAlbumFavorite(String id) => false;
-  @override bool isArtistFavorite(String id) => false;
-  @override Future<Set<String>> fetchFavoriteIds() async => {};
-  @override Future<Artist> getArtist(String id) => throw UnimplementedError();
-  @override Future<void> toggleFavorite(Track track, {DownloadProvider? downloadProvider}) async {}
-  @override Future<void> toggleFavoriteAlbum(Album album, {DownloadProvider? downloadProvider}) async {}
-  @override Future<void> toggleFavoriteArtist(Artist artist, {DownloadProvider? downloadProvider}) async {}
-  @override Future<void> fetchFavoriteTracks() async {}
-  @override Future<void> fetchFavoriteAlbums() async {}
-  @override Future<void> fetchFavoriteArtists() async {}
-  @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
-}
-
-Widget _buildTestApp({
-  required ChartsProvider chartsProvider,
-  required HomeFeedProvider homeFeedProvider,
-  required PlaylistProvider playlistProvider,
-}) {
-  return MaterialApp(
-    home: MultiProvider(
-      providers: [
-        ChangeNotifierProvider<SettingsProvider>.value(value: SettingsProvider()),
-        ChangeNotifierProvider<ChartsProvider>.value(value: chartsProvider),
-        ChangeNotifierProvider<HomeFeedProvider>.value(value: homeFeedProvider),
-        ChangeNotifierProvider<PlaylistProvider>.value(value: playlistProvider),
-        ChangeNotifierProvider<PlayerProvider>.value(value: _MockPlayerProvider()),
-        ChangeNotifierProvider<DownloadProvider>.value(value: _MockDownloadProvider()),
-        ChangeNotifierProvider<HybridCacheService>.value(value: _MockHybridCacheService()),
-      ],
-      child: const MusicNowScreen(),
-    ),
-  );
+  Feed? feedOf(String id) => null;
+  @override
+  Future<void> loadReleases({bool again = false}) async => loads++;
+  @override
+  Future<void> load(String id, {bool again = false}) async => opened.add(id);
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
 class _MockPlayerProvider extends ChangeNotifier implements PlayerProvider {
@@ -183,68 +83,83 @@ class _MockHybridCacheService extends ChangeNotifier implements HybridCacheServi
 }
 
 void main() {
-  testWidgets('Music Now shows 5 sections in correct order', (tester) async {
-    final charts = _MockChartsProvider();
-    final feed = _SeededHomeFeedProvider();
-    final playlist = _SeededPlaylistProvider();
-
-    await tester.pumpWidget(_buildTestApp(
-      chartsProvider: charts,
-      homeFeedProvider: feed,
-      playlistProvider: playlist,
+  Future<void> open(
+    WidgetTester tester, {
+    required ChartsProvider charts,
+    required DiscoveryProvider discovery,
+    bool visible = true,
+  }) async {
+    tester.view.physicalSize = const Size(480, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => SettingsProvider()),
+        ChangeNotifierProvider<ChartsProvider>.value(value: charts),
+        ChangeNotifierProvider<DiscoveryProvider>.value(value: discovery),
+        ChangeNotifierProvider<PlayerProvider>.value(value: _MockPlayerProvider()),
+        ChangeNotifierProvider<DownloadProvider>.value(value: _MockDownloadProvider()),
+        ChangeNotifierProvider<HybridCacheService>.value(value: _MockHybridCacheService()),
+      ],
+      child: MaterialApp(
+        home: IndexedStack(
+          index: visible ? 0 : 1,
+          children: const [MusicNowScreen(), SizedBox()],
+        ),
+      ),
     ));
     await tester.pump();
+  }
 
-    expect(find.text('Trending now'), findsOneWidget);
-    expect(find.text('Suggested artists'), findsOneWidget);
-    expect(find.text('Start listening'), findsOneWidget);
-    expect(find.text('Top artists'), findsOneWidget);
-    expect(find.text('Popular albums and singles'), findsOneWidget);
+  const release = (
+    album: Album(id: 'al1', title: 'Iron Boy', artistName: 'Black Sherif'),
+    single: false,
+  );
 
-    final trendingRect = tester.getRect(find.text('Trending now'));
-    final suggestedRect = tester.getRect(find.text('Suggested artists'));
-    final startRect = tester.getRect(find.text('Start listening'));
-    final topRect = tester.getRect(find.text('Top artists'));
-    final popularRect = tester.getRect(find.text('Popular albums and singles'));
+  testWidgets('new releases, then the chart, then moods and genres',
+      (tester) async {
+    await open(tester,
+        charts: _MockChartsProvider(),
+        discovery: _Discovery(newReleases: [release]));
 
-    expect(trendingRect.top, lessThan(suggestedRect.top));
-    expect(suggestedRect.top, lessThan(startRect.top));
-    expect(startRect.top, lessThan(topRect.top));
-    expect(topRect.top, lessThan(popularRect.top));
+    expect(find.text('Album · Black Sherif'), findsOneWidget);
+    final tops = [
+      for (final title in [
+        'New from your artists',
+        'Popular in Ghana',
+        'Moods',
+        'Genres',
+      ])
+        tester.getTopLeft(find.text(title)).dy,
+    ];
+    expect(tops, [...tops]..sort());
+    expect(tester.getTopLeft(find.text('Highlife')).dy,
+        tester.getTopLeft(find.text('Afrobeats')).dy,
+        reason: 'the listener\'s genre comes first, in the same row');
+    expect(tester.getTopLeft(find.text('Highlife')).dx,
+        lessThan(tester.getTopLeft(find.text('Afrobeats')).dx));
   });
 
-  testWidgets('initState triggers HomeFeedProvider.loadAll', (tester) async {
-    final charts = _EmptyChartsProvider();
-    final feed = _SeededHomeFeedProvider();
-    final playlist = _EmptyPlaylistProvider();
-
-    await tester.pumpWidget(_buildTestApp(
-      chartsProvider: charts,
-      homeFeedProvider: feed,
-      playlistProvider: playlist,
-    ));
-    await tester.pump();
-
-    expect((feed as _SeededHomeFeedProvider).loadAllCalled, isTrue);
+  testWidgets('releases wait until the tab is opened', (tester) async {
+    final discovery = _Discovery();
+    await open(tester,
+        charts: _EmptyChartsProvider(), discovery: discovery, visible: false);
+    expect(discovery.loads, 0);
+    await open(tester, charts: _EmptyChartsProvider(), discovery: discovery);
+    expect(discovery.loads, greaterThan(0));
   });
 
-  testWidgets('Sections with empty data are hidden', (tester) async {
-    final charts = _EmptyChartsProvider();
-    final feed = _EmptyHomeFeedProvider();
-    final playlist = _EmptyPlaylistProvider();
+  testWidgets('empty sections are hidden, and a genre opens its page',
+      (tester) async {
+    final discovery = _Discovery();
+    await open(tester, charts: _EmptyChartsProvider(), discovery: discovery);
+    expect(find.text('New from your artists'), findsNothing);
+    expect(find.text('Popular in Ghana'), findsNothing);
 
-    await tester.pumpWidget(_buildTestApp(
-      chartsProvider: charts,
-      homeFeedProvider: feed,
-      playlistProvider: playlist,
-    ));
+    await tester.tap(find.text('Highlife'));
     await tester.pump();
-
-    expect(find.text('Trending now'), findsNothing);
-    expect(find.text('Suggested artists'), findsNothing);
-    expect(find.text('Start listening'), findsNothing);
-    expect(find.text('Top artists'), findsNothing);
-    expect(find.text('Popular albums and singles'), findsNothing);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(discovery.opened, ['highlife']);
   });
 }
 
@@ -268,23 +183,3 @@ class _EmptyChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }
 
-class _EmptyHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider {
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => const [];
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => const [];
-  @override List<PopularItem>? get popularAlbumsAndSingles => const [];
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingListeningStats => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadListeningStats() async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
-  @override dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _EmptyPlaylistProvider extends ChangeNotifier implements PlaylistProvider {
-  @override List<Artist> get favoriteArtists => [];
-  @override dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}

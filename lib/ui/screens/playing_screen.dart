@@ -36,6 +36,7 @@ import '../widgets/eq_graph.dart';
 import '../widgets/open_album.dart';
 import "../../core/utils/thumbnail_url.dart";
 import '../widgets/cover_fallback.dart';
+import '../widgets/custom_svg_icon.dart';
 
 class PlayingScreen extends StatefulWidget {
   final bool initialLyricsMode;
@@ -308,15 +309,32 @@ class _PlayingScreenState extends State<PlayingScreen>
                               ),
                               onPressed: () => Navigator.pop(context),
                             ),
-                            const Expanded(
-                              child: Text(
-                                'Now playing',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: ZypColors.text2,
-                                ),
+                            Expanded(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Now playing',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: ZypColors.text2,
+                                    ),
+                                  ),
+                                  // Who picks the songs, and whether they are mixed.
+                                  if (player.djLabel.isNotEmpty)
+                                    Text(
+                                      player.djLabel,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: ZypColors.accent,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             IconButton(
@@ -1682,8 +1700,12 @@ class _PlayingScreenState extends State<PlayingScreen>
         return 'Then Auto DJ stays in this genre';
       case AutoDJMode.sameArtist:
         return 'Then Auto DJ stays with this artist';
-      case AutoDJMode.smartDj:
-        return 'Then Smart DJ picks the next songs';
+      case AutoDJMode.timeTravel:
+        return 'Then Auto DJ plays songs from the same years';
+      case AutoDJMode.countryTour:
+        return 'Then Auto DJ plays songs from this country';
+      case AutoDJMode.deepCuts:
+        return 'Then Auto DJ plays artists new to you';
       default:
         return '';
     }
@@ -1862,11 +1884,12 @@ class QueueModeButtons extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: _modeButton(
-              // Beat-matched, tempo-matched 10-second blend between songs.
-              label: 'DJ mix',
-              isActive: player.isDjEngineActive,
-              icon: PhosphorIconsRegular.waveform,
-              onTap: player.toggleDjEngine,
+              // Mixes each song into the next, whoever picked them.
+              label: 'Smart DJ: mix songs together',
+              text: 'DJ Mix',
+              isActive: player.isSmartDjOn,
+              svg: CustomIconPaths.djMix,
+              onTap: () => player.setSmartDj(!player.isSmartDjOn),
             ),
           ),
         ],
@@ -1877,9 +1900,12 @@ class QueueModeButtons extends StatelessWidget {
   Widget _modeButton({
     required String label,
     required bool isActive,
-    required IconData icon,
+    IconData? icon,
+    String? svg,
+    String? text,
     required VoidCallback onTap,
   }) {
+    final color = isActive ? ZypColors.accent : ZypColors.text2;
     return Semantics(
       button: true,
       toggled: isActive,
@@ -1900,10 +1926,29 @@ class QueueModeButtons extends StatelessWidget {
             onTap: onTap,
             child: SizedBox(
               height: 44,
-              child: Icon(
-                icon,
-                color: isActive ? ZypColors.accent : ZypColors.text2,
-                size: 22,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (svg != null)
+                    CustomSvgIcon(assetPath: svg, color: color, size: 24)
+                  else
+                    Icon(icon, color: color, size: 22),
+                  if (text != null) ...[
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),

@@ -11,163 +11,6 @@ import '../../presentation/providers/player_provider.dart';
 import 'apple_music_sheet.dart';
 
 class AutoDJModePicker {
-  static void showBasePicker(BuildContext context, {Track? seedTrack}) {
-    final messenger = ScaffoldMessenger.of(context);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black54,
-      builder: (sheetContext) {
-        final currentMode = sheetContext.read<PlayerProvider>().baseAutoDJMode;
-        final baseModes = [
-          AutoDJMode.off,
-          AutoDJMode.shuffleLibrary,
-          AutoDJMode.similarSongs,
-          AutoDJMode.sameGenre,
-          AutoDJMode.sameArtist,
-          AutoDJMode.timeTravel,
-          AutoDJMode.countryTour,
-          AutoDJMode.deepCuts,
-          AutoDJMode.smartDj,
-        ];
-        return AppleMusicSheet(
-          title: 'Autoplay Mode',
-          child: SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(
-                      'Current: ${currentMode.label}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  Divider(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.24)),
-                  for (final mode in baseModes)
-                    _ModeTile(
-                      mode: mode,
-                      isCurrentMode: mode == currentMode,
-                      onPick: () async {
-                        if (mode == AutoDJMode.shuffleLibrary) {
-                          final picked = await ShuffleLibraryFilterSubMenu.show(sheetContext);
-                          if (picked == null) return;
-                          final filter = picked.isEmpty ? null : picked;
-                          
-                          Navigator.pop(sheetContext);
-                          final routing = sheetContext.read<AutoDjRoutingService?>();
-                          if (routing != null) {
-                            routing.setShuffleLibraryGenreFilter(filter);
-                          }
-                          final provider = sheetContext.read<PlayerProvider>();
-                          if (seedTrack != null) {
-                            await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
-                          }
-                          await provider.setBaseAutoDJMode(AutoDJMode.shuffleLibrary);
-                          final filterName = filter ?? 'no filter';
-                          messenger.showSnackBar(
-                            SnackBar(
-                              content: Text('Shuffle Library armed — filter: $filterName'),
-                              duration: const Duration(seconds: 3),
-                            ),
-                          );
-                          return;
-                        }
-                        Navigator.pop(sheetContext);
-                        final provider = sheetContext.read<PlayerProvider>();
-                        if (seedTrack != null && mode != AutoDJMode.off) {
-                          await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
-                        }
-                        final result = await provider.setBaseAutoDJMode(mode);
-                        final message = _snackbarFor(mode, result);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(message),
-                            duration: const Duration(seconds: 3),
-                          ),
-                        );
-                      },
-                    ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  static void showSmartPicker(BuildContext context, {Track? seedTrack}) {
-    final messenger = ScaffoldMessenger.of(context);
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.black54,
-      builder: (sheetContext) {
-        final currentMode = sheetContext.read<PlayerProvider>().smartAutoDJMode;
-        final smartModes = [
-          AutoDJMode.off,
-          AutoDJMode.smartDj,
-        ];
-        return AppleMusicSheet(
-          title: 'Smart DJ Mode',
-          child: SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Text(
-                      'Current: ${currentMode.label}',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface.withOpacity(0.54),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                  Divider(color: Theme.of(context).colorScheme.onSurface.withOpacity(0.24)),
-                  for (final mode in smartModes)
-                    _ModeTile(
-                      mode: mode,
-                      isCurrentMode: mode == currentMode,
-                      onPick: () async {
-                        Navigator.pop(sheetContext);
-                        final provider = sheetContext.read<PlayerProvider>();
-                        if (seedTrack != null && mode != AutoDJMode.off) {
-                          await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
-                        }
-                        final result = await provider.setSmartAutoDJMode(mode);
-                        final message = _snackbarFor(mode, result);
-                        messenger.showSnackBar(
-                          SnackBar(
-                            content: Text(message),
-                            duration: const Duration(seconds: 3),
-                          ),
-                        );
-                      },
-                    ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   static void show(BuildContext context, {Track? seedTrack}) {
     final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet(
@@ -221,12 +64,11 @@ class AutoDJModePicker {
                             await provider.playTrackWithNewSession(seedTrack, autoQueue: false);
                           }
                           await provider.setAutoDJMode(AutoDJMode.shuffleLibrary);
-                          final filterName = filter ?? 'no filter';
                           messenger.showSnackBar(
                             SnackBar(
-                              content: Text(
-                                'Shuffle Library armed — filter: $filterName',
-                              ),
+                              content: Text(filter == null
+                                  ? 'Auto DJ: Shuffle Library'
+                                  : 'Auto DJ: Shuffle Library, $filter only'),
                               duration: const Duration(seconds: 3),
                             ),
                           );
@@ -259,60 +101,16 @@ class AutoDJModePicker {
 }
 
 String _snackbarFor(AutoDJMode mode, ColdStartResult result) {
-  switch (result) {
-    case ColdStartResult.startedWithTrack:
-return switch (mode) {
-          AutoDJMode.off => 'Auto DJ off',
-          AutoDJMode.shuffleLibrary =>
-            'Shuffle Library armed — 20-track rolling window',
-          AutoDJMode.similarSongs =>
-            'Similar Songs armed — similarity scoring on',
-          AutoDJMode.sameGenre =>
-            'Same Genre v2 armed — rotation-set traversal',
-          AutoDJMode.sameArtist =>
-            'Same Artist armed — artist filter on',
-          AutoDJMode.smartDj =>
-            'Smart DJ armed — crossfade engine + Markov chain',
-          AutoDJMode.timeTravel =>
-            'Time Travel armed — era-locked across genres',
-          AutoDJMode.countryTour =>
-            'Country Tour armed — region-locked across genres',
-          AutoDJMode.deepCuts =>
-            'Deep Cuts armed — long-tail discovery within taste',
-        };
-      case ColdStartResult.noLibraryOffline:
-      return switch (mode) {
-        AutoDJMode.off => 'Auto DJ off',
-        _ =>
-          'No library found — you\'re offline. Tap any track to start, or connect to the internet for the recommend section.',
-      };
-    case ColdStartResult.noLibraryOnline:
-      return switch (mode) {
-        AutoDJMode.off => 'Auto DJ off',
-        _ =>
-          'Couldn\'t find a track to start. Try again in a moment or pick a song manually.',
-      };
-    case ColdStartResult.skipped:
-return switch (mode) {
-          AutoDJMode.off => 'Auto DJ off',
-          AutoDJMode.shuffleLibrary =>
-            'Shuffle Library armed — 20-track rolling window',
-          AutoDJMode.similarSongs =>
-            'Similar Songs armed — similarity scoring on',
-          AutoDJMode.sameGenre =>
-            'Same Genre v2 armed — rotation-set traversal',
-          AutoDJMode.sameArtist =>
-            'Same Artist armed — artist filter on',
-          AutoDJMode.smartDj =>
-            'Smart DJ armed — crossfade engine + Markov chain',
-          AutoDJMode.timeTravel =>
-            'Time Travel armed — era-locked across genres',
-          AutoDJMode.countryTour =>
-            'Country Tour armed — region-locked across genres',
-          AutoDJMode.deepCuts =>
-            'Deep Cuts armed — long-tail discovery within taste',
-        };
-    }
+  if (mode == AutoDJMode.off) return 'Auto DJ off';
+  return switch (result) {
+    ColdStartResult.noLibraryOffline =>
+      "You're offline and have no songs on this phone. Tap any song to "
+          'start, or connect to the internet.',
+    ColdStartResult.noLibraryOnline =>
+      "Couldn't find a song to start with. Try again in a moment, or pick "
+          'one yourself.',
+    _ => 'Auto DJ: ${mode.label}',
+  };
 }
 
 class _ModeTile extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'package:zyp_music/ui/widgets/feed_sections.dart';
+import 'package:zyp_music/presentation/providers/home_feed_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -208,7 +210,6 @@ void main() {
     playlistProvider.seededFavTracks = _testTracks;
     playlistProvider.seededFavArtists = _testArtists;
 
-    // A chosen country, or Home opens its country picker.
     SharedPreferences.setMockInitialValues({'preferredGl': 'GH'});
     final settings = SettingsProvider();
     await settings.load();
@@ -260,4 +261,52 @@ void main() {
               'Section "${expected[i]}" should appear after "${expected[i - 1]}"');
     }
   });
+
+  testWidgets('Downloaded fills the page with every song', (tester) async {
+    tester.view.physicalSize = const Size(480, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    final settings = SettingsProvider();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<ChartsProvider>.value(
+              value: _MockChartsProvider()),
+          ChangeNotifierProvider<PlaylistProvider>.value(
+              value: _SeededPlaylistProvider()),
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider<DailyPrismProvider>.value(value: _NoPrism()),
+          ChangeNotifierProvider<JumpBackInProvider>.value(
+              value: _NoJumpBackIn()),
+          ChangeNotifierProvider<PlayerProvider>.value(value: _IdlePlayer()),
+          ChangeNotifierProvider<HomeFeedProvider>.value(value: _Downloads()),
+        ],
+        child: const MaterialApp(home: HomeScreen()),
+      ),
+    );
+    await tester.tap(find.text('Downloaded'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Play 200 songs'), findsOneWidget);
+    // One under the other, down to the bottom edge.
+    expect(tester.getTopLeft(find.text('Song 1')).dx,
+        tester.getTopLeft(find.text('Song 0')).dx);
+    expect(tester.getBottomLeft(find.byType(TrackRow).last).dy,
+        greaterThan(780));
+    await tester.scrollUntilVisible(find.text('Song 199'), 900,
+        scrollable: find.byType(Scrollable).last);
+    expect(find.text('Song 199'), findsOneWidget);
+  });
+}
+
+class _Downloads extends ChangeNotifier implements HomeFeedProvider {
+  @override
+  List<Track>? get allDownloadedTracks => [
+        for (var i = 0; i < 200; i++)
+          Track(id: 's$i', title: 'Song $i', author: 'Artist $i'),
+      ];
+  @override
+  Future<void> loadAllDownloadedTracks() async {}
+  @override
+  dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

@@ -124,9 +124,49 @@ class GaplessQueueMixer {
   static const Duration kCutLead = Duration(seconds: 15);
 
   /// Share of transitions Smart DJ plans as mid-song cuts.
-  static const int kCutChancePercent = 45;
+  static const int kCutChancePercent = 15;
 
   final Map<String, int?> _cutPoints = {};
+
+  /// How long before the music ends Smart DJ starts getting a mix ready. The
+  /// mix itself is shorter; the rest is for loading and reaching a bar line.
+  static const Duration kMixLead = Duration(seconds: 30);
+
+  /// Where each song's music ends, as far as it has been measured.
+  final Map<String, int?> _musicEnds = {};
+
+  /// Where the music ends: at [silenceMs] when that is close enough to the
+  /// end of the song to be believed, or else at the end of the song.
+  static int musicEndMs(int durationMs, int? silenceMs) =>
+      silenceMs != null &&
+              silenceMs <= durationMs &&
+              silenceMs >= durationMs - 30000 &&
+              silenceMs >= durationMs * 0.85
+          ? silenceMs
+          : durationMs;
+
+  /// Where Smart DJ starts getting an end-of-song mix ready: never before 80%
+  /// of the song, so it still counts as played.
+  static int mixStartMs(int durationMs, int? silenceMs) => max(
+      musicEndMs(durationMs, silenceMs) - kMixLead.inMilliseconds,
+      (durationMs * 0.80).round());
+
+  bool get _smartMixes => midSongCuts && _attached;
+
+  /// Lets the mix out of [trackId] be tried again, after the listener
+  /// stopped one by pausing or seeking.
+  void rearmMix(String trackId) => _crossfadeFiredFor.remove(trackId);
+
+  /// Plays [trackId] to its end after all, for songs a cut doesn't suit.
+  void dropCut(String trackId) {
+    _cutPoints[trackId] = null;
+    _crossfadeFiredFor.remove(trackId);
+  }
+
+  /// Whether a position report is about the song playing right now. Just
+  /// after a song change, one can still be from the song before.
+  bool _isCurrent(Duration position) =>
+      !_attached || (_player.position - position).inMilliseconds.abs() < 3000;
 
   /// Where in a song a mid-song cut lands: about 82% in, at least 25 s
   /// before the end, and never before 80% (so the song still counts as
@@ -153,6 +193,7 @@ class GaplessQueueMixer {
   /// Where the move to the next song is expected to start.
   int plannedTransitionMs(String trackId, int durationMs) =>
       _cutPointFor(trackId, durationMs) ??
+      (_smartMixes ? mixStartMs(durationMs, _musicEnds[trackId]) : null) ??
       max(0, durationMs - _getDynamicCrossfadeMs(trackId).clamp(5000, 10000));
 
   /// True while a `player.setAudioSource()` call is in flight.
@@ -249,9 +290,14 @@ class GaplessQueueMixer {
     final currentTrackId = current.id;
     final remaining = duration - position;
     final cut = _cutPointFor(currentTrackId, duration.inMilliseconds);
-    final lookahead = cut == null
-        ? kLookahead
-        : Duration(milliseconds: duration.inMilliseconds - cut) + kCutLead;
+    if (!_isCurrent(position)) return;
+    final lookahead = cut != null || _smartMixes
+        ? Duration(
+                milliseconds: duration.inMilliseconds -
+                    plannedTransitionMs(
+                        currentTrackId, duration.inMilliseconds)) +
+            kCutLead
+        : kLookahead;
     // [SeekResilience] If the user seeks backward past the T-15s window,
     // clear the fired flag so the lookahead can re-arm on the next tick.
     // Without this, a seek to T-20s would leave the flag `true` and the
@@ -306,6 +352,9 @@ class GaplessQueueMixer {
   }) async {
     if (duration == null) return;
     if (_crossfadeFiredFor.contains(currentTrackId)) return;
+    if (!_isCurrent(position)) return;
+    // Paused: the listener may have just stopped a mix to do that.
+    if (_attached && !_player.playing) return;
 
     final cut = _cutPointFor(currentTrackId, duration.inMilliseconds);
     if (cut != null) {
@@ -328,6 +377,35 @@ class GaplessQueueMixer {
     }
 
     final silenceMs = await _silenceResolver(currentTrackId);
+    if (_crossfadeFiredFor.contains(currentTrackId)) return;
+
+    if (_smartMixes) {
+      final total = duration.inMilliseconds;
+      _musicEnds[currentTrackId] = silenceMs;
+      final end = musicEndMs(total, silenceMs);
+      final start = mixStartMs(total, silenceMs);
+      if (position.inMilliseconds < start) return;
+      // Too little left to mix in: the next song just follows on.
+      if (position.inMilliseconds > end - 6000) return;
+      if (queuedTracks.length < 2 || !_isCurrent(position)) return;
+      _crossfadeFiredFor.add(currentTrackId);
+      AppLogger.log(
+        'mix due: $currentTrackId at ${position.inMilliseconds}ms '
+        '(planned ${start}ms, music ends ${end}ms of ${total}ms)',
+        name: _logTag,
+      );
+      _crossfadeController.add(CrossfadeReadyEvent(
+        trackId: currentTrackId,
+        positionMs: position.inMilliseconds,
+        thresholdMs: start,
+        crossfadeDurationMs: end - position.inMilliseconds,
+        source: end == total
+            ? CrossfadeSource.durationFallback
+            : CrossfadeSource.silenceScan,
+        musicEndMs: end,
+      ));
+      return;
+    }
 
     // Calculate a safe dynamic crossfade duration, but cap it at 10 seconds
     // to ensure it never overruns the 15-second lookahead window. If the
@@ -519,15 +597,12 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
         AppLogger.warning('Failed to removeRange from concatenation: $e', name: _logTag);
       }
       
-      // Keep only the active playing track in our internal entries map
-      final currentTrackId = currentTrack?.id;
-      if (currentTrackId != null) {
-        final entry = _entries[currentTrackId];
-        _entries.clear();
-        if (entry != null) {
-          _entries[currentTrackId] = entry;
-        }
-      }
+      // The songs before it stay in the player's timeline, so they stay
+      // here too: both are counted from the start.
+      final kept = _entries.entries.take(start).toList();
+      _entries
+        ..clear()
+        ..addEntries(kept);
       _lookaheadFiredFor.clear();
       _crossfadeFiredFor.clear();
       _cutPoints.clear();
@@ -719,12 +794,16 @@ class CrossfadeReadyEvent {
   final int crossfadeDurationMs;
   final CrossfadeSource source;
 
+  /// Where the outgoing song's music ends, when Smart DJ is mixing.
+  final int? musicEndMs;
+
   const CrossfadeReadyEvent({
     required this.trackId,
     required this.positionMs,
     required this.thresholdMs,
     required this.crossfadeDurationMs,
     required this.source,
+    this.musicEndMs,
   });
 }
 

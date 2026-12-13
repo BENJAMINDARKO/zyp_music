@@ -92,16 +92,6 @@ class _SeededHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider
   @override List<Track>? get allDownloadedTracks => null;
   @override bool get isLoadingAllDownloadedTracks => false;
   @override Future<void> loadAllDownloadedTracks() async {}
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => null;
-  @override List<PopularItem>? get popularAlbumsAndSingles => null;
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => null;
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
   @override void invalidate() {}
   @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -127,16 +117,6 @@ class _StatsHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider 
   @override List<Track>? get allDownloadedTracks => null;
   @override bool get isLoadingAllDownloadedTracks => false;
   @override Future<void> loadAllDownloadedTracks() async {}
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => null;
-  @override List<PopularItem>? get popularAlbumsAndSingles => null;
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => null;
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
   @override void invalidate() {}
   @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -152,16 +132,6 @@ class _DlHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider {
   @override ListeningStats? get listeningStats => null;
   @override bool get isLoadingListeningStats => false;
   @override Future<void> loadListeningStats() async {}
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => null;
-  @override List<PopularItem>? get popularAlbumsAndSingles => null;
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => null;
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
   @override void invalidate() {}
   @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -173,16 +143,6 @@ class _EmptyDlHomeFeedProvider extends ChangeNotifier implements HomeFeedProvide
   @override ListeningStats? get listeningStats => null;
   @override bool get isLoadingListeningStats => false;
   @override Future<void> loadListeningStats() async {}
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => null;
-  @override List<PopularItem>? get popularAlbumsAndSingles => null;
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => null;
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
   @override void invalidate() {}
   @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
@@ -194,16 +154,6 @@ class _EmptyHomeFeedProvider extends ChangeNotifier implements HomeFeedProvider 
   @override List<Track>? get allDownloadedTracks => null;
   @override bool get isLoadingAllDownloadedTracks => false;
   @override Future<void> loadAllDownloadedTracks() async {}
-  @override List<TopGenreTrack>? get topSongsPerTopGenre => null;
-  @override List<PopularItem>? get popularAlbumsAndSingles => null;
-  @override List<HistoryArtistEntry>? get topArtistsFromHistory => null;
-  @override bool get isLoadingTopSongsPerTopGenre => false;
-  @override bool get isLoadingPopularAlbumsAndSingles => false;
-  @override bool get isLoadingTopArtistsFromHistory => false;
-  @override Future<void> loadAll() async {}
-  @override Future<void> loadTopSongsPerTopGenre({int genreLimit = 6}) async {}
-  @override Future<void> loadPopularAlbumsAndSingles({int limit = 10}) async {}
-  @override Future<void> loadTopArtistsFromHistory({int limit = 10}) async {}
   @override void invalidate() {}
   @override dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }

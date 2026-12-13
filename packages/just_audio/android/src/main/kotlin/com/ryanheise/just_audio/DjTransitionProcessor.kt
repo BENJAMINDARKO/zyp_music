@@ -37,6 +37,7 @@ class DjTransitionProcessor : AudioProcessor {
         val reset: Boolean = false,
         val wash: Wash? = null,
         val spin: Spin? = null,
+        val scratch: Scratch? = null,
     )
 
     /**
@@ -56,6 +57,14 @@ class DjTransitionProcessor : AudioProcessor {
      * back what was heard since the move was posted, so post it well ahead.
      */
     class Spin(val lengthMs: Double)
+
+    /**
+     * Scratches the song's own last moments back and forth for [lengthMs],
+     * which is [beats] of its beats, then leaves silence. The hand goes back
+     * and forth once a beat in the first half and twice a beat in the second.
+     * Post it at least half a second ahead, so there is something to scratch.
+     */
+    class Scratch(val lengthMs: Double, val beats: Int)
 
     /** A value that glides to its target over a number of frames. */
     private class Glide(var value: Double) {
@@ -142,9 +151,10 @@ class DjTransitionProcessor : AudioProcessor {
     }
 
     companion object {
-        private const val WASH_IN = 0.045
-        private const val HISTORY_SECONDS = 2.0
+        private const val WASH_IN = 0.06
+        private const val HISTORY_SECONDS = 4.0
         private const val SPIN_SPEED = 3.5 // times normal, at its fastest
+        private const val SCRATCH_SECONDS = 0.33
         private const val BASS_HZ = 200.0
         private const val BLOCK = 32
         private const val MAX_DELAY_SECONDS = 2.0
@@ -204,6 +214,7 @@ class DjTransitionProcessor : AudioProcessor {
     private var spinAt = 0
     private var spinBack = 0.0 // how far back the needle is, in frames
     private var spinTop = 0.0
+    private var beats = 0 // 0 for a spin; otherwise it is a scratch
 
     fun post(move: Move) { inbox.add(move) }
 
@@ -229,7 +240,7 @@ class DjTransitionProcessor : AudioProcessor {
             val aheadMs = (m.startNanos - clock()) / 1e6 - bufferMs
             val at = frame + frames((aheadMs * speed).coerceAtLeast(0.0))
             waiting.add(at to m)
-            if (m.spin != null) {
+            if (m.spin != null || m.scratch != null) {
                 val size = (HISTORY_SECONDS * rate).toInt()
                 if (historyFrames != size) { historyFrames = size; history = ShortArray(size * 2) }
                 heard = 0
@@ -263,7 +274,7 @@ class DjTransitionProcessor : AudioProcessor {
             feedback = e.feedback.coerceIn(0.0, 0.85)
             echoOn = true
             send.to(1.0, frames(20.0))
-            wet.to(0.75, frames(e.captureMs))
+            wet.to(0.95, frames(e.captureMs))
             cutFrame = frame + frames(e.captureMs)
         }
         m.wash?.let { w ->
@@ -274,7 +285,17 @@ class DjTransitionProcessor : AudioProcessor {
             dry.to(0.5, frames(w.captureMs))
             cutFrame = frame + frames(w.captureMs)
         }
+        m.scratch?.let { s ->
+            spinFrames = frames(s.lengthMs * speed).coerceAtLeast(1)
+            spinAt = 0
+            spinBack = 0.0
+            beats = s.beats.coerceAtLeast(2) / 2 * 2 // halves must be whole beats
+            // How far a pull goes back: a third of a second of the song.
+            val kept = min(heard, historyFrames.toLong()).toDouble()
+            spinTop = min(SCRATCH_SECONDS * rate, 0.9 * kept)
+        }
         m.spin?.let { s ->
+            beats = 0
             spinFrames = frames(s.lengthMs * speed).coerceAtLeast(1)
             spinAt = 0
             spinBack = 0.0
@@ -352,10 +373,10 @@ class DjTransitionProcessor : AudioProcessor {
 
     /** One frame of the backspin for [ch], smoothed over the distance covered. */
     private fun spun(ch: Int, v: Double): Double {
-        val taps = kotlin.math.ceil(v).toInt().coerceIn(1, 4)
+        val taps = kotlin.math.ceil(abs(v)).toInt().coerceIn(1, 4)
         var sum = 0.0
         for (t in 0 until taps) {
-            val p = heard - 1 - (spinBack + v * t / taps)
+            val p = (heard - 1 - (spinBack + v * t / taps)).coerceIn(0.0, heard - 1.0)
             val i = kotlin.math.floor(p).toLong()
             val f = p - i
             val a = history[Math.floorMod(i, historyFrames.toLong()).toInt() * 2 + ch]
@@ -365,7 +386,38 @@ class DjTransitionProcessor : AudioProcessor {
         return sum / taps
     }
 
+    /** How far back the hand holds the record, [u] of the way through a scratch. */
+    private fun handAt(u: Double): Double {
+        val beat = u * beats
+        // The quick half goes half as far, so it sounds at the same pitch.
+        val (far, turns) = if (u < 0.5) spinTop to beat else spinTop / 2 to beat * 2
+        return far * (1 - kotlin.math.cos(2 * PI * turns)) / 2
+    }
+
+    private fun scratchBlock(input: ByteBuffer, n: Int) {
+        for (i in 0 until n) {
+            val u = spinAt.toDouble() / spinFrames
+            val next = if (u < 1) handAt((spinAt + 1.0) / spinFrames) else spinBack
+            val v = next - spinBack
+            // Silent where the hand turns round, and faded at the very end.
+            val level = if (u < 1 && heard > 1)
+                min(1.0, abs(v) * 2.5) * min(1.0, (1 - u) / 0.04) else 0.0
+            for (ch in 0 until channels) {
+                input.short // the song itself is no longer heard
+                val out = if (level > 0) spun(ch, v) * level else 0.0
+                buffer.putShort(Math.round(out).coerceIn(-32768L, 32767L).toInt().toShort())
+            }
+            spinBack = next
+            spinAt++
+        }
+        if (spinAt >= spinFrames) {
+            spinFrames = 0
+            dry.to(0.0, 0)
+        }
+    }
+
     private fun spinBlock(input: ByteBuffer, n: Int) {
+        if (beats > 0) return scratchBlock(input, n)
         for (i in 0 until n) {
             val u = spinAt.toDouble() / spinFrames
             val v = if (u < 1) spinTop * spinShape(u) else 0.0
@@ -386,7 +438,7 @@ class DjTransitionProcessor : AudioProcessor {
 
     private fun block(input: ByteBuffer, n: Int) {
         if (spinFrames > 0) return spinBlock(input, n)
-        val keep = waiting.any { it.second.spin != null }
+        val keep = waiting.any { it.second.spin != null || it.second.scratch != null }
         val room = rooms
         val mode = tune()
         // Straight-line gains across the block, so level changes don't step.

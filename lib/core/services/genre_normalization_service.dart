@@ -28,20 +28,19 @@ class GenreNormalizationService {
     if (_dictionary != null) return;
 
     try {
-      // The synced copy, when there is one, else the bundled one.
-      String raw;
+      // The bundled table first, the synced one over it: a copy synced
+      // before an update must not hide the names the update added.
+      final table = <String, String>{};
+      void lay(String raw) => (jsonDecode(raw) as Map<String, dynamic>)
+          .forEach((k, v) => table[k] = v as String);
+      lay(await rootBundle.loadString(_assetPath));
       try {
         final docDir = await getApplicationDocumentsDirectory();
         final synced =
             File('${docDir.path}/${MetadataSyncConfig.normalizationFilename}');
-        raw = await synced.exists()
-            ? await synced.readAsString()
-            : await rootBundle.loadString(_assetPath);
-      } catch (_) {
-        raw = await rootBundle.loadString(_assetPath);
-      }
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      _dictionary = decoded.map((k, v) => MapEntry(k, v as String));
+        if (await synced.exists()) lay(await synced.readAsString());
+      } catch (_) {}
+      _dictionary = table;
     } catch (e, st) {
       // If the asset fails to load, normalize() returns null for every tag.
       // This is degraded behavior, not a crash — Smart DJ falls back to

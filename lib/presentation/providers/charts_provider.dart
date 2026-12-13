@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 import '../../data/repositories/charts_repository_impl.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/video.dart';
+import '../../../core/services/dj_rules.dart';
+import '../../core/services/indian_music.dart';
 import '../../../core/utils/app_logger.dart';
 
 class ChartsProvider extends ChangeNotifier {
@@ -93,9 +95,16 @@ class ChartsProvider extends ChangeNotifier {
     notifyListeners();
     
     try {
-      _regionTopSongs = await _keepLocal(await _repository.getRegionTopSongs(
-          _region,
-          forceRefresh: forceRefresh));
+      final seen = <String>{};
+      final chart = [
+        for (final t in await _repository.getRegionTopSongs(_region,
+            forceRefresh: forceRefresh))
+          // India's own chart is the one place it belongs.
+          if ((_region == 'IN' || !isIndian(t.author, title: t.title)) &&
+              seen.add(AnchoredDj.songKey(t)))
+            t,
+      ];
+      _regionTopSongs = await _keepLocal(chart);
       _extractRegionArtists();
     } catch (e) {
       AppLogger.log('Error fetching the $_region chart: $e', name: 'ChartsProvider');
@@ -121,7 +130,11 @@ class ChartsProvider extends ChangeNotifier {
     notifyListeners();
     
     try {
-      _globalTopSongs = await _repository.getGlobalTopSongs(forceRefresh: forceRefresh);
+      _globalTopSongs = [
+        for (final t
+            in await _repository.getGlobalTopSongs(forceRefresh: forceRefresh))
+          if (!isIndian(t.author, title: t.title)) t,
+      ];
     } catch (e) {
       AppLogger.log('Error fetching Global charts: $e', name: 'ChartsProvider');
     } finally {
