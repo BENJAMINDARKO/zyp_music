@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
 
 import '../../data/datasources/remote/youtube_remote_datasource.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/artist.dart';
+import '../../domain/entities/playlist.dart';
 import '../../domain/entities/video.dart';
 import '../utils/app_logger.dart';
 import '../utils/few_at_once.dart';
@@ -33,6 +35,36 @@ Track trackFromJson(dynamic j) => Track(
       albumId: j['albumId'] as String?,
     );
 
+Map<String, dynamic> playlistToJson(Playlist p) => {
+      'id': p.id,
+      'title': p.title,
+      'author': p.author,
+      'picture': p.thumbnailUrl,
+    };
+
+Playlist playlistFromJson(dynamic j) => Playlist(
+      id: j['id'] as String,
+      title: j['title'] as String,
+      author: j['author'] as String?,
+      thumbnailUrl: j['picture'] as String?,
+    );
+
+Map<String, dynamic> albumToJson(Album a) => {
+      'id': a.id,
+      'title': a.title,
+      'artist': a.artistName,
+      'year': a.year,
+      'picture': a.thumbnailUrl,
+    };
+
+Album albumFromJson(dynamic j) => Album(
+      id: j['id'] as String,
+      title: j['title'] as String,
+      artistName: j['artist'] as String?,
+      year: j['year'] as String?,
+      thumbnailUrl: j['picture'] as String?,
+    );
+
 /// What an artist's YouTube Music page offers Home and the Music page.
 class ArtistPage {
   final String id;
@@ -44,8 +76,14 @@ class ArtistPage {
   final List<Album> albums;
   final List<Album> singles;
 
-  /// Null until asked for: it takes a request of its own.
+  /// Both null until asked for: they take a request of their own.
   List<String>? similar;
+
+  /// Those Deezer relates to this artist. Null until asked for.
+  List<String>? onDeezer;
+
+  /// YouTube Music's playlists that have this artist.
+  List<Playlist>? playlists;
   final DateTime readAt;
 
   ArtistPage({
@@ -56,6 +94,8 @@ class ArtistPage {
     this.albums = const [],
     this.singles = const [],
     this.similar,
+    this.onDeezer,
+    this.playlists,
     required this.readAt,
   });
 
@@ -67,28 +107,14 @@ class ArtistPage {
         'picture': picture,
         'readAt': readAt.millisecondsSinceEpoch,
         'similar': similar,
+        'onDeezer': onDeezer,
+        'playlists': playlists?.map(playlistToJson).toList(),
         'songs': [
           for (final t in songs) trackToJson(t),
         ],
-        'albums': [for (final a in albums) _albumJson(a)],
-        'singles': [for (final a in singles) _albumJson(a)],
+        'albums': [for (final a in albums) albumToJson(a)],
+        'singles': [for (final a in singles) albumToJson(a)],
       };
-
-  static Map<String, dynamic> _albumJson(Album a) => {
-        'id': a.id,
-        'title': a.title,
-        'artist': a.artistName,
-        'year': a.year,
-        'picture': a.thumbnailUrl,
-      };
-
-  static Album _album(dynamic j) => Album(
-        id: j['id'] as String,
-        title: j['title'] as String,
-        artistName: j['artist'] as String?,
-        year: j['year'] as String?,
-        thumbnailUrl: j['picture'] as String?,
-      );
 
   factory ArtistPage.fromJson(Map<String, dynamic> j) => ArtistPage(
         id: j['id'] as String,
@@ -96,21 +122,27 @@ class ArtistPage {
         picture: j['picture'] as String?,
         readAt: DateTime.fromMillisecondsSinceEpoch(j['readAt'] as int),
         similar: (j['similar'] as List?)?.cast<String>(),
+        onDeezer: (j['onDeezer'] as List?)?.cast<String>(),
+        playlists: (j['playlists'] as List?)?.map(playlistFromJson).toList(),
         songs: [
           for (final t in j['songs'] as List) trackFromJson(t),
         ],
-        albums: [for (final a in j['albums'] as List) _album(a)],
-        singles: [for (final a in j['singles'] as List) _album(a)],
+        albums: [for (final a in j['albums'] as List) albumFromJson(a)],
+        singles: [for (final a in j['singles'] as List) albumFromJson(a)],
       );
 }
 
 /// Reads artists' pages by name, a few at a time, and keeps them on the phone
 /// for [keepFor], so Home and the Music page don't fetch the same artist twice.
 class ArtistPages {
-  ArtistPages(this._source, {Future<File> Function()? file})
+  ArtistPages(this._source, {this.deezer, Future<File> Function()? file})
       : _file = file ?? _defaultFile;
 
   final YoutubeRemoteDataSource _source;
+
+  /// The artists Deezer relates to [name], who sings [song]: two artists can
+  /// have the same name. Empty when it doesn't have them.
+  final Future<List<String>> Function(String name, String? song)? deezer;
   final Future<File> Function() _file;
 
   static const keepFor = Duration(days: 2);
@@ -179,6 +211,8 @@ class ArtistPages {
         picture: a.thumbnails.lastOrNull?.url,
         readAt: DateTime.now(),
         similar: saved?.similar,
+        onDeezer: saved?.onDeezer,
+        playlists: saved?.playlists,
         songs: [
           for (final s in a.topSongs)
             Track(
@@ -203,19 +237,69 @@ class ArtistPages {
     }
   }
 
-  /// Artists YouTube Music lists as similar to [name].
+  /// Artists similar to [name]: those that YouTube Music and Deezer agree on,
+  /// then one from each in turn.
   Future<List<String>> similarTo(String name, {String? id}) async {
-    final page = await read(name, id: id);
-    if (page == null) return const [];
-    if (page.similar case final known?) return known;
-    try {
-      page.similar = await _few(() => _source.similarTo(page.id));
-      _keep(artistKey(name), page);
-      return page.similar!;
-    } catch (e) {
-      AppLogger.log('No similar artists for $name: $e', name: 'ArtistPages');
-      return const [];
-    }
+    final page = await _related(name, id);
+    final here = page?.similar ?? const [], there = page?.onDeezer ?? const [];
+    final both = {
+      ...here.map(artistKey),
+    }.intersection({...there.map(artistKey)});
+    final seen = <String>{};
+    return [
+      for (final n in [
+        ...here.where((n) => both.contains(artistKey(n))),
+        for (var i = 0; i < max(here.length, there.length); i++) ...[
+          if (i < here.length) here[i],
+          if (i < there.length) there[i],
+        ],
+      ])
+        if (seen.add(artistKey(n))) n,
+    ];
+  }
+
+  /// YouTube Music's own playlists that [name] is on.
+  Future<List<Playlist>> playlistsWith(String name, {String? id}) async =>
+      (await _related(name, id))?.playlists ?? const [];
+
+  final _relating = <String, Future<ArtistPage?>>{};
+
+  /// [name]'s page with what it leads to filled in.
+  Future<ArtistPage?> _related(String name, String? id) {
+    final key = artistKey(name);
+    return _relating[key] ??= () async {
+      final page = await read(name, id: id);
+      if (page == null) return null;
+      await Future.wait([
+        if (page.similar == null || page.playlists == null)
+          () async {
+            try {
+              final found = await _few(() => _source.relatedTo(page.id));
+              page.similar = found.artists;
+              page.playlists = found.playlists;
+              _keep(key, page);
+            } catch (e) {
+              AppLogger.log('Nothing related to $name: $e',
+                  name: 'ArtistPages');
+            }
+          }(),
+        if (page.onDeezer == null && deezer != null)
+          () async {
+            try {
+              page.onDeezer = await _few(
+                  () => deezer!(page.name, page.songs.firstOrNull?.title));
+              _keep(key, page);
+            } catch (e) {
+              AppLogger.log('Deezer has nothing for $name: $e',
+                  name: 'ArtistPages');
+            }
+          }(),
+      ]);
+      return page;
+    }()
+        .whenComplete(() {
+      _relating.remove(key);
+    });
   }
 
   // --- saved on the phone ---

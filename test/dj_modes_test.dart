@@ -387,4 +387,55 @@ void main() {
       expect(pick?.title, 'Angela');
     }
   });
+
+  group('An unknown artist, judged by the songs around it', () {
+    final stranger = song('Nobody Knows');
+    DjProfile p(String a) => artists[a]!;
+
+    test('the songs around it must be known and from one region', () {
+      final dj = newDj(1);
+      expect(dj.hintFrom([p('kidi')])!.country, 'GH');
+      expect(dj.hintFrom([p('kidi'), p('wizkid')])!.country, 'GH', reason: 'the nearest');
+      expect(dj.hintFrom([p('kidi'), p('dolly parton')]), isNull);
+      expect(dj.hintFrom([DjProfile.unknown]), isNull);
+    });
+
+    test('the next songs are from there', () {
+      for (var seed = 0; seed < 20; seed++) {
+        final dj = newDj(seed)
+          ..lockAnchor(DjAnchor(track: stranger, genres: const [], nearby: p('fameye')));
+        final next = dj.pick(
+            mode: AutoDJMode.similarSongs,
+            candidates: pool,
+            previous: stranger,
+            profileOf: profileOf)!;
+        expect(regions[profileOf(next).country], 'Africa');
+        expect(next.author, isNot('Stonebwoy'), reason: 'reggae is too far from highlife');
+      }
+    });
+
+    test('without a hint nothing is guessed', () {
+      final dj = newDj(1)..lockAnchor(DjAnchor(track: stranger, genres: const []));
+      expect(
+          dj.pick(
+              mode: AutoDJMode.similarSongs,
+              candidates: pool,
+              previous: stranger,
+              profileOf: profileOf),
+          isNull);
+    });
+
+    test('what its own radio agrees on comes first', () {
+      final radio = [song('Bob Marley'), song('Stonebwoy')];
+      final dj = newDj(1)
+        ..lockAnchor(DjAnchor(track: stranger, genres: const [], nearby: p('dolly parton')));
+      dj.pick(
+          mode: AutoDJMode.similarSongs,
+          candidates: [...radio, ...pool],
+          previous: stranger,
+          profileOf: profileOf,
+          anchorRadio: [for (final t in radio) t.id]);
+      expect(dj.anchor!.genres, ['Reggae']);
+    });
+  });
 }

@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_logger.dart';
 import '../utils/normalise.dart';
+import 'genre_families.dart';
 import 'genre_feedback_service.dart';
 
 /// An artist's country and genres, as learned on this device.
@@ -15,14 +17,19 @@ class LearnedArtist {
   final String? country;
   final List<String> genres;
 
-  /// Where it came from: [fromUser], or the sources that agreed. Null for
+  /// Where it came from: the sources that agreed, or [fromUser] for an
+  /// answer given up to 1.6.0, when the app still asked. Null for
   /// artists saved up to 1.5.0, which are looked up again when they play.
   final String? source;
 
   /// How sure the lookup was, 0..1.
   final double confidence;
+
+  /// Whether its sources were weighed against each other. Up to 1.6.0 any one
+  /// was enough, and those artists are looked up once more when they play.
+  final bool checked;
   const LearnedArtist(this.name, this.country, this.genres,
-      {this.source, this.confidence = 0});
+      {this.source, this.confidence = 0, this.checked = false});
 
   static const fromUser = 'user';
   bool get isUsers => source == fromUser;
@@ -33,6 +40,7 @@ class LearnedArtist {
         'g': genres,
         if (source != null) 's': source,
         if (confidence > 0) 'p': confidence,
+        if (checked) 'a': true,
       };
 
   static LearnedArtist? fromJson(Object? o) {
@@ -43,7 +51,8 @@ class LearnedArtist {
     final g = (o['g'] as List?)?.map((e) => e.toString()).toList() ?? const <String>[];
     return LearnedArtist(name, c.isEmpty ? null : c, g,
         source: o['s']?.toString(),
-        confidence: (o['p'] as num?)?.toDouble() ?? 0);
+        confidence: (o['p'] as num?)?.toDouble() ?? 0,
+        checked: o['a'] == true);
   }
 }
 
@@ -53,7 +62,22 @@ class SourceArtist {
   final String name;
   final String? country;
   final Map<String, double> genres;
-  const SourceArtist(this.name, this.country, this.genres);
+
+  /// Found by the song that is playing, so not a namesake.
+  final bool bySong;
+  const SourceArtist(this.name, this.country, this.genres, {this.bySong = false});
+}
+
+/// Similar artists' genres and countries, each as the share that has it, and
+/// how many of them the built-in list knows.
+class _Around {
+  final Map<String, double> genres;
+  final Map<String, double> countries;
+  final int known;
+  const _Around(this.genres, this.countries, this.known);
+
+  /// Whether they are enough, and agree enough, to say something.
+  bool get telling => known >= 3 && genres.values.any((v) => v >= 0.4);
 }
 
 /// What the lookup found for an artist, in the app's own genre names.
@@ -68,17 +92,31 @@ class ArtistFind {
   /// False when a source couldn't be reached, so "nothing found" may only
   /// mean "couldn't ask".
   final bool complete;
+
+  /// Whether two sources gave it, so that it may be suggested to others.
+  final bool agreed;
   const ArtistFind(this.country, this.genres,
-      {this.name, this.source, this.confidence = 0, this.complete = true});
+      {this.name,
+      this.source,
+      this.confidence = 0,
+      this.complete = true,
+      this.agreed = true});
 }
 
-/// The artists YouTube Music lists as similar to the first of [names] it
-/// has. Null when it has none of them; throws when it can't be reached.
-typedef SimilarArtists = Future<({String name, List<String> similar})?> Function(
-    List<String> names);
+/// The artists a service lists as similar to one. [bySong] is true when it was
+/// found by the song that is playing, so it can't be a namesake.
+typedef Similar = ({String name, List<String> similar, bool bySong});
 
-/// Looks an artist up in MusicBrainz, YouTube Music and Wikidata, and
-/// weighs the answers against each other.
+/// YouTube Music's similar artists for the first of [names] it has, preferring
+/// the one who made [title]. Null when it has none of them; throws when it
+/// can't be reached.
+typedef SimilarArtists = Future<Similar?> Function(List<String> names, {String? title});
+
+/// Looks an artist up in MusicBrainz, Wikidata, YouTube Music, Deezer and
+/// Apple's catalogue, and keeps only what they bear out between them.
+/// The last three look for the song that is playing, since names are shared:
+/// there are three artists called Fido. Only the artist's name and the song's
+/// title are ever sent.
 class ArtistLookup {
   static const userAgent = 'ZYPMusic/1.0 (https://github.com/BENJAMINDARKO)';
   final http.Client _client;
@@ -106,8 +144,10 @@ class ArtistLookup {
   static String _asIs(String g) => g;
 
   /// Looks up [names], the spellings to try, best first ("Earth, Wind &
-  /// Fire" before "Earth").
-  Future<ArtistFind> find(List<String> names) async {
+  /// Fire" before "Earth"). [title] is a song of theirs. [nearby] is the
+  /// country the listener's songs around it come from: it only chooses
+  /// between namesakes.
+  Future<ArtistFind> find(List<String> names, {String? title, String? nearby}) async {
     var complete = true;
     Future<T?> ask<T>(String source, Future<T?> Function() question) async {
       try {
@@ -119,87 +159,135 @@ class ArtistLookup {
       }
     }
 
+    final song = title == null ? null : songTitle(title, names);
     final youTube = similarArtists;
-    final wiki = ask('Wikidata', () => wikidata(names));
-    final (mb, yt) = await (
+    final (mb, wiki, yt, dz, sold) = await (
       ask('MusicBrainz', () => musicBrainz(names)),
-      ask('YouTube Music', () async => youTube == null ? null : await youTube(names)),
+      ask('Wikidata', () => wikidata(names)),
+      ask('YouTube Music', () async => youTube == null ? null : await youTube(names, title: song)),
+      ask('Deezer', () => deezer(names, title: song)),
+      ask('Apple', () => apple(names, title: song)),
     ).wait;
-    var found = weigh(names, musicBrainz: mb ?? const [], similar: yt);
-    if (found.genres.isEmpty || found.country == null || found.confidence < sure) {
-      found = weigh(names,
-          musicBrainz: mb ?? const [], similar: yt, wikidata: await wiki);
-    }
+    final found = weigh(names,
+        musicBrainz: mb ?? const [],
+        wikidata: wiki,
+        similar: yt,
+        deezer: dz,
+        apple: sold,
+        nearby: nearby);
     return ArtistFind(found.country, found.genres,
         name: found.name,
         source: found.source,
         confidence: found.confidence,
-        complete: complete);
+        complete: complete,
+        agreed: found.agreed);
   }
 
-  static const double sure = 0.6;
-
-  /// Puts the sources together. MusicBrainz, matched by name, counts most.
-  /// Similar artists say which of several namesakes is meant, back up its
-  /// genres, and speak alone only when most of them agree.
+  /// Puts the sources together. A genre counts only when two of them give it,
+  /// or one close to it, or when the artists similar to the one who made the
+  /// song have it. Those that found the artist by the song outrank those that
+  /// only know the name, which may mean someone else.
   ArtistFind weigh(
     List<String> names, {
     List<SourceArtist> musicBrainz = const [],
-    ({String name, List<String> similar})? similar,
     SourceArtist? wikidata,
+    Similar? similar,
+    Similar? deezer,
+    SourceArtist? apple,
+    String? nearby,
   }) {
-    final (:genres, :countries, :known) = _neighbours(similar);
-    final around = genres;
-    Map<String, double> ours(SourceArtist a) {
-      final out = <String, double>{};
-      a.genres.forEach((raw, w) {
-        final g = genreOf(raw);
-        if (g.isNotEmpty) out[g] = max(out[g] ?? 0, w);
-      });
-      return out;
-    }
+    var yt = _neighbours(similar), dz = _neighbours(deezer);
+    var sold = apple == null ? const <String, double>{} : _ours(apple);
+
+    // What the song itself leads to settles who is meant.
+    final certain = {
+      if (similar?.bySong ?? false) ...yt.genres.keys,
+      if (deezer?.bySong ?? false) ...dz.genres.keys,
+      if (apple?.bySong ?? false) ...sold.keys,
+    };
+    bool stranger(Iterable<String> genres) =>
+        certain.isNotEmpty && genres.isNotEmpty && !_close(genres, certain);
+    if (!(similar?.bySong ?? false) && stranger(yt.genres.keys)) yt = _nobody;
+    if (!(deezer?.bySong ?? false) && stranger(dz.genres.keys)) dz = _nobody;
+    if (!(apple?.bySong ?? false) && stranger(sold.keys)) sold = const {};
+
+    final around = _together(yt, dz);
+    final near = around.countries.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    // Where the artist is from, when several neighbours nearly all agree.
+    final home = around.known >= 4 && near.isNotEmpty && near.first.value >= 0.75
+        ? near.first.key
+        : null;
 
     double fit(SourceArtist a) {
-      final g = ours(a);
+      final g = _ours(a);
       var f = g.isEmpty ? 0.0 : 0.5;
       for (final e in g.entries) {
-        f += e.value * (around[e.key] ?? 0);
+        f += e.value * max(around.genres[e.key] ?? 0, sold[e.key] ?? 0);
       }
       // Less than having genres at all: a namesake nobody has tagged must not
       // win on its country alone.
-      return f + 0.4 * (countries[a.country] ?? 0);
+      f += 0.4 * (around.countries[a.country] ?? 0);
+      return nearby != null && a.country == nearby ? f + 0.2 : f;
     }
+
+    /// Someone else of the same name: nothing about them fits the rest.
+    bool namesake(SourceArtist a) =>
+        stranger(_ours(a).keys) ||
+        home != null &&
+            a.country != null &&
+            !around.countries.containsKey(a.country) &&
+            !_close(_ours(a).keys, around.genres.keys);
 
     // The fullest spelling that matches wins; among namesakes, the one
     // whose neighbours look like it. Ties keep MusicBrainz's own order.
     SourceArtist? mb;
     for (final n in names) {
-      final same = musicBrainz.where((a) => sameName(a.name, n));
-      for (final a in same) {
+      for (final a in musicBrainz) {
+        if (!sameName(a.name, n) || namesake(a)) continue;
         if (mb == null || fit(a) > fit(mb) + 0.01) mb = a;
       }
       if (mb != null) break;
     }
+    final wiki = wikidata == null || namesake(wikidata) ? null : wikidata;
+
+    final voices = <String, Map<String, double>>{
+      'musicbrainz': mb == null ? const {} : _ours(mb),
+      'wikidata': wiki == null ? const {} : _ours(wiki),
+      'youtube': yt.telling ? yt.genres : const {},
+      'deezer': dz.telling ? dz.genres : const {},
+      'apple': sold,
+    }..removeWhere((_, g) => g.isEmpty);
+    // Similar artists are several witnesses in one. Measured on 179 known
+    // artists, found by the song they were right 97 times in 100 on their
+    // own, Apple's shelves 85, and the two that go by name 88 and 91.
+    final witnesses = {
+      if (similar?.bySong ?? false) 'youtube',
+      if (deezer?.bySong ?? false) 'deezer',
+    };
+    final weights = {
+      'musicbrainz': 0.8,
+      'apple': 0.6,
+      'wikidata': 0.5,
+      for (final s in const ['youtube', 'deezer']) s: witnesses.contains(s) ? 1.0 : 0.6,
+    };
 
     final total = <String, double>{};
-    void add(Map<String, double> g, double weight) => g.forEach(
-        (k, v) => total[k] = (total[k] ?? 0) + v * weight);
-    final mbGenres = mb == null ? const <String, double>{} : ours(mb);
-    final wikiGenres = wikidata == null ? const <String, double>{} : ours(wikidata);
-    add(mbGenres, 1.0);
-    add(wikiGenres, 0.5);
-    final top = around.values.fold(0.0, max);
-    // On their own, neighbours need to be several and to agree.
-    final trustNeighbours = known >= 3 && top >= 0.4;
-    if (mbGenres.isNotEmpty || wikiGenres.isNotEmpty) {
-      around.forEach((k, v) {
-        if (total.containsKey(k) || (trustNeighbours && v >= 0.5)) {
-          total[k] = (total[k] ?? 0) + v * 0.6;
+    final agreed = <String>{};
+    for (final MapEntry(key: source, value: genres) in voices.entries) {
+      for (final MapEntry(key: g, value: v) in genres.entries) {
+        total[g] = (total[g] ?? 0) + v * weights[source]!;
+        for (final other in voices.entries) {
+          if (other.key != source && _close([g], other.value.keys)) {
+            agreed.addAll([source, other.key]);
+          }
         }
-      });
-    } else if (trustNeighbours) {
-      add(around, 0.6);
+      }
     }
+    bool believed(String g) =>
+        voices.values.where((v) => _close([g], v.keys)).length > 1 ||
+        voices.entries.any((v) => witnesses.contains(v.key) && (v.value[g] ?? 0) >= 0.25);
+    total.removeWhere((g, _) => !believed(g));
     final ranked = total.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final best = ranked.isEmpty ? 0.0 : ranked.first.value;
     final picked = [
@@ -207,31 +295,45 @@ class ArtistLookup {
         if (e.value >= best * 0.25) e.key,
     ].take(5).toList();
 
-    final near = countries.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
-    final country = mb?.country ??
-        wikidata?.country ??
-        (known >= 3 && near.isNotEmpty && near.first.value >= 0.6 ? near.first.key : null);
-    final sources = [
-      if (mbGenres.isNotEmpty) 'musicbrainz',
-      if (wikiGenres.isNotEmpty) 'wikidata',
-      if (picked.any(around.containsKey)) 'youtube',
-    ];
     return ArtistFind(
-      country,
+      mb?.country ??
+          wiki?.country ??
+          (around.known >= 3 && near.isNotEmpty && near.first.value >= 0.6
+              ? near.first.key
+              : null),
       picked,
-      name: mb?.name ?? wikidata?.name ?? similar?.name,
-      source: sources.isEmpty ? null : sources.join('+'),
+      name: mb?.name ?? wiki?.name ?? apple?.name ?? similar?.name ?? deezer?.name,
+      source: picked.isEmpty
+          ? null
+          : voices.keys.where(agreed.isEmpty ? witnesses.contains : agreed.contains).join('+'),
       confidence: picked.isEmpty
           ? 0
-          : min(1.0, 0.3 * sources.length + (mbGenres.isNotEmpty ? 0.3 : 0) + 0.2 * top),
+          : min(1.0, 0.25 * max(1, agreed.length) + (certain.isEmpty ? 0 : 0.2)),
+      agreed: agreed.isNotEmpty,
     );
   }
 
+  Map<String, double> _ours(SourceArtist a) {
+    final out = <String, double>{};
+    a.genres.forEach((raw, w) {
+      final g = genreOf(raw);
+      if (g.isNotEmpty) out[g] = max(out[g] ?? 0, w);
+    });
+    return out;
+  }
+
+  /// Whether the two have a genre in common, or genres of one family.
+  static bool _close(Iterable<String> a, Iterable<String> b) =>
+      a.any(b.toSet().contains) ||
+      familiesOf(a).toSet().intersection(familiesOf(b).toSet()).isNotEmpty;
+
+  static const _Around _nobody = _Around({}, {}, 0);
+
   /// The genres and countries of the similar artists the built-in list has,
   /// each as the share of them that has it.
-  ({Map<String, double> genres, Map<String?, double> countries, int known}) _neighbours(
-      ({String name, List<String> similar})? found) {
-    final genres = <String, double>{}, countries = <String?, double>{};
+  _Around _neighbours(Similar? found) {
+    final genres = <String, double>{};
+    final countries = <String, double>{};
     final count = <String, int>{};
     var known = 0;
     for (final n in found?.similar ?? const <String>[]) {
@@ -243,20 +345,96 @@ class ArtistLookup {
         genres[g] = (genres[g] ?? 0) + 1 / (1 + 0.4 * i);
         count[g] = (count[g] ?? 0) + 1;
       }
-      if (a.country != null) countries[a.country] = (countries[a.country] ?? 0) + 1;
+      if (a.country case final c?) countries[c] = (countries[c] ?? 0) + 1;
     }
     genres.removeWhere((g, _) => count[g]! < 2);
-    return (
-      genres: genres.map((k, v) => MapEntry(k, v / known)),
-      countries: countries.map((k, v) => MapEntry(k, v / known)),
-      known: known,
-    );
+    return _Around(genres.map((k, v) => MapEntry(k, v / known)),
+        countries.map((k, v) => MapEntry(k, v / known)), known);
+  }
+
+  /// Both services' neighbours as one, by how many each knows.
+  static _Around _together(_Around a, _Around b) {
+    final known = a.known + b.known;
+    Map<String, double> mix(Map<String, double> x, Map<String, double> y) => {
+          for (final k in {...x.keys, ...y.keys})
+            k: ((x[k] ?? 0) * a.known + (y[k] ?? 0) * b.known) / known,
+        };
+    return known == 0
+        ? _nobody
+        : _Around(mix(a.genres, b.genres), mix(a.countries, b.countries), known);
   }
 
   /// Same artist name, whatever the case, accents, hyphens and spaces.
   static bool sameName(String a, String b) {
     final x = artistKey(a).replaceAll(' ', '');
     return x.isNotEmpty && x == artistKey(b).replaceAll(' ', '');
+  }
+
+  /// [title] without what uploads add to it: "Lasmid - Friday Night (Official
+  /// Video)" by Lasmid is "Friday Night".
+  static String songTitle(String title, List<String> names) {
+    var t = title
+        .replaceAll(RegExp(r'\s*[(\[][^)\]]*[)\]]'), '')
+        .replaceAll(RegExp(r'\s+(?:feat\.?|ft\.?|featuring)\s.*$', caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'\s*\|.*$|\s+official\s+(?:music\s+)?(?:video|audio).*$', caseSensitive: false),
+            '')
+        .trim();
+    final dash = RegExp(r'\s+[-–—]\s+').firstMatch(t);
+    if (dash != null && names.any((n) => sameName(leadArtist(t.substring(0, dash.start)), n))) {
+      t = t.substring(dash.end).trim();
+    }
+    return t;
+  }
+
+  /// Whether [found] by [artist] is the song [title] by [name].
+  static bool sameSong(String title, String name, Object? found, Object? artist) =>
+      artistKey(title).isNotEmpty &&
+      sameName(leadArtist(artist?.toString()), name) &&
+      sameName(songTitle(found?.toString() ?? '', [name]), title);
+
+  Future<Object?> _json(Uri uri) async {
+    final r = await _client.get(uri).timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+    return jsonDecode(utf8.decode(r.bodyBytes));
+  }
+
+  // ---- Deezer ----
+
+  /// The artists Deezer lists as related to the first of [names] it has. By
+  /// name alone, only when a single artist there has it. Free, without a key.
+  Future<Similar?> deezer(List<String> names, {String? title}) async {
+    Future<List<Map>> ask(String path, Map<String, String> query) async {
+      final body = await _json(Uri.https('api.deezer.com', path, query));
+      // It reports its limit as an error inside a good answer.
+      if (body is! Map || body['error'] != null) throw Exception('${body is Map ? body['error'] : body}');
+      return (body['data'] as List? ?? const []).whereType<Map>().toList();
+    }
+
+    Future<Similar> related(String name, Object? id, {required bool bySong}) async => (
+          name: name,
+          similar: [
+            for (final a in await ask('/artist/$id/related', {'limit': '20'})) '${a['name']}',
+          ],
+          bySong: bySong,
+        );
+
+    for (final n in names) {
+      if (title != null && title.isNotEmpty) {
+        for (final s in await ask('/search', {'q': '$n $title', 'limit': '15'})) {
+          final artist = s['artist'];
+          if (artist is Map && sameSong(title, n, s['title'], artist['name'])) {
+            return related(n, artist['id'], bySong: true);
+          }
+        }
+      }
+      final same = [
+        for (final a in await ask('/search/artist', {'q': n, 'limit': '15'}))
+          if (sameName('${a['name']}', n)) a,
+      ];
+      if (same.length == 1) return related(n, same.single['id'], bySong: false);
+    }
+    return null;
   }
 
   // ---- MusicBrainz ----
@@ -390,6 +568,121 @@ SELECT ?item ?iso (GROUP_CONCAT(DISTINCT ?gl; separator="|") AS ?genres) WHERE {
     final country = iso.length == 2 ? iso.toUpperCase() : null;
     if (country == null && genres.isEmpty) return null;
     return SourceArtist(artist, country, {for (final g in genres) g: 1.0});
+  }
+
+  // ---- Apple ----
+
+  /// The genres of the songs Apple sells by the first of [names] it has, in
+  /// the app's own names: by the artist who made [title] when it has that.
+  /// Free, and needs no key. Everyone asks the same shop, Ghana's, so the
+  /// request says nothing about the listener.
+  Future<SourceArtist?> apple(List<String> names, {String? title}) async {
+    Future<List<Map>> ask(String path, Map<String, String> query) async {
+      final body = await _json(
+          Uri.https('itunes.apple.com', path, {...query, 'entity': 'song', 'country': 'GH'}));
+      return ((body as Map?)?['results'] as List? ?? const []).whereType<Map>().toList();
+    }
+
+    for (final n in names) {
+      if (title != null && title.isNotEmpty) {
+        for (final s in await ask('/search', {'term': '$n $title', 'limit': '10'})) {
+          if (!sameSong(title, n, s['trackName'], s['artistName'])) continue;
+          final id = s['artistId'];
+          final songs = await ask('/lookup', {'id': '$id', 'limit': '50'});
+          final genres = _filed(
+              songs.where((x) => x['artistId'] == id && x['primaryGenreName'] != null && x['trackName'] != null));
+          if (genres != null) return SourceArtist(n, null, genres, bySong: true);
+          break;
+        }
+      }
+      final found = parseApple(
+          await ask('/search', {'term': n, 'attribute': 'artistTerm', 'limit': '50'}), n);
+      if (found != null) return found;
+    }
+    return null;
+  }
+
+  /// The songs Apple sells by [artist], with the names on each: by the one who
+  /// made [title] when it has that, and none when several share the name.
+  Future<List<({String title, String artist})>> songsBy(String artist, {String? title}) async {
+    final body = await _json(Uri.https('itunes.apple.com', '/search', {
+      'term': artist,
+      'attribute': 'artistTerm',
+      'entity': 'song',
+      'country': 'GH',
+      'limit': '200',
+    }));
+    final byId = <Object?, List<Map>>{};
+    for (final s in ((body as Map?)?['results'] as List? ?? const []).whereType<Map>()) {
+      if (sameName(leadArtist(s['artistName']?.toString()), artist)) {
+        (byId[s['artistId']] ??= []).add(s);
+      }
+    }
+    final theirs = byId.values
+            .where((songs) =>
+                title != null &&
+                songs.any((s) => sameSong(title, artist, s['trackName'], s['artistName'])))
+            .firstOrNull ??
+        (byId.length == 1 ? byId.values.single : const <Map>[]);
+    return [
+      for (final s in theirs) (title: '${s['trackName']}', artist: '${s['artistName']}'),
+    ];
+  }
+
+  /// What [artist]'s songs in [results] are filed under, most common first.
+  /// Null when several artists share the name and none stands out.
+  SourceArtist? parseApple(List<Map> results, String artist) {
+    final songs =
+        results.where((s) => sameName(s['artistName']?.toString() ?? '', artist));
+    final byArtist = <Object?, List<Map>>{};
+    for (final s in songs) {
+      (byArtist[s['artistId']] ??= []).add(s);
+    }
+    if (byArtist.isEmpty) return null;
+    final theirs = byArtist.values.reduce((a, b) => b.length > a.length ? b : a);
+    if (theirs.length < 3 || theirs.length < songs.length * 0.6) return null;
+    final genres = _filed(theirs);
+    return genres == null ? null : SourceArtist(artist, null, genres);
+  }
+
+  /// The genres of [songs], each against the most common. Null when too many
+  /// are only filed under "Worldwide" or "African".
+  Map<String, double>? _filed(Iterable<Map> songs) {
+    final count = <String, int>{};
+    var all = 0, telling = 0;
+    for (final s in songs) {
+      all++;
+      final g = _appleGenre(s['primaryGenreName']?.toString() ?? '');
+      if (g.isEmpty) continue;
+      telling++;
+      count[g] = (count[g] ?? 0) + 1;
+    }
+    if (telling == 0 || telling < all * 0.4) return null;
+    final ranked = count.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final most = ranked.first.value;
+    return {
+      for (final e in ranked)
+        if (e.value >= most * 0.25) e.key: e.value / most,
+    };
+  }
+
+  static const _appleNames = {
+    'afro-beat': 'Afrobeats',
+    'afro-pop': 'Afrobeats',
+    'christian': 'Gospel',
+    'contemporary gospel': 'Gospel',
+    'african dancehall': 'Dancehall',
+    'modern dancehall': 'Dancehall',
+  };
+
+  /// Apple's genre in the app's spelling: "Hip-Hop/Rap" is Hip-Hop.
+  String _appleGenre(String raw) {
+    final name = _appleNames[raw.toLowerCase()] ?? raw;
+    for (final part in [name, ...name.split('/')]) {
+      final g = genreOf(part.trim());
+      if (g.isNotEmpty) return g;
+    }
+    return '';
   }
 }
 
@@ -533,7 +826,7 @@ class ArtistLearner {
         // kept any tag, "seen live" included, as a genre.
         _learned[artistKey(a.name)] = LearnedArtist(
             a.name, a.country, _clean(a.genres),
-            source: a.source, confidence: a.confidence);
+            source: a.source, confidence: a.confidence, checked: a.checked);
       }
     } catch (_) {}
     remerge();
@@ -561,12 +854,14 @@ class ArtistLearner {
     final key = artistKey(name);
     if (_matrixKnows(key)) return true;
     final mine = _learned[key];
-    return mine != null && mine.genres.isNotEmpty && mine.source != null;
+    return mine != null && mine.genres.isNotEmpty && (mine.checked || mine.isUsers);
   }
 
   /// Looks [author] up unless it is known already. Asked twice at once, the
   /// same lookup answers both. A failed one is tried again later by itself.
-  Future<ArtistAnswer> lookUp(String? author) {
+  /// [title] is the song playing, and [nearby] the country of the listener's
+  /// songs around it; both only help to tell namesakes apart.
+  Future<ArtistAnswer> lookUp(String? author, {String? title, String? nearby}) {
     final names = namesIn(author);
     final key = artistKey(names.last);
     if (key.isEmpty || key == 'various artists' || key.endsWith(' topic')) {
@@ -574,30 +869,29 @@ class ArtistLearner {
     }
     if (names.any(_isKnown)) return Future.value(ArtistAnswer.known);
     if (_unknown.contains(key)) return Future.value(ArtistAnswer.unknown);
-    return _asking[key] ??= _ask(names, key).whenComplete(() {
+    return _asking[key] ??= _ask(names, key, title, nearby).whenComplete(() {
       _asking.remove(key);
     });
   }
 
-  Future<ArtistAnswer> _ask(List<String> names, String key) async {
+  Future<ArtistAnswer> _ask(
+      List<String> names, String key, String? title, String? nearby) async {
     ArtistFind found;
     try {
-      found = await _lookup.find(names);
+      found = await _lookup.find(names, title: title, nearby: nearby);
     } catch (e) {
       AppLogger.log('Lookup of ${names.last} failed: $e', name: 'ArtistLearner');
       found = const ArtistFind(null, [], complete: false);
     }
     final genres = _clean(found.genres);
     if (genres.isEmpty) {
-      // One saved earlier is still better than none.
-      if (names.any((n) => _learned[artistKey(n)]?.genres.isNotEmpty ?? false)) {
-        return ArtistAnswer.known;
-      }
       if (found.complete) {
+        // Nothing bears it out: no genre is better than a wrong one.
+        await _forget(names);
         _unknown.add(key);
         return ArtistAnswer.unknown;
       }
-      _retryLater(names, key);
+      _retryLater(names, key, title, nearby);
       return ArtistAnswer.failed;
     }
     final name = names.firstWhere(
@@ -605,24 +899,21 @@ class ArtistLearner {
         orElse: () => names.last);
     if (_learned[artistKey(name)]?.isUsers ?? false) return ArtistAnswer.known;
     await _keep(LearnedArtist(name, found.country, genres,
-        source: found.source ?? 'lookup', confidence: found.confidence));
+        source: found.source ?? 'lookup', confidence: found.confidence, checked: true),
+        suggest: found.agreed);
     return ArtistAnswer.known;
   }
 
-  void _retryLater(List<String> names, String key) {
+  void _retryLater(List<String> names, String key, String? title, String? nearby) {
     final n = _retries[key] ?? 0;
     if (n >= _retryAfter.length) return; // until it plays again
     _retries[key] = n + 1;
-    Timer(_retryAfter[n], () => unawaited(lookUp(names.first)));
+    Timer(_retryAfter[n], () => unawaited(lookUp(names.first, title: title, nearby: nearby)));
   }
 
-  /// Saves what the listener said about an artist. No lookup replaces it.
-  Future<void> saveAnswer(String? author, List<String> genres, String? country) =>
-      _keep(LearnedArtist(leadArtist(author), country, genres,
-          source: LearnedArtist.fromUser, confidence: 1));
-
-  Future<void> _keep(LearnedArtist a) async {
+  Future<void> _keep(LearnedArtist a, {required bool suggest}) async {
     final key = artistKey(a.name);
+    final old = _learned[key];
     _learned[key] = a;
     _unknown.remove(key);
     _retries.remove(key);
@@ -630,10 +921,24 @@ class ArtistLearner {
     AppLogger.log('Learned ${a.name}: ${a.country} ${a.genres} (${a.source})',
         name: 'ArtistLearner');
     onLearned?.call(a);
-    await _prefs.setString(
-        _learnedKey, jsonEncode({for (final e in _learned.entries) e.key: e.value.toJson()}));
+    await _save();
+    // One that only turned out to be right was suggested before.
+    if (!suggest || old?.country == a.country && listEquals(old?.genres, a.genres)) return;
     if (await outbox.add(a)) unawaited(outbox.flush());
   }
+
+  /// Takes back what was learned about [names] from too little.
+  Future<void> _forget(List<String> names) async {
+    final gone = [
+      for (final n in names) ?_learned.remove(artistKey(n)),
+    ];
+    if (gone.isEmpty) return;
+    _mergeIntoMatrix([for (final a in gone) LearnedArtist(a.name, null, const [])]);
+    await _save();
+  }
+
+  Future<void> _save() => _prefs.setString(
+      _learnedKey, jsonEncode({for (final e in _learned.entries) e.key: e.value.toJson()}));
 
   /// The app's spelling of [genre]: the normalisation table, then a genre
   /// of the same name. '' when it is neither, as with "seen live".

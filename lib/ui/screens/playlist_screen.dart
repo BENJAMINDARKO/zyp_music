@@ -53,12 +53,17 @@ class _PlaylistScreenState extends State<PlaylistScreen> {
 
     try {
       final provider = context.read<PlaylistProvider>();
-      final playlist = await provider.getPlaylistFull(widget.playlistId);
-      setState(() {
-        _playlist = playlist;
-        _isLoading = false;
-      });
+      void show(Playlist playlist) {
+        if (!mounted) return;
+        setState(() {
+          _playlist = playlist;
+          _isLoading = false;
+        });
+      }
+
+      show(await provider.getPlaylistFull(widget.playlistId, soFar: show));
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = "Failed to load playlist: $e";
         _isLoading = false;

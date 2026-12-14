@@ -1,3 +1,21 @@
+## [1.6.5] - 2026-12-14
+
+### Your picks
+- **Three services**: Songs, artists and playlists for your picks come from YouTube Music, Apple Music and Deezer.
+- **Shaped by you**: The artists and genres you pick shape Home, Music and the genre pages, and your genres keep their tabs.
+- **Albums for you**: Replaces "Albums from your artists", with popular albums from your country that suit your picks. It loads by itself after a failed search.
+
+### Auto DJ
+- **Lesser-known songs**: When YouTube hardly knows a song, the queue follows the people its artist records with, not unrelated hits.
+- **Slow connections**: Searches for those artists that fail are tried again.
+
+### Artist genres
+- **No more questions**: The sheet asking about an unknown artist is gone. The app looks up the genre itself, and sends nothing about you.
+- **Fewer mistakes**: A genre is kept only when two sources agree or similar artists have it. Fido and Fameye are corrected.
+
+### Vocal remover
+- **Works again**: It takes out most of the voice, and the music can be heard on a single speaker.
+
 ## [1.6.0] - 2026-12-13
 
 ### Lyrics and karaoke

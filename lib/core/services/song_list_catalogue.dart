@@ -1,5 +1,5 @@
-/// Playlists that editors at YouTube Music and Apple Music keep up to date,
-/// by mood and by genre.
+/// Playlists that editors at YouTube Music, Apple Music and Deezer keep up to
+/// date, by mood and by genre.
 library;
 
 /// One playlist, or several that only make sense together.
@@ -7,18 +7,23 @@ library;
 /// An id is one of:
 /// - a YouTube Music playlist (`RDCLAK…`),
 /// - an Apple Music playlist (`pl.…`),
-/// - `search:x,y:a|b`, for what neither service has a playlist of: the songs
+/// - a Deezer playlist (`dz:…`),
+/// - `search:x,y:a|b`, for what no service has a playlist of: the songs
 ///   that listeners' playlists agree on, found by searching for a and b and
 ///   with x or y in their name. All of these are for African music, so only
 ///   African artists count.
 class SongList {
-  const SongList(this.ids, {this.family});
+  const SongList(this.ids, {this.family, this.gospelOnly = false});
 
   final List<String> ids;
 
   /// The genre family it is from, so that listeners get their own genres
   /// first. Null when it suits everyone.
   final String? family;
+
+  /// Whether to leave out artists known for other music. Listeners add a few
+  /// of those to their worship playlists.
+  final bool gospelOnly;
 }
 
 /// A moment rather than a genre.
@@ -41,6 +46,8 @@ const moods = <Mood>[
   Mood('mood-party', 'Party', [
     // Afrobeats Party
     SongList(['RDCLAK5uy_nEnpCM6rHJYEPKumrMpR8HJaRCww_vr5U'], family: 'afrobeats'),
+    // Deezer: Afro Party
+    SongList(['dz:1970037542'], family: 'afrobeats'),
     // Owambe
     SongList(['RDCLAK5uy_kusKyP_f1P5bJdB7OvlUFBvbFM7yR5efY'], family: 'afrobeats'),
     // AmaPiano Trip
@@ -51,10 +58,14 @@ const moods = <Mood>[
     SongList(['RDCLAK5uy_nLUMOygwJOsoDb_WlEj8EyihlVJ0d-XNw'], family: 'dancehall'),
     // Ultimate Hip-Hop Party
     SongList(['RDCLAK5uy_mdFeaJL-S0sClXygtjtCC1WlP1F0-qRRk'], family: 'hip-hop'),
+    // Deezer: Hip-Hop Party Anthems
+    SongList(['dz:10335983602'], family: 'hip-hop'),
     // Dance Party Hits
     SongList(['RDCLAK5uy_mkXiaMATud8GJQ3aX7f0nCeCqvehA9wTQ'], family: 'house'),
     // Shout-Out Party Hits
     SongList(['RDCLAK5uy_n4PuqfjXs63tz7E3lEs2av_rSBmuJqf-k'], family: 'pop'),
+    // Deezer: Pop Party
+    SongList(['dz:1386208615'], family: 'pop'),
     // Pura Sabrosura
     SongList(['RDCLAK5uy_kQ2uag3ZJCpVPbrJdjPYi06aUgr-n1eX0'], family: 'latin'),
     // R&B Party
@@ -65,10 +76,14 @@ const moods = <Mood>[
   Mood('mood-feelgood', 'Feel good', [
     // Afropoppin'
     SongList(['RDCLAK5uy_kgq15xjENxUuOZNY3PFZhM_FcQjvwZn28'], family: 'afrobeats'),
+    // Deezer: Feel Good Afro
+    SongList(['dz:10567515462'], family: 'afrobeats'),
     // Apple: sing-afrobeats
     SongList(['pl.89a5e71413ed4605ae70565f122cf847'], family: 'afrobeats'),
     // Happy Pop Hits
     SongList(['RDCLAK5uy_mfdqvCAl8wodlx2P2_Ai2gNkiRDAufkkI'], family: 'pop'),
+    // Deezer: Feel Good Pop
+    SongList(['dz:1964085082'], family: 'pop'),
     // Feel-Good R&B Vibes
     SongList(['RDCLAK5uy_kF-D-D23zHZ5JcC1mO5EhQEPqZ9-SK4NU'], family: 'rnb'),
     // Feel-Good Hip Hop and R&B
@@ -86,10 +101,14 @@ const moods = <Mood>[
       'pl.5a12841e4f7c4504b35534e8777fe6af',
       'pl.61082c7225364322924af87644750c19',
     ], family: 'afrobeats'),
+    // Deezer: Afro Chill
+    SongList(['dz:7437750224'], family: 'afrobeats'),
     // Apple: afro-soul-mix
     SongList(['pl.8cc11ab005fe4136b54d93be258be9f6'], family: 'afrobeats'),
     // Chill R&B
     SongList(['RDCLAK5uy_mX4JK0m7lhZ8Egv1E7bbXox_e0k6rGejo'], family: 'rnb'),
+    // Deezer: Chill R&B
+    SongList(['dz:3196481502'], family: 'rnb'),
     // Chilled Hip-Hop
     SongList(['RDCLAK5uy_myzznSrnHv4d3VAWYEFRkjuSvgiAXZshk'], family: 'hip-hop'),
     // Apple: chill-yanos
@@ -116,6 +135,8 @@ const moods = <Mood>[
       'pl.7a74f8f39bb646828a54d4640718af20',
       'pl.bfbe6c20fd044de7aee31f2e651abb4c',
     ], family: 'afrobeats'),
+    // Deezer: Afro Love
+    SongList(['dz:11093412482'], family: 'afrobeats'),
     // listeners' playlists
     SongList(['search:love:ghana love songs|ghanaian love songs|highlife love songs'], family: 'highlife'),
     // listeners' playlists
@@ -126,6 +147,8 @@ const moods = <Mood>[
     SongList(['RDCLAK5uy_m5EyAGTathBjwdrXC6D2G9AR-YmJrAkpw'], family: 'rnb'),
     // Ultimate Love Songs
     SongList(['RDCLAK5uy_kW-moSFMAFOKAIVYn9IDrZKWEJA3cP9UU'], family: 'pop'),
+    // Deezer: Love Ballads
+    SongList(['dz:1311397405'], family: 'pop'),
     // Seductive Soul
     SongList(['RDCLAK5uy_lYxGCvlH6aQvbrVefXvZ59Xs9kSLzKnds'], family: 'soul'),
     // Hip Hop Romance
@@ -145,6 +168,8 @@ const moods = <Mood>[
     SongList(['RDCLAK5uy_mlCuXCLbZRaFtSbgEj7ItgqMbfoZ7La8Q'], family: 'rnb'),
     // Burn the Photos
     SongList(['RDCLAK5uy_nRFKmL13urbE-A89oJfnt1-u1hfiCLriA'], family: 'pop'),
+    // Deezer: Sad Pop
+    SongList(['dz:8616373542'], family: 'pop'),
     // Hip Hop Heartbreak
     SongList(['RDCLAK5uy_lCC0VtpY8hH9OFEFzaPBfwTsV6bK0f0yU'], family: 'hip-hop'),
     // End of the Road: Classic R&B Breakup
@@ -164,7 +189,8 @@ const moods = <Mood>[
     // Apple: afrobeats-gospel
     SongList(['pl.4d18aab616b742a2aa659f2445b6c94a'], family: 'afrobeats'),
     // listeners' playlists
-    SongList(['search:praise,gospel:ghana praise songs|ghana gospel'], family: 'highlife'),
+    SongList(['search:praise,gospel:ghana praise songs|ghana gospel'],
+        family: 'highlife', gospelOnly: true),
     // Gospel Rave-Ups
     SongList(['RDCLAK5uy_l7Bl3_ffQhInMkrstnbspB6Rp8SOecl64'], family: 'gospel'),
     // Gospel Hotlist
@@ -180,7 +206,8 @@ const moods = <Mood>[
     // Naija Worship
     SongList(['RDCLAK5uy_kkz5xtDWVOAYIbx5v9c4rnuh7LNcniX2A'], family: 'afrobeats'),
     // listeners' playlists
-    SongList(['search:worship:ghana worship songs|ghana gospel worship'], family: 'highlife'),
+    SongList(['search:worship:ghana worship songs|ghana gospel worship'],
+        family: 'highlife', gospelOnly: true),
     // Praise & Worship Hotlist
     SongList(['RDCLAK5uy_lCX6fpOJOSmYQ9L-JdAddVgbTzipcnLsI'], family: 'gospel'),
     // Apple: gospel-worship
@@ -193,14 +220,20 @@ const moods = <Mood>[
   Mood('mood-workout', 'Workout', [
     // Afrobeats Workout
     SongList(['RDCLAK5uy_nzmeshclfyjDbrCByeUO-eUMHkJXhng24'], family: 'afrobeats'),
+    // Deezer: Afrobeats Workout
+    SongList(['dz:6091186264'], family: 'afrobeats'),
     // Apple: afrobeats-workout
     SongList(['pl.9a34a64942bb4df7a22f1e8d4327c755'], family: 'afrobeats'),
     // Beast Mode Hip-Hop
     SongList(['RDCLAK5uy_k1VVBVsS6pu1pVkYZK2B0EWic3i4j_TY4'], family: 'hip-hop'),
+    // Deezer: Rap Workout
+    SongList(['dz:1719648481'], family: 'hip-hop'),
     // Afro Easy Workout
     SongList(['RDCLAK5uy_kkwnm5qZgsZsJwXntzHSgFuW5FjcSS0EU'], family: 'amapiano'),
     // Pump-Up Pop
     SongList(['RDCLAK5uy_mVJ3RRi_YBfUJnZnQxLAedQQcXHujbUcg'], family: 'pop'),
+    // Deezer: Pop Workout
+    SongList(['dz:2532117644'], family: 'pop'),
     // HIIT Workout
     SongList(['RDCLAK5uy_mcd5hbKGTuwPRREfC4-0foufnfjx90hrg'], family: 'house'),
     // Classic Rock Workout
@@ -259,6 +292,8 @@ const moods = <Mood>[
   Mood('mood-roadtrip', 'Road trip', [
     // Afrobeats Now
     SongList(['RDCLAK5uy_kmq8ZD0NbHbKkZZ6frtlEjd8khfeZrAd0'], family: 'afrobeats'),
+    // Deezer: roadtrip radio
+    SongList(['dz:2251726662'], family: 'pop'),
     // Rock on the Road
     SongList(['RDCLAK5uy_mbAnKcLof04zqrTZhycIa1i-bZaG0YdOE'], family: 'rock'),
     // Ultimate Pop-Rock Road Trip
@@ -277,6 +312,8 @@ const moods = <Mood>[
   Mood('mood-focus', 'Focus', [
     // Lofi Loft
     SongList(['RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM']),
+    // Deezer: Focus
+    SongList(['dz:8749343942']),
     // Lofi Flow State
     SongList(['RDCLAK5uy_nZJzoZEBYRptA2XXskbxGTvKkevapT_F4']),
     // Classical Focus
@@ -289,6 +326,8 @@ const moods = <Mood>[
   Mood('mood-sleep', 'Sleep', [
     // sleep
     SongList(['RDCLAK5uy_naZbZR0biQkhIHsrfLLQ8bn2qNIzFy05s']),
+    // Deezer: Sleep
+    SongList(['dz:733113466']),
     // Soothing Classical Harp
     SongList(['RDCLAK5uy_n7sTcaLpQClN41GSmP1jFn2pZs2uPeSw4'], family: 'classical'),
     // Deep Sleep Meditation
@@ -305,16 +344,24 @@ const genreLists = <String, List<SongList>>{
   'afrobeats': [
     // Afrobeats Now
     SongList(['RDCLAK5uy_kmq8ZD0NbHbKkZZ6frtlEjd8khfeZrAd0']),
-    // Top Afropop
-    SongList(['RDCLAK5uy_nKKDoXkBvkqq7jfjQSUUCUeDk5tWTgqIw']),
-    // Naija Central
-    SongList(['RDCLAK5uy_neIs9hOph3zqvYdh95XsUdNSFK7YPDbaA']),
     // Apple: afrobeats-hits
     SongList(['pl.dc349df19c6f410d874c197db63ecfed']),
+    // Deezer: Afrobeats Hits
+    SongList(['dz:3153080842']),
+    // Top Afropop
+    SongList(['RDCLAK5uy_nKKDoXkBvkqq7jfjQSUUCUeDk5tWTgqIw']),
     // Apple: ghana-bounce
     SongList(['pl.06f0575bf9514f399e1bce8c7a8d733d']),
+    // Deezer: Afro Hits
+    SongList(['dz:1440614715']),
+    // Naija Central
+    SongList(['RDCLAK5uy_neIs9hOph3zqvYdh95XsUdNSFK7YPDbaA']),
     // Apple: africa-now
     SongList(['pl.a0794db8bc6f45888834fa708a674987']),
+    // Deezer: New Afro
+    SongList(['dz:1257036831']),
+    // Apple: new-in-afrobeats
+    SongList(['pl.540e1ff15b544e93bb012e477bce22d1']),
   ],
   'highlife': [
     // Apple: highlife
@@ -329,88 +376,138 @@ const genreLists = <String, List<SongList>>{
   'amapiano': [
     // Amapiano Essence
     SongList(['RDCLAK5uy_kFK3qOw4V1NF5mj3eBKCpEky_8469RkhE']),
-    // AmaPiano Trip
-    SongList(['RDCLAK5uy_mSn-M-lIm2IdR8jiJpnYnbwO8BUCTAjX0']),
     // Apple: amapiano-lifestyle
     SongList(['pl.c636d9c5362c49da8e3eb3834ebb0924']),
+    // Deezer: Amapiano Finest
+    SongList(['dz:5964916564']),
+    // AmaPiano Trip
+    SongList(['RDCLAK5uy_mSn-M-lIm2IdR8jiJpnYnbwO8BUCTAjX0']),
     // Apple: new-in-amapiano
     SongList(['pl.c05b10623a984376a1528fe240f710a8']),
+    // Apple: viral-amapiano
+    SongList(['pl.40767611774f4d75a340e7627f3849b6']),
   ],
   'hip-hop': [
     // On Everything: Today's Hip-Hop Hits
     SongList(['RDCLAK5uy_lBGRuQnsG37Akr1CY4SxL0VWFbPrbO4gs']),
-    // All-Time Hip Hop Hits
-    SongList(['RDCLAK5uy_kw2wIlEv9llILhO0qoMTLsBBhmjzuibAc']),
     // Apple: rap-life
     SongList(['pl.abe8ba42278f4ef490e3a9fc5ec8e8c5']),
+    // Deezer: Rap Bangers
+    SongList(['dz:1996494362']),
+    // All-Time Hip Hop Hits
+    SongList(['RDCLAK5uy_kw2wIlEv9llILhO0qoMTLsBBhmjzuibAc']),
+    // Apple: hip-hop-hits
+    SongList(['pl.87c7af5767764860a0e3368d0bef9a6f']),
+    // Deezer: Fresh Rap
+    SongList(['dz:6682665064']),
   ],
   'drill': [
     // The Roads: Drill & Street Rap
     SongList(['RDCLAK5uy_k5hnUgn7gTVO6aiZQF2qcSlxzNB-iF5rk']),
-    // Motive: UK Rap
-    SongList(['RDCLAK5uy_miUZvgsFyAog8xtjdFBCnM3EGJcG5ZRUk']),
-    // listeners' playlists
-    SongList(['search:drill,asakaa:asakaa ghana drill|ghana drill']),
     // Apple: uk-rap-list
     SongList(['pl.34f49da94e154549b21d11284bc72187']),
+    // Deezer: Drill Scenes
+    SongList(['dz:10581717182']),
+    // listeners' playlists
+    SongList(['search:drill,asakaa:asakaa ghana drill|ghana drill']),
+    // Motive: UK Rap
+    SongList(['RDCLAK5uy_miUZvgsFyAog8xtjdFBCnM3EGJcG5ZRUk']),
+    // Deezer: UK Rap
+    SongList(['dz:10361171462']),
   ],
   'rnb': [
     // Highline: Today's R&B Hits
     SongList(['RDCLAK5uy_mu-BhJj3yO1OXEMzahs_aJVtNWJwAwFEE']),
-    // Biggest R&B Hits
-    SongList(['RDCLAK5uy_kEtrQFmd2q44rtlNH5ukTHmda2jzWkwO0']),
     // Apple: r-b-now
     SongList(['pl.b7ae3e0a28e84c5c96c4284b6a6c70af']),
+    // Deezer: R&B Hits
+    SongList(['dz:1999466402']),
+    // Biggest R&B Hits
+    SongList(['RDCLAK5uy_kEtrQFmd2q44rtlNH5ukTHmda2jzWkwO0']),
+    // Apple: r-b-hits
+    SongList(['pl.ffa2178ab08f4080bcf4075e14a1c3fe']),
+    // Deezer: R&B New Gen
+    SongList(['dz:1786922822']),
   ],
   'pop': [
     // Pop Hotlist
     SongList(['RDCLAK5uy_npj3EI5VV_uv_GdeeNgVpsGe5n_9YwzoI']),
+    // Apple: a-list-pop
+    SongList(['pl.5ee8333dbe944d9f9151e97d92d1ead9']),
+    // Deezer: Feel Good Pop
+    SongList(['dz:1964085082']),
     // Pop Certified
     SongList(['RDCLAK5uy_lBNUteBRencHzKelu5iDHwLF6mYqjL-JU']),
+    // Deezer: Pop Party
+    SongList(['dz:1386208615']),
     // Pop's Biggest Hits
     SongList(['RDCLAK5uy_nmS3YoxSwVVQk9lEQJ0UX4ZCjXsW_psU8']),
   ],
   'gospel': [
     // Afro Gospel Hotlist
     SongList(['RDCLAK5uy_nt_rV4HSIclVcjSe9sOdwr279gx-seLQs']),
-    // Gospel Hotlist
-    SongList(['RDCLAK5uy_mDPKEtyP4IUKNDoObth3IgjxJMYUXfyHg']),
     // Apple: african-gospel
     SongList(['pl.c5b1ec8662674e41a3e16044190e9dfa']),
+    // Gospel Hotlist
+    SongList(['RDCLAK5uy_mDPKEtyP4IUKNDoObth3IgjxJMYUXfyHg']),
+    // Apple: nigerian-gospel-essentials
+    SongList(['pl.61c98b6339da4feabbcc80b7bb42fb65']),
     // Naija Worship
     SongList(['RDCLAK5uy_kkz5xtDWVOAYIbx5v9c4rnuh7LNcniX2A']),
+    // Apple: gospel-worship
+    SongList(['pl.2bdba44288924df98a9118c263a1b5a8']),
     // Praise & Worship Hotlist
     SongList(['RDCLAK5uy_lCX6fpOJOSmYQ9L-JdAddVgbTzipcnLsI']),
   ],
   'dancehall': [
     // Dancehall Massive
     SongList(['RDCLAK5uy_kLlZd5Jbj9l8sY6TP5Q7Qd2FrFs6sAqcg']),
-    // Dancehall Essentials
-    SongList(['RDCLAK5uy_kKSL58K7ReSqMM5jwKWS7-kAgEBWLU5CI']),
     // Apple: dancehall-bangers
     SongList(['pl.56ff4797074a4d8a91119de53d381705']),
+    // Deezer: Dancehall Classics
+    SongList(['dz:2448916642']),
+    // Dancehall Essentials
+    SongList(['RDCLAK5uy_kKSL58K7ReSqMM5jwKWS7-kAgEBWLU5CI']),
+    // Apple: run-tings
+    SongList(['pl.e75fb4f0f6f649a89f7c28ef4cc0442f']),
+    // Deezer: Dancehall Club
+    SongList(['dz:2046959324']),
   ],
   'reggae': [
     // Reggae Central
     SongList(['RDCLAK5uy_mZDoH2_5bVDeBMfMPsO_gFHLUfJiem8-Y']),
-    // Essential Reggae
-    SongList(['RDCLAK5uy_lheErTnEXzx41DFOdllzXH0qFOH6I6rbo']),
     // Apple: all-reggae
     SongList(['pl.70e5370006504b09bff1119a281119f0']),
+    // Deezer: Reggae Essentials
+    SongList(['dz:2448918882']),
+    // Essential Reggae
+    SongList(['RDCLAK5uy_lheErTnEXzx41DFOdllzXH0qFOH6I6rbo']),
+    // Deezer: New Reggae
+    SongList(['dz:2042023484']),
   ],
   'soul': [
     // Funk & Soul Power
     SongList(['RDCLAK5uy_kOJNgwq4_Es1d2f9Z95etYKgzaQ6l5xd8']),
+    // Deezer: Neo Soul Hits
+    SongList(['dz:1840772682']),
     // Neo-Soul Revival
     SongList(['RDCLAK5uy_l8gRf-W7IZq0qHUkIiTiMvztkfkR-Q1lU']),
+    // Deezer: Soul Essentials
+    SongList(['dz:1257789321']),
     // Sing-Along Soul
     SongList(['RDCLAK5uy_nGDY-5g7jyCekbxTiefop3LlmXZ4pUPlo']),
   ],
   'house': [
     // Chroma: Today's Dance Hits
     SongList(['RDCLAK5uy_kLWIr9gv1XLlPbaDS965-Db4TrBoUTxQ8']),
+    // Apple: dancexl
+    SongList(['pl.6bf4415b83ce4f3789614ac4c3675740']),
+    // Deezer: Global Dance Hits
+    SongList(['dz:706093725']),
     // House + Techno Hotlist
     SongList(['RDCLAK5uy_n64_P7t3MmbTu7jziSk48DL-oRWO98CPE']),
+    // Deezer: Selected House
+    SongList(['dz:1950581322']),
     // Afro-House Sensations
     SongList(['RDCLAK5uy_nc1rJer0ujwb18gK4ainV9G7CjnBgn_G4']),
     // EDM Anthems
@@ -419,30 +516,54 @@ const genreLists = <String, List<SongList>>{
   'rock': [
     // Maximum Decibels: Today's Rock Hits
     SongList(['RDCLAK5uy_k5vcGRXixxemtzK1eKDS7BeHys7mvYOdk']),
+    // Apple: classic-rock-essentials
+    SongList(['pl.1a7fd42205674dd282d106f533f4bea6']),
+    // Deezer: Rock Essentials
+    SongList(['dz:1306931615']),
     // Classic Rock's Greatest Hits
     SongList(['RDCLAK5uy_nZiG9ehz_MQoWQxY5yElsLHCcG0tv9PRg']),
+    // Apple: new-in-rock
+    SongList(['pl.aea893d092ed40a393d217ced33bde62']),
+    // Deezer: Hot New Rock
+    SongList(['dz:1306978785']),
     // Massive Rock Hits
     SongList(['RDCLAK5uy_k7h5535MeHE8xmgHsrZx7HOKH4lb5vAfY']),
   ],
   'indie': [
     // Line Up: Indie + Alternative
     SongList(['RDCLAK5uy_n4oG0HK-gS2c_tstquxLhCBjs-CF2g8Qg']),
+    // Apple: indie-anthems
+    SongList(['pl.f33b77ef120e4cfdac94327b7a8dbec1']),
+    // Deezer: Indie Rock Essentials
+    SongList(['dz:8716319082']),
     // Indie Anthems
     SongList(['RDCLAK5uy_m9Rw_g5eCJtMhuRgP1eqU3H-XW7UL6uWQ']),
+    // Apple: new-in-indie
+    SongList(['pl.0046b98ff15b4b929b42d96ef4ec0efe']),
+    // Deezer: New Alternative
+    SongList(['dz:1402845615']),
     // Today's Indie Hits
     SongList(['RDCLAK5uy_m0Nsi5Jnn_g6qbvc7fywPRhEv1qN0PcMM']),
   ],
   'metal': [
     // Metal Hotlist
     SongList(['RDCLAK5uy_mk6AmqcHgCRhyJuYsQz5CCVdCF4SRGivs']),
+    // Deezer: Metal Essentials
+    SongList(['dz:2655390504']),
     // Essential Heavy Metal
     SongList(['RDCLAK5uy_lhO-w4BZWObj7daKVuBz_A2wORvjyBCZU']),
+    // Deezer: Metal Hits
+    SongList(['dz:1388965575']),
     // Metal Hits
     SongList(['RDCLAK5uy_nbgFAZAHrA9Wh3i9EGZFjFpBMuJNN_9mU']),
   ],
   'country': [
     // Country Hotlist
     SongList(['RDCLAK5uy_lJ8xZWiZj2GCw7MArjakb6b0zfvqwldps']),
+    // Apple: todays-country
+    SongList(['pl.87bb5b36a9bd49db8c975607452bfa2b']),
+    // Deezer: Country Hits
+    SongList(['dz:1130102843']),
     // Country Hits
     SongList(['RDCLAK5uy_lrj9qy29eJKUUvkLFw56PiEHq07rDHwkU']),
     // Country Gold
@@ -451,16 +572,30 @@ const genreLists = <String, List<SongList>>{
   'latin': [
     // Latin Now
     SongList(['RDCLAK5uy_lOAAW-PX5XUed76iQefCxkOXd6m6ZvyiM']),
+    // Apple: dale-reggaeton
+    SongList(['pl.aa8915d9821d4bb3bf3b07c8301955c6']),
+    // Deezer: Reggaeton Hits
+    SongList(['dz:1273315391']),
     // Éxitos Latinos
     SongList(['RDCLAK5uy_k65HGS9qxq_UK6rXM0gh6tFGXcICif1_g']),
+    // Apple: dale-play
+    SongList(['pl.4b364b8b182f4115acbf6deb83bd5222']),
+    // Deezer: Fuego Latino
+    SongList(['dz:178699142']),
     // Hot Reggaeton
     SongList(['RDCLAK5uy_kV0Nh-OIcnh8LppyiFE4lhhWZEvaPQEOY']),
   ],
   'brazil': [
     // Diretoria Brazil Hits
     SongList(['RDCLAK5uy_kvnwY7lh8VQkr7uLLsFPB06mhIwKAljbE']),
+    // Apple: pop-hits-brasil
+    SongList(['pl.b95308a1e2d446b681360718b8ac4fa2']),
+    // Deezer: Brasil Agora
+    SongList(['dz:691969187']),
     // Essential MPB: The Sound of Brazil
     SongList(['RDCLAK5uy_lIvK11Uic1aglAcuCW1syYeMSWxkJCPug']),
+    // Deezer: Toca MPB!
+    SongList(['dz:1082898157']),
     // Trending Brazilian Funk
     SongList(['RDCLAK5uy_mrFf8MOdXpsgjmDPmy9UrarANZUJv4IOw']),
     // Today's Samba
@@ -487,6 +622,10 @@ const genreLists = <String, List<SongList>>{
   'k-pop': [
     // K-HITLIST
     SongList(['RDCLAK5uy_l7wbVbkC-dG5fyEQQsBfjm_z3dLAhYyvo']),
+    // Apple: kpopwrld
+    SongList(['pl.48229b41bbfc47d7af39dae8e8b5276e']),
+    // Deezer: Top K-Pop
+    SongList(['dz:4096400722']),
     // K-RISING
     SongList(['RDCLAK5uy_lxJoqDuhroQAeOd42owT2IKtZJYRpx5hw']),
     // All about K-Pop
@@ -495,6 +634,10 @@ const genreLists = <String, List<SongList>>{
   'j-pop': [
     // J-Hits!
     SongList(['RDCLAK5uy_nbK9qSkqYZvtMXH1fLCMmC1yn8HEm0W90']),
+    // Apple: j-pop-now
+    SongList(['pl.dc16cb58902342cba9711cbcd9bf2840']),
+    // Deezer: Anime Hits
+    SongList(['dz:5206929684']),
     // JAPANIQUE
     SongList(['RDCLAK5uy_lN7cCzqFOTV83PeDYGf_6N0DiMF4Pnl2E']),
     // Japan Big Hits
@@ -503,8 +646,12 @@ const genreLists = <String, List<SongList>>{
   'jazz': [
     // Essential Jazz
     SongList(['RDCLAK5uy_m7EF_vYZXBhXNuduyXmhT00DYapc8cobs']),
+    // Deezer: Jazz Essentials
+    SongList(['dz:1615514485']),
     // Late Night Blues
     SongList(['RDCLAK5uy_kyynJJB9cOtVL1q2qcMR3te9qBWuHuEcs']),
+    // Deezer: Blues Essentials
+    SongList(['dz:1767932902']),
     // Classic Chicago Blues
     SongList(['RDCLAK5uy_ljVba2Q-nrSeVsdpsZDeZAFwlIu-yPOsc']),
     // Jazz Hotlist
@@ -513,6 +660,10 @@ const genreLists = <String, List<SongList>>{
   'classical': [
     // Essential Classical
     SongList(['RDCLAK5uy_mv1P2oVguxLCIDXavV-jcDG1lQyukfSpo']),
+    // Apple: the-works
+    SongList(['pl.66c17ed5cc754856b944a9150483e375']),
+    // Deezer: Classical Essentials
+    SongList(['dz:747148961']),
     // Epic Film Scores
     SongList(['RDCLAK5uy_lwuEBboC99qPJNGXs0Um80VvHYNtxSTFg']),
     // Classical New & Timeless
@@ -521,8 +672,14 @@ const genreLists = <String, List<SongList>>{
   'chill': [
     // Lofi Loft
     SongList(['RDCLAK5uy_kb7EBi6y3GrtJri4_ZH56Ms786DFEimbM']),
+    // Apple: beatstrumentals
+    SongList(['pl.f54198ad42404535be13eabf3835fb22']),
+    // Deezer: lofi hip-hop
+    SongList(['dz:1306085715']),
     // deep chill
     SongList(['RDCLAK5uy_mPolD_J22gS1SKxufARWcTZd1UrAH_0ZI']),
+    // Deezer: Ambient Essentials
+    SongList(['dz:2228480442']),
     // Downtempo Instrumentals
     SongList(['RDCLAK5uy_k8GvsGbBT2D5lvGqOc6gAitzrcWVvecYI']),
   ],

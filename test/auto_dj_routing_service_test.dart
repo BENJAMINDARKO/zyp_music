@@ -138,6 +138,114 @@ void main() {
   // Mode-by-mode coverage
   // ---------------------------------------------------------------------------
 
+  group('A song YouTube hardly knows', () {
+    const artists = {
+      'Kofi Kinaata': ['Highlife', 'Afrobeats'],
+      'Pappy Kojo': ['Hiplife', 'Hip-Hop'],
+      'Sarkodie': ['Hiplife', 'Hip-Hop'],
+      'Olamide': ['Afrobeats', 'Hip-Hop'],
+      'Asake': ['Afrobeats'],
+    };
+    Track by(String artist, String title) =>
+        Track(id: '$artist|$title', title: title, author: artist);
+    List<Track> some(String artist) => [for (final n in 'abcde'.split('')) by(artist, 'Song $n')];
+
+    /// Plays [count] picks after a song by Nate, whose radio is only hits.
+    Future<(List<Track>, AutoDjRoutingService)> session(
+        {int count = 8,
+        List<Track> radio = const [],
+        List<String>? asked,
+        bool slow = false}) async {
+      final tried = <String>{};
+      final songs = <String, List<Track>>{
+        'nate': [
+          by('Nate', 'Eye Makoma (feat. Kofi Kinaata)'),
+          by('Nate', 'Mala (feat. Nana Kay, The Township & Ayesem)'),
+          by('Nathan', 'Something else'),
+        ],
+        'kofi kinaata': some('Kofi Kinaata'),
+        'pappy kojo': some('Pappy Kojo'),
+        // Records with a known Ghanaian, so it is the right Ayesem.
+        'ayesem': [...some('Ayesem'), by('Ayesem', 'Calling (feat. Sarkodie)')],
+        'nana kay': [by('Nana Kay', 'Bless (feat. Nate)'), ...some('Nana Kay')],
+        'the township': some('The Township'), // another band of that name
+      };
+      final stack = await _buildStack(
+        crate: const [],
+        history: const [],
+        connectivity: NetworkAvailability.online,
+        onlineFetcher: (t) async => t.author == 'Kofi Kinaata'
+            ? [...some('Olamide'), ...some('Sarkodie')]
+            : [...radio, ...some('Olamide'), ...some('Asake'), ...some('Nobody')],
+        harvestService: TrackHarvestService(
+          searchTracksByGenre: (q) async {
+            // On a slow connection, nothing gets through the first time.
+            if (slow && tried.add(q)) return const [];
+            asked?.add(q);
+            return songs[q.toLowerCase()] ?? const [];
+          },
+          minJitterMs: 500000,
+          maxJitterMs: 500000,
+        ),
+        genreEnrichment: _FiledArtists(artists, countries: const {
+          'kofi kinaata': 'GH',
+          'pappy kojo': 'GH',
+          'sarkodie': 'GH',
+          'olamide': 'NG',
+          'asake': 'NG',
+        }),
+      );
+      stack.router.songsBy = (artist, {title}) async =>
+          [(title: 'Kokonsa (feat. Pappy Kojo)', artist: 'Nate')];
+      var current = by('Nate', "I'll Do It");
+      final heard = {current.id};
+      final picks = <Track>[];
+      for (var i = 0; i < count; i++) {
+        final t = await stack.router.resolveNext(
+            mode: AutoDJMode.similarSongs, current: current, recentIds: heard);
+        if (t == null) break;
+        picks.add(t);
+        heard.add(t.id);
+        current = t;
+      }
+      return (picks, stack.router);
+    }
+
+    test('is followed by the people its artist records with', () async {
+      final (picks, router) = await session();
+      expect(picks.length, 8);
+      final who = {for (final t in picks) t.author};
+      expect(who, containsAll(['Kofi Kinaata', 'Pappy Kojo', 'Ayesem', 'Nana Kay']));
+      expect(who.intersection({'Olamide', 'Asake', 'Nobody', 'The Township', 'Nathan'}), isEmpty);
+      expect(router.djAnchor!.country, 'GH');
+      for (final t in picks) {
+        expect(await router.fitsSession(t, AutoDJMode.similarSongs), isTrue);
+      }
+    });
+
+    test('finds them on a slow connection too', () async {
+      final (picks, _) = await session(slow: true);
+      expect({for (final t in picks) t.author},
+          containsAll(['Kofi Kinaata', 'Pappy Kojo', 'Ayesem', 'Nana Kay']));
+    });
+
+    test('goes on with the country\'s songs when that circle is played out', () async {
+      final (picks, _) = await session(count: 12);
+      expect(picks.length, greaterThan(10));
+      final who = {for (final t in picks) t.author};
+      expect(who, contains('Sarkodie'));
+      expect(who.intersection({'Olamide', 'Asake', 'Nobody'}), isEmpty);
+    });
+
+    test('keeps its radio when that has songs by the artist', () async {
+      final asked = <String>[];
+      final (picks, _) = await session(
+          count: 3, radio: [by('Nate', 'Dondoo'), ...some('Sarkodie')], asked: asked);
+      expect(picks, isNotEmpty);
+      expect(asked, isNot(contains('kofi kinaata')));
+    });
+  });
+
   group('AutoDjRoutingService.off', () {
     test('returns null regardless of input', () async {
       final stack = await _buildStack(
@@ -1498,26 +1606,37 @@ void main() {
 // Test doubles
 // ---------------------------------------------------------------------------
 
-/// Knows the genres of the given artists only.
+/// Knows the genres of the given artists only, all from the US unless
+/// [countries] says otherwise.
 class _FiledArtists extends GenreEnrichmentService {
-  _FiledArtists(this.genres) : super(db: PlaylistDatabase.forTesting('unused'));
+  _FiledArtists(Map<String, List<String>> genres, {this.countries = const {}})
+      : genres = {for (final e in genres.entries) e.key.toLowerCase(): e.value},
+        super(db: PlaylistDatabase.forTesting('unused'));
   final Map<String, List<String>> genres;
+  final Map<String, String> countries;
+
+  String? _country(String? author) => countries.isEmpty ? 'US' : countries[author?.toLowerCase()];
 
   @override
   ({String genre, String? country, String? displayName, List<String> allGenres})?
       readMatrixFor(Track track) {
-    final g = genres[track.author];
+    final g = genres[track.author?.toLowerCase()];
     return g == null
         ? null
-        : (genre: g.first, country: 'US', displayName: track.author, allGenres: g);
+        : (
+            genre: g.first,
+            country: _country(track.author),
+            displayName: track.author,
+            allGenres: g
+          );
   }
 
   @override
   Future<List<String>> readNormalized(Track track) async =>
-      genres[track.author] ?? const [];
+      genres[track.author?.toLowerCase()] ?? const [];
 
   @override
-  Future<String?> resolveCountry(Track track) async => 'US';
+  Future<String?> resolveCountry(Track track) async => _country(track.author);
 }
 
 class _RouterStack {

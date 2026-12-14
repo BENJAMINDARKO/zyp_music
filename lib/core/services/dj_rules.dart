@@ -29,12 +29,17 @@ class DjAnchor {
   final String? country;
   final int? year;
   final DjFeatures? features;
+
+  /// What the listener's own songs around [track] have in common. Only a
+  /// hint for when nobody knows the artist: people mix countries.
+  final DjProfile? nearby;
   const DjAnchor({
     required this.track,
     required this.genres,
     this.country,
     this.year,
     this.features,
+    this.nearby,
   });
 
   DjAnchor copyWith({List<String>? genres, String? country, DjFeatures? features}) =>
@@ -44,6 +49,7 @@ class DjAnchor {
         country: country ?? this.country,
         year: year,
         features: features ?? this.features,
+        nearby: nearby,
       );
 }
 
@@ -219,6 +225,7 @@ class AnchoredDj {
     DjFeatures? Function(String id)? featuresOf,
     Set<String> familiarArtists = const <String>{},
     List<String> anchorRadio = const <String>[],
+    Set<String> circle = const <String>{},
     bool mix = false,
   }) {
     if (mode == AutoDJMode.off) return null;
@@ -241,6 +248,8 @@ class AnchoredDj {
       final inferred = inferGenres(onRadio, profileOf);
       if (inferred.isNotEmpty) {
         a = a.copyWith(genres: inferred, country: a.country ?? inferCountry(onRadio, profileOf));
+      } else if (a.nearby case final hint?) {
+        a = a.copyWith(genres: hint.genres, country: a.country ?? hint.country);
       }
     }
     anchor = a;
@@ -282,7 +291,14 @@ class AnchoredDj {
 
       final profile = profileOf(t);
       final verified = profile.isKnown && a.genres.isNotEmpty;
-      if (verified) {
+      if (circle.contains(t.id)) {
+        // Someone the anchor's artist records with belongs, whatever their
+        // genre is called.
+        score *= regionScore(a.country, profile.country);
+        if (outOfEra(anchorGenres: a.genres, anchorYear: a.year, genres: profile.genres, year: t.year)) {
+          continue;
+        }
+      } else if (verified) {
         final toAnchor = proximity(a.genres, profile.genres);
         if (toAnchor < minGenre(mode)) continue;
         score *= toAnchor;
@@ -389,6 +405,16 @@ class AnchoredDj {
     return cleaned.split(_creditSplit).map(norm).where((s) => s.isNotEmpty).toSet();
   }
 
+  static final RegExp _featured = RegExp(
+      r'[(\[\s](?:feat\.?|ft\.?|featuring)\s+([^)\]]+)',
+      caseSensitive: false);
+
+  /// Everyone on [t]: its artists and those its title features, lowercased.
+  static Set<String> everyoneOn(Track t) => {
+        ...credits(t.author),
+        for (final m in _featured.allMatches(t.title)) ...credits(m.group(1)),
+      };
+
   /// The first credited artist, lowercased.
   static String leadArtist(String? artist) {
     final c = credits(artist);
@@ -471,6 +497,20 @@ class AnchoredDj {
     final shared = counts.entries.where((e) => e.value >= 2).toList()
       ..sort((x, y) => y.value.compareTo(x.value));
     return shared.take(3).map((e) => e.key).toList();
+  }
+
+  /// What [songs], nearest first, say about an unknown one among them: the
+  /// country and genres of the nearest, when all of them are from one region
+  /// of the world. Null when they are not, or nobody knows them.
+  DjProfile? hintFrom(Iterable<DjProfile> songs) {
+    final known = [
+      for (final p in songs)
+        if (p.isKnown && p.country != null) p,
+    ];
+    if (known.isEmpty) return null;
+    final nearest = known.first;
+    if (known.any((p) => regionScore(nearest.country, p.country) < sameRegion)) return null;
+    return DjProfile(nearest.genres.take(3).toList(), nearest.country!.toUpperCase());
   }
 
   /// The country most of [tracks]' known artists come from, when one

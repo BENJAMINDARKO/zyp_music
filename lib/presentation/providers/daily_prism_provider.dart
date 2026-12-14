@@ -61,7 +61,8 @@ class DailyPrismProvider extends ChangeNotifier {
   }) {
     final day = now ?? DateTime.now();
     final key = '${day.year}-${day.month}-${day.day}'
-        '/${_played.length}/${liked.length}/${suggestions.length}';
+        '/${_played.length}/${liked.length}'
+        '/${Object.hashAll(suggestions.map((t) => t.id))}';
     if (key != _mixKey) {
       _mix = DailyPrismBuilder.build(
         played: _played,

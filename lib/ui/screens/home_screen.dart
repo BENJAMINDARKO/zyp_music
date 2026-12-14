@@ -76,7 +76,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (_active == _downloaded) {
       return context.read<HomeFeedProvider>().loadAllDownloadedTracks();
     }
-    await _follow();
+    await Future.wait([
+      _follow(),
+      if (_active == _all) context.read<ChartsProvider>().fetchFeaturedAlbums(),
+    ]);
   }
 
   @override
@@ -198,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
               _buildJumpBackIn(),
               _buildSuggestedSongsSection(),
               _buildFeaturedAlbumsSection(),
+              _buildPlaylistsForYou(),
               _buildArtistsSection(),
               _buildLikedSongsSection(),
             ],
@@ -384,14 +388,37 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  /// A few of the songs on "For you", from the other end so the two don't open
-  /// with the same ones. The chart stands in until there is a taste to go by.
+  /// Songs by the artists they follow and songs new to them, by turns. The new
+  /// ones are from the other end of "For you", so the two don't open with the
+  /// same ones. The chart stands in until there is a taste to go by.
   List<Track> _suggestions(BuildContext context, ChartsProvider charts) {
     final discovery = context.watch<DiscoveryProvider?>();
-    final fresh = discovery?.feedOf(DiscoveryProvider.forYou)?.songs ?? [];
-    return fresh.isEmpty
-        ? charts.regionTopSongs
-        : fresh.reversed.take(12).toList();
+    final feed = discovery?.feedOf(DiscoveryProvider.forYou);
+    final theirs = feed?.fromPicks ?? const <Track>[];
+    final fresh = [...?feed?.songs.reversed];
+    if (theirs.isEmpty && fresh.isEmpty) return charts.regionTopSongs;
+    return [
+      for (var i = 0; i < theirs.length || i < fresh.length; i++) ...[
+        if (i < theirs.length) theirs[i],
+        if (i < fresh.length) fresh[i],
+      ],
+    ].take(18).toList();
+  }
+
+  Widget _buildPlaylistsForYou() {
+    final playlists = context
+            .watch<DiscoveryProvider?>()
+            ?.feedOf(DiscoveryProvider.forYou)
+            ?.playlists ??
+        const [];
+    if (playlists.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FeedHeader('Playlists for you'),
+        PlaylistRail(playlists: playlists),
+      ],
+    );
   }
 
   Widget _buildSuggestedSongsSection() {
@@ -427,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const FeedHeader('Albums from artists you play'),
+            const FeedHeader('Albums for you'),
             if (albums.isEmpty)
               const FeedLoading()
             else

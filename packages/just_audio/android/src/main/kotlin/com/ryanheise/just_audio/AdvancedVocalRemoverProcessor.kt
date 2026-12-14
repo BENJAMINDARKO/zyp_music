@@ -15,9 +15,14 @@ import kotlin.math.sin
  * stereo mix, within the voice's frequency range only.
  *
  * The song is split into mid (L+R, where a lead vocal is mixed) and side
- * (L-R). Only the mid's 120 Hz – 7 kHz band is removed, so the bass,
- * kick drum and the air of the cymbals stay. The side is lifted a little
- * as the voice goes, so the instrumental doesn't drop in loudness.
+ * (L-R), and each into three bands. Only the mid's voice band is turned
+ * down, so the bass, the kick drum and the air of the cymbals stay. The
+ * split is Linkwitz-Riley: its bands add up in step, where subtracting a
+ * filtered copy of the voice left most of it behind.
+ *
+ * With the mid gone the two channels hold the same sound with opposite
+ * signs, which cancels to silence on a mono speaker. Towards full removal
+ * the right channel's sign is turned, so both play it together.
  *
  * A song that isn't 16-bit stereo (mono, surround, float) passes through
  * untouched: this processor never stops a song from playing.
@@ -42,7 +47,8 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
 
         private const val RAMP_SECONDS = 0.05
         private const val LOW_CUT_HZ = 120.0
-        private const val HIGH_CUT_HZ = 7000.0
+        /** High enough to take the singer's "s" sounds too. */
+        private const val HIGH_CUT_HZ = 9000.0
         /** How much the side is lifted at full removal (about +3 dB). */
         private const val SIDE_MAKEUP = 0.41
     }
@@ -55,11 +61,12 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
     private var outputBuffer: ByteBuffer = AudioProcessor.EMPTY_BUFFER
 
     private var current = 0.0
+    /** 0 = the untouched song, 1 = the split one. They differ in phase, so switching is a fade. */
+    private var wet = 0.0
     private var rampStep = 0.0
 
-    // Two biquads in series on the mid: high-pass then low-pass = the voice band.
-    private val hp = Biquad()
-    private val lp = Biquad()
+    private val mid = VoiceSplit()
+    private val side = VoiceSplit()
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
         onChannelCount?.let { cb -> try { cb(inputAudioFormat.channelCount) } catch (_: Throwable) {} }
@@ -73,11 +80,12 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
             return AudioFormat.NOT_SET
         }
         val rate = inputAudioFormat.sampleRate.toDouble()
-        hp.highPass(LOW_CUT_HZ, rate)
-        lp.lowPass(HIGH_CUT_HZ, rate)
+        mid.configure(LOW_CUT_HZ, HIGH_CUT_HZ, rate)
+        side.configure(LOW_CUT_HZ, HIGH_CUT_HZ, rate)
         rampStep = 1.0 / (RAMP_SECONDS * rate)
         vocalReductionFactor = sharedFactor
         current = vocalReductionFactor.toDouble()
+        wet = if (current > 0.0) 1.0 else 0.0
         isActive = true
         inputEnded = false
         activeProcessors.addIfAbsent(this)
@@ -96,14 +104,15 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
         }
         val target = vocalReductionFactor.toDouble()
 
-        if (target == 0.0 && current == 0.0) {
+        if (target == 0.0 && current == 0.0 && wet == 0.0) {
             // Off: copy the audio as it is, and keep the filters warm so
             // turning it on mid-song doesn't click.
             val start = inputBuffer.position()
             while (inputBuffer.remaining() >= 4) {
                 val l = inputBuffer.short.toDouble()
                 val r = inputBuffer.short.toDouble()
-                lp.process(hp.process((l + r) * 0.5))
+                mid.process((l + r) * 0.5)
+                side.process((l - r) * 0.5)
             }
             inputBuffer.position(start)
             buffer.put(inputBuffer)
@@ -114,17 +123,27 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
 
                 val l = inputBuffer.short.toDouble()
                 val r = inputBuffer.short.toDouble()
-                val mid = (l + r) * 0.5
-                val side = (l - r) * 0.5
-                val voice = lp.process(hp.process(mid))
-                val newMid = mid - current * voice
-                val newSide = side * (1.0 + SIDE_MAKEUP * current)
-                buffer.putShort(limit(newMid + newSide))
-                buffer.putShort(limit(newMid - newSide))
+                // Fade to the untouched song only once the voice is back.
+                val wetTarget = if (target > 0.0 || current > 0.0) 1.0 else 0.0
+                if (wet < wetTarget) wet = minOf(wet + rampStep, wetTarget)
+                else if (wet > wetTarget) wet = maxOf(wet - rampStep, wetTarget)
+
+                mid.process((l + r) * 0.5)
+                side.process((l - r) * 0.5)
+                val voiceMid = mid.voice * (1.0 - current)
+                val lift = 1.0 + SIDE_MAKEUP * current
+                val voiceSide = side.voice * lift
+                val restSide = side.rest * lift
+                // Stays a normal stereo picture until most of the voice is gone.
+                val turn = current * current * current * current
+                val newL = mid.rest + voiceMid + restSide + voiceSide
+                val newR = mid.rest + voiceMid - restSide - voiceSide * (1.0 - 2.0 * turn)
+                buffer.putShort(limit(l + wet * (newL - l)))
+                buffer.putShort(limit(r + wet * (newR - r)))
             }
-            // A partial frame can't be processed; drop it like ExoPlayer would.
-            inputBuffer.position(inputBuffer.limit())
         }
+        // Whatever is left of an odd-sized buffer is part of no frame.
+        inputBuffer.position(inputBuffer.limit())
         buffer.flip()
         outputBuffer = buffer
     }
@@ -151,10 +170,11 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
     override fun flush() {
         outputBuffer = AudioProcessor.EMPTY_BUFFER
         inputEnded = false
-        hp.clear(); lp.clear()
+        mid.clear(); side.clear()
         // After a seek, carry on at the set level instead of letting the
         // voice back in for a moment.
         current = vocalReductionFactor.toDouble()
+        wet = if (current > 0.0) 1.0 else 0.0
     }
 
     override fun reset() {
@@ -162,6 +182,44 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
         buffer = AudioProcessor.EMPTY_BUFFER
         isActive = false
         activeProcessors.remove(this)
+    }
+
+    /**
+     * Splits a signal into the voice's band and the rest, with two 4th-order
+     * Linkwitz-Riley crossovers. The two parts add up to the signal at the
+     * same loudness at every frequency.
+     */
+    private class VoiceSplit {
+        private val low1 = Biquad(); private val low2 = Biquad()
+        private val up1 = Biquad(); private val up2 = Biquad()
+        private val voice1 = Biquad(); private val voice2 = Biquad()
+        private val high1 = Biquad(); private val high2 = Biquad()
+        private val align = Biquad()
+
+        var voice = 0.0; private set
+        var rest = 0.0; private set
+
+        fun configure(lowHz: Double, highHz: Double, rate: Double) {
+            low1.lowPass(lowHz, rate); low2.lowPass(lowHz, rate)
+            up1.highPass(lowHz, rate); up2.highPass(lowHz, rate)
+            voice1.lowPass(highHz, rate); voice2.lowPass(highHz, rate)
+            high1.highPass(highHz, rate); high2.highPass(highHz, rate)
+            align.allPass(highHz, rate)
+        }
+
+        fun process(x: Double) {
+            // The bass skips the upper crossover, so it gets its delay here.
+            val low = align.process(low2.process(low1.process(x)))
+            val up = up2.process(up1.process(x))
+            voice = voice2.process(voice1.process(up))
+            rest = low + high2.process(high1.process(up))
+        }
+
+        fun clear() {
+            low1.clear(); low2.clear(); up1.clear(); up2.clear()
+            voice1.clear(); voice2.clear(); high1.clear(); high2.clear()
+            align.clear()
+        }
     }
 
     private class Biquad {
@@ -185,6 +243,12 @@ class AdvancedVocalRemoverProcessor : AudioProcessor {
             a1 = -2.0 * c / a0
             a2 = (1.0 - alpha) / a0
             clear()
+        }
+
+        /** What a low-pass and a high-pass pair at [f] add up to. */
+        fun allPass(f: Double, rate: Double) {
+            set(f, rate, high = false)
+            b0 = a2; b1 = a1; b2 = 1.0
         }
 
         fun clear() { z1 = 0.0; z2 = 0.0 }

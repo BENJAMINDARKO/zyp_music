@@ -10,8 +10,8 @@ import '../../presentation/providers/settings_provider.dart';
 import '../widgets/feed_sections.dart';
 import 'genre_screen.dart';
 
-/// The Music tab: what is new. Releases by the listener's artists, their
-/// country's chart, and every mood and genre to look through. What they
+/// The Music tab: what is new. Releases by the listener's artists, playlists
+/// in their genres, their country's chart, and every mood and genre to look through. What they
 /// already play and like is on Home.
 class MusicNowScreen extends StatefulWidget {
   const MusicNowScreen({super.key});
@@ -28,13 +28,18 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
     // artist, so they wait until someone opens it.
     if (Visibility.of(context)) {
       final discovery = context.read<DiscoveryProvider>();
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => discovery.loadReleases());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        discovery.loadReleases();
+        discovery.load(DiscoveryProvider.genrePlaylists);
+      });
     }
   }
 
   Future<void> _refresh() => Future.wait([
         context.read<DiscoveryProvider>().loadReleases(again: true),
+        context
+            .read<DiscoveryProvider>()
+            .load(DiscoveryProvider.genrePlaylists, again: true),
         context.read<ChartsProvider>().fetchRegionTopSongs(forceRefresh: true),
       ]);
 
@@ -54,6 +59,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (settings.showNewReleases) _newReleases(),
+              _playlists(),
               if (settings.showTrendingNow) _chart(),
               if (settings.showStartListening) _moodsAndGenres(),
             ],
@@ -81,6 +87,25 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
                 detailOf: (i) => '${releases[i].single ? 'Single' : 'Album'}'
                     ' · ${releases[i].album.artistName}',
               ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _playlists() {
+    return Consumer<DiscoveryProvider>(
+      builder: (context, discovery, _) {
+        final playlists = discovery
+                .feedOf(DiscoveryProvider.genrePlaylists)
+                ?.playlists ??
+            const [];
+        if (playlists.isEmpty) return const SizedBox.shrink();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const FeedHeader('Playlists in your genres'),
+            PlaylistRail(playlists: playlists),
           ],
         );
       },
