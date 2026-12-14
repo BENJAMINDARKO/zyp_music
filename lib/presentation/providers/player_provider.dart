@@ -314,7 +314,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   Duration _duration = Duration.zero;
   String? _error;
   String? _currentPlaylistId;
-  bool _askArtistInfoOnNextPlay = false;
   int _playRequest = 0;
   StreamSubscription? _completionSubscription;
   StreamSubscription? _skipNextSubscription;
@@ -446,7 +445,31 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// without a router can still run.
   void setRoutingService(AutoDjRoutingService router) {
     _routingService = router;
+    router.nearbySongs = _songsAround;
     _maybeBootstrapSmartDjFusion();
+  }
+
+  /// The last few songs the listener chose, newest first.
+  final _chosen = <Track>[];
+
+  /// The listener's own songs around [t], nearest first: the next ones in
+  /// the queue and the ones before. Auto DJ's picks don't count, or one
+  /// wrong pick would lead to the next.
+  List<Track> _songsAround(Track t) {
+    final own = [
+      for (final s in _queue)
+        if (s.id == t.id || !(_routingService?.isDjPick(s.id) ?? false)) s,
+    ];
+    final at = own.indexWhere((s) => s.id == t.id);
+    final after = at < 0 ? const <Track>[] : own.skip(at + 1).take(2).toList();
+    var before = at < 0 ? const <Track>[] : own.take(at).toList().reversed.take(2).toList();
+    if (before.isEmpty) before = _chosen.where((s) => s.id != t.id).take(2).toList();
+    return [
+      for (var i = 0; i < 2; i++) ...[
+        if (i < before.length) before[i],
+        if (i < after.length) after[i],
+      ],
+    ];
   }
 
   /// Late-binds the playlist repository so the provider can
@@ -877,7 +900,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentlyPlayedKey);
     setQueue([track]);
-    _askArtistInfoOnNextPlay = true;
     await playTrack(track);
   }
 
@@ -887,7 +909,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     await prefs.remove(_recentlyPlayedKey);
     setQueue(tracks, startIndex: startIndex, playlistId: playlistId);
     if (tracks.isNotEmpty && startIndex >= 0 && startIndex < tracks.length) {
-      _askArtistInfoOnNextPlay = true;
       await playTrack(tracks[startIndex]);
     }
   }
@@ -2208,7 +2229,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // round-trip.
       // Unknown artists are looked up in the background and join the
       // matrix; never blocks the track change.
-      unawaited(_artistLearner?.lookUp(track.author) ?? Future<void>.value());
+      unawaited(_artistLearner?.lookUp(track.author,
+              title: track.title,
+              nearby: _routingService?.nearbyHint(actualTrack)?.country) ??
+          Future<void>.value());
 
 // Kick off the harvester so the background `_tick` loop runs.
       // YouTube tracks don't carry a genre tag, so we first lock
@@ -2222,6 +2246,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       final router = _routingService;
       if (router != null && !router.isDjPick(actualTrack.id)) {
         router.lockSessionAnchor(actualTrack);
+        _chosen
+          ..removeWhere((t) => t.id == actualTrack.id)
+          ..insert(0, actualTrack);
+        if (_chosen.length > 3) _chosen.removeLast();
       }
 
       // Warm the harvester's background `_tick` for whichever
@@ -2245,15 +2273,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
       _preloadNextTrack();
 
-      // Prompt enrichment for user-initiated tracks not in matrix/cache.
-      // Fire-and-forget: does not block playback.
-      // Only for a song the user picked, not for skips, swipes or Auto DJ,
-      // so the question never interrupts moving through a queue.
-      if (_askArtistInfoOnNextPlay) {
-        _askArtistInfoOnNextPlay = false;
-        unawaited(_maybePromptEnrichment(actualTrack));
-      }
-
       // Pre-populate the queue with 10+ AutoDJ picks whenever
       // AutoDJ is armed but the upcoming queue is empty. This
       // matches the user expectation: when the user manual-plays
@@ -2275,24 +2294,6 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         notifyListeners();
       }
     }
-  }
-
-  /// Artists the listener was asked about since the app started.
-  final _askedAbout = <String>{};
-
-  /// Asks the listener what [track]'s artist plays, but only when every
-  /// source was reached and none knows, and the song is still the one
-  /// playing. A network failure never brings the question up.
-  Future<void> _maybePromptEnrichment(Track track) async {
-    final learner = _artistLearner;
-    final ask = _routingService?.onEnrichmentNeeded;
-    if (learner == null || ask == null) return;
-    if (await learner.lookUp(track.author) != ArtistAnswer.unknown) return;
-    final saved = await _genreEnrichment?.readNormalized(track);
-    if (saved != null && saved.isNotEmpty) return;
-    if (_currentTrack?.id != track.id) return;
-    if (!_askedAbout.add(artistKey(leadArtist(track.author)))) return;
-    await ask(track); // the answer arrives through [_onArtistLearned]
   }
 
   /// An artist's genre became known while the session was already running.

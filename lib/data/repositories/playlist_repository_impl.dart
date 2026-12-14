@@ -11,6 +11,7 @@ import '../datasources/remote/youtube_remote_datasource.dart';
 import '../models/playlist_model.dart';
 import '../models/video_model.dart';
 import '../../core/services/audio_cache_service.dart';
+import '../../core/services/song_lists.dart';
 import '../../core/utils/normalise.dart';
 import '../../core/utils/app_logger.dart';
 import '../../core/utils/album_match.dart';
@@ -40,8 +41,12 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
   })  : _audioRepository = audioRepository,
         _audioCacheService = audioCacheService;
 
+  /// Opens the playlists of Apple Music and Deezer.
+  SongLists? songLists;
+
   @override
-  Future<Playlist> getPlaylist(String playlistId) async {
+  Future<Playlist> getPlaylist(String playlistId,
+      {void Function(Playlist)? soFar}) async {
     if (playlistId.startsWith('local_')) {
       final localPlaylist = await getCachedPlaylist(playlistId);
       if (localPlaylist != null) {
@@ -56,6 +61,13 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
       return cached;
     }
 
+    final elsewhere = songLists;
+    if (elsewhere != null && SongLists.isElsewhere(playlistId)) {
+      final (:list, :whole) = await elsewhere.open(playlistId, soFar: soFar);
+      if (whole) await _save(list);
+      return list;
+    }
+
     try {
       final playlistModel = await remoteDataSource.getPlaylist(playlistId);
       await localDatabase.insertPlaylist(playlistModel);
@@ -68,6 +80,28 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
       }
       rethrow;
     }
+  }
+
+  Future<void> _save(Playlist list) async {
+    await localDatabase.insertPlaylist(PlaylistModel(
+      id: list.id,
+      title: list.title,
+      thumbnailUrl: list.thumbnailUrl,
+      author: list.author,
+      videoCount: list.videoCount,
+    ));
+    await localDatabase.insertTracks(list.id, [
+      for (final (i, t) in list.tracks.indexed)
+        TrackModel(
+          id: t.id,
+          title: t.title,
+          thumbnailUrl: t.thumbnailUrl,
+          durationSeconds: t.duration?.inSeconds,
+          author: t.author ?? '',
+          album: t.album,
+          index: i,
+        ),
+    ]);
   }
 
   @override

@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zyp_music/core/services/artist_learner.dart';
+import 'package:zyp_music/core/services/genre_feedback_service.dart';
 import 'package:zyp_music/core/utils/normalise.dart';
 
 /// Answers from a fixed table instead of the network.
@@ -14,7 +15,7 @@ class _FakeLookup extends ArtistLookup {
   _FakeLookup(this.answers);
 
   @override
-  Future<ArtistFind> find(List<String> names) async {
+  Future<ArtistFind> find(List<String> names, {String? title, String? nearby}) async {
     asked.add(names.join('|'));
     return answers[names.last] ?? const ArtistFind(null, []);
   }
@@ -127,67 +128,85 @@ void main() {
 
   group('Weighing the sources', () {
     const list = <String, ({String? country, List<String> genres})>{
-      'Gunna': (country: 'US', genres: ['Trap', 'Hip-Hop']),
-      'Lil Baby': (country: 'US', genres: ['Trap', 'Hip-Hop']),
-      'Migos': (country: 'US', genres: ['Trap']),
-      'Adele': (country: 'GB', genres: ['Pop']),
+      'Wizkid': (country: 'NG', genres: ['Afrobeats']),
+      'Davido': (country: 'NG', genres: ['Afrobeats']),
+      'Asake': (country: 'NG', genres: ['Afrobeats', 'Amapiano']),
+      'Rema': (country: 'NG', genres: ['Afrobeats', 'Trap']),
+      'Feid': (country: 'CO', genres: ['Reggaeton']),
+      'Anuel AA': (country: 'PR', genres: ['Reggaeton', 'Trap']),
+      'Ozuna': (country: 'PR', genres: ['Reggaeton']),
+    };
+    const names = {
+      'afrobeats': 'Afrobeats', 'reggaeton': 'Reggaeton', 'latin pop': 'Latin Pop',
+      'folk': 'Folk', 'highlife': 'Highlife', 'hiplife': 'Hiplife',
     };
     final lookup = ArtistLookup(
-      curated: (n) => list[n],
-      genreOf: (g) =>
-          const {'trap': 'Trap', 'hip hop': 'Hip-Hop', 'pop': 'Pop', 'folk': 'Folk'}[g
-              .toLowerCase()] ??
-          '',
-    );
-    ({String name, List<String> similar}) like(List<String> s) => (name: 'Rich Gang', similar: s);
+        curated: (n) => list[n], genreOf: (g) => names[g.toLowerCase()] ?? '');
+    Similar like(List<String> s, {bool bySong = false}) =>
+        (name: 'Fido', similar: s, bySong: bySong);
+    const nigerians = ['Wizkid', 'Davido', 'Asake', 'Rema'];
+    const latins = ['Feid', 'Anuel AA', 'Ozuna'];
+    const latin = SourceArtist('Fido', 'PR', {'reggaeton': 1, 'latin pop': 1});
+    const afro = SourceArtist('Fido', null, {'Afrobeats': 1}, bySong: true);
 
-    test('tags that are not genres never get through', () {
-      final f = lookup.weigh(
-        ['X'],
-        musicBrainz: [
-          const SourceArtist('X', null, {'seen live': 1, 'god': 1, 'pop': 0.5}),
-        ],
-      );
-      expect(f.genres, ['Pop']);
+    test('one source alone is not believed', () {
+      expect(lookup.weigh(['Fido'], musicBrainz: const [latin]).genres, isEmpty);
+      expect(lookup.weigh(['Fido'], similar: like(nigerians)).genres, isEmpty);
+      expect(lookup.weigh(['Fido'], apple: afro).genres, isEmpty);
     });
 
-    test('similar artists tell namesakes apart', () {
-      final f = lookup.weigh(
-        ['Rich Gang'],
-        musicBrainz: const [
-          SourceArtist('Rich Gang', 'DE', {'folk': 1}),
-          SourceArtist('Rich Gang', 'US', {'hip hop': 1}),
-        ],
-        similar: like(['Gunna', 'Lil Baby', 'Migos']),
-      );
-      expect(f.country, 'US');
-      expect(f.genres, containsAll(['Hip-Hop', 'Trap']));
-      expect(f.genres, isNot(contains('Folk')));
+    test('except several similar artists, when found by the song', () {
+      final f = lookup.weigh(['Fido'], similar: like(nigerians, bySong: true));
+      expect([f.genres, f.country, f.agreed], [['Afrobeats'], 'NG', false]);
+      expect(lookup.weigh(['Fido'], similar: like(['Wizkid', 'Davido'], bySong: true)).genres,
+          isEmpty, reason: 'two are too few');
     });
 
-    test('a namesake without genres does not win on its country', () {
+    test('two that agree are, down to the family of the genre', () {
       final f = lookup.weigh(
-        ['Neil'],
-        musicBrainz: const [
-          SourceArtist('Neil', 'CA', {'folk': 1}),
-          SourceArtist('Neil', 'US', {}),
-        ],
-        similar: (name: 'Neil', similar: ['Gunna', 'Lil Baby', 'Migos']),
+        ['Act'],
+        musicBrainz: const [SourceArtist('Act', 'GH', {'hiplife': 1, 'folk': 1, 'seen live': 1})],
+        apple: const SourceArtist('Act', null, {'Highlife': 1}),
       );
-      expect(f.country, 'CA');
-      expect(f.genres, contains('Folk'));
+      expect(f.genres.toSet(), {'Hiplife', 'Highlife'}, reason: 'only one says Folk');
+      expect((f.country, f.source), ('GH', 'musicbrainz+apple'));
     });
 
-    test('similar artists speak alone only when several agree', () {
-      expect(
-        lookup.weigh(['Rich Gang'], similar: like(['Gunna', 'Lil Baby', 'Migos'])).genres.first,
-        'Trap',
+    test('what the song leads to beats namesakes, however many agree on them', () {
+      // Fido: MusicBrainz, Wikidata and Deezer's search know the reggaeton
+      // singer; the song playing is by the Nigerian.
+      final f = lookup.weigh(
+        ['Fido'],
+        musicBrainz: const [latin, SourceArtist('Fido', 'NG', {})],
+        wikidata: latin,
+        deezer: like(latins),
+        similar: like(nigerians, bySong: true),
+        apple: afro,
       );
-      expect(lookup.weigh(['Rich Gang'], similar: like(['Gunna', 'Lil Baby'])).genres, isEmpty);
-      expect(
-        lookup.weigh(['Rich Gang'], similar: like(['Gunna', 'Adele', 'Nobody'])).genres,
-        isEmpty,
+      expect([f.genres, f.country], [['Afrobeats'], 'NG']);
+      expect(f.source, 'youtube+apple');
+    });
+
+    test('contradicting answers leave the artist without a genre', () {
+      final f = lookup.weigh(
+        ['Fido'],
+        musicBrainz: const [latin],
+        wikidata: latin,
+        apple: afro,
       );
+      expect([f.genres, f.source], [isEmpty, null]);
+      expect(f.country, isNull);
+    });
+
+    test('nearby songs choose between namesakes, and nothing more', () {
+      const both = [
+        SourceArtist('Fido', 'PR', {'reggaeton': 1}),
+        SourceArtist('Fido', 'NG', {'afrobeats': 1}),
+      ];
+      expect(lookup.weigh(['Fido'], musicBrainz: both).country, 'PR');
+      final f = lookup.weigh(['Fido'], musicBrainz: both, nearby: 'NG');
+      expect([f.country, f.genres], ['NG', isEmpty]);
+      expect(lookup.weigh(['Fido'], nearby: 'NG').country, isNull);
     });
 
     test('the whole name wins over its first half', () {
@@ -195,10 +214,10 @@ void main() {
         ['Hall & Oates', 'Hall'],
         musicBrainz: const [
           SourceArtist('Hall', 'GB', {'folk': 1}),
-          SourceArtist('Hall & Oates', 'US', {'pop': 1}),
+          SourceArtist('Hall & Oates', 'US', {'highlife': 1}),
         ],
       );
-      expect((f.name, f.country, f.genres.single), ('Hall & Oates', 'US', 'Pop'));
+      expect((f.name, f.country), ('Hall & Oates', 'US'));
     });
 
     test('a source that cannot be reached makes "nothing" incomplete', () async {
@@ -212,7 +231,128 @@ void main() {
     });
   });
 
+  test('a song is the same whatever the upload adds to its title', () {
+    expect(ArtistLookup.songTitle('Lasmid - Friday Night (Official Video)', ['Lasmid']), 'Friday Night');
+    expect(ArtistLookup.songTitle('Goodsin feat. Reekado Banks', ['Olivetheboy']), 'Goodsin');
+    expect(ArtistLookup.songTitle('Sin - City', ['Olivetheboy']), 'Sin - City');
+    expect(ArtistLookup.sameSong('Goodsin', 'Olivetheboy', 'GoodSin (Remix)', 'Olivetheboy & Oxlade'), isTrue);
+    expect(ArtistLookup.sameSong('Goodsin', 'Olivetheboy', 'Goodsin', 'Someone Else'), isFalse);
+    expect(ArtistLookup.sameSong('', 'Olivetheboy', '', 'Olivetheboy'), isFalse);
+  });
+
+  group('Apple and Deezer', () {
+    const names = {
+      'hip-hop': 'Hip-Hop', 'highlife': 'Highlife', 'gospel': 'Gospel',
+      'afrobeats': 'Afrobeats', 'pop': 'Pop', 'latin pop': 'Latin Pop',
+    };
+    const list = ['Wizkid', 'Davido', 'Asake', 'Rema'];
+    List<Map> songs(Map<(String, int, String), int> of) => [
+          for (final e in of.entries)
+            for (var i = 0; i < e.value; i++)
+              {
+                'artistName': e.key.$1, 'artistId': e.key.$2,
+                'primaryGenreName': e.key.$3, 'trackName': 'Song $i',
+              },
+        ];
+    final lookup = ArtistLookup(genreOf: (g) => names[g.toLowerCase()] ?? '');
+    List<String>? genres(Map<(String, int, String), int> of, String name) =>
+        lookup.parseApple(songs(of), name)?.genres.keys.toList();
+
+    test('counts what an artist\'s songs are filed under', () {
+      expect(genres({('Kweku Smoke', 1, 'Hip-Hop/Rap'): 33}, 'Kweku Smoke'), ['Hip-Hop']);
+      expect(
+        genres({
+          ('Nacee', 1, 'Afrobeats'): 25,
+          ('Nacee', 1, 'Christian'): 15,
+          ('Nacee', 1, 'African'): 3,
+        }, 'Nacee'),
+        ['Afrobeats', 'Gospel'],
+      );
+    });
+
+    test('says nothing when the songs are vague, few or by namesakes', () {
+      expect(genres({('A', 1, 'Worldwide'): 20, ('A', 1, 'Pop'): 9}, 'A'), isNull);
+      expect(genres({('A', 1, 'Pop'): 2}, 'A'), isNull);
+      expect(genres({('A', 1, 'Pop'): 5, ('A', 2, 'Highlife'): 5}, 'A'), isNull);
+      expect(genres({('A & B', 1, 'Pop'): 9}, 'A'), isNull);
+    });
+
+    ArtistLookup over(List<Uri> asked, {int status = 200}) => ArtistLookup(
+      gap: Duration.zero,
+      genreOf: (g) => names[g.toLowerCase()] ?? '',
+      curated: (n) => list.contains(n) ? (country: 'NG', genres: ['Afrobeats']) : null,
+      client: MockClient((r) async {
+        asked.add(r.url);
+        Map results(List<Map> l) => {'results': l};
+        final body = switch ((r.url.host, r.url.path)) {
+          ('itunes.apple.com', '/lookup') => results(songs({('Fido', 2, 'Afrobeats'): 5})),
+          ('itunes.apple.com', _) => results([
+              {'artistName': 'Fido', 'artistId': 1, 'trackName': 'Other', 'primaryGenreName': 'Latin Pop'},
+              {'artistName': 'Fido', 'artistId': 2, 'trackName': 'Joy Is Coming', 'primaryGenreName': 'African'},
+            ]),
+          ('api.deezer.com', '/search') => {
+              'data': [
+                {'title': 'Joy', 'artist': {'id': 8, 'name': 'Dido'}},
+                {'title': 'Joy is Coming', 'artist': {'id': 9, 'name': 'Fido'}},
+              ],
+            },
+          ('api.deezer.com', '/search/artist') => {
+              'data': [
+                {'id': 7, 'name': 'Dido'},
+                {'id': 8, 'name': 'Fido'},
+                {'id': 9, 'name': 'Fido'},
+              ],
+            },
+          ('api.deezer.com', '/artist/9/related') => {
+              'data': [for (final n in list) {'name': n}],
+            },
+          _ => <String, Object>{},
+        };
+        return http.Response(jsonEncode(body), status);
+      }),
+    );
+
+    test('both find the artist by the song, not only the name', () async {
+      final f = await over([]).find(['Fido'], title: 'Fido - Joy Is Coming (Official Video)');
+      expect([f.genres, f.country, f.source], [['Afrobeats'], 'NG', 'deezer+apple']);
+    });
+
+    test('a name several artists have is no answer without the song', () async {
+      expect(await over([]).deezer(['Fido']), isNull);
+      expect(await over([]).apple(['Fido']), isNull);
+    });
+
+    test('only the name and the title are sent', () async {
+      final asked = <Uri>[];
+      await over(asked).find(['Fido'], title: 'Joy Is Coming', nearby: 'GH');
+      final sent = {for (final u in asked) ...u.queryParameters.keys};
+      expect(sent, {'query', 'fmt', 'limit', 'format', 'q', 'term', 'entity', 'country', 'id'});
+      expect(asked.where((u) => u.host == 'itunes.apple.com').first.queryParameters,
+          {'term': 'Fido Joy Is Coming', 'limit': '10', 'entity': 'song', 'country': 'GH'});
+    });
+
+    test('too many questions is "not yet", never "unknown"', () async {
+      final f = await over([], status: 403).find(['Fido'], title: 'Joy Is Coming');
+      expect([f.genres, f.complete], [isEmpty, false]);
+    });
+  });
+
   group('Suggestions', () {
+    test('a suggestion holds the artist and nothing about the listener', () {
+      expect(
+        GenreFeedbackService.artistRow(
+            artistName: 'Act', genres: const ['Highlife'], country: 'GH'),
+        {
+          'target_type': 'artist',
+          'artist_name': 'Act',
+          'suggested_genres': ['Highlife'],
+          'suggested_country': 'GH',
+          'track_id': null,
+          'title': null,
+        },
+      );
+    });
+
     late SharedPreferences prefs;
     setUp(() async {
       SharedPreferences.setMockInitialValues({});
@@ -413,19 +553,52 @@ void main() {
       expect(got?.genres, ['Hip-Hop']);
     });
 
-    test('what the listener says is kept, suggested, and not looked up again', () async {
+    test('one learned from a single source is checked again, and may be taken back', () async {
+      Future<(LearnedArtist?, List<Map<String, dynamic>>)> again(ArtistFind now) async {
+        await prefs.setString('learned_artists',
+            '{"act":{"n":"Act","c":"PR","g":["Highlife"],"s":"musicbrainz","p":0.6}}');
+        final matrix = <String, LearnedArtist>{};
+        final sent = <Map<String, dynamic>>[];
+        final learner = ArtistLearner(
+          prefs: prefs,
+          retryAfter: const [],
+          matrixKnows: (_) => false,
+          mergeIntoMatrix: (all) => matrix.addAll({for (final a in all) artistKey(a.name): a}),
+          normalizeGenre: (g) => g,
+          lookup: _FakeLookup({'Act': now}),
+          outbox: SuggestionOutbox(prefs, post: (r) async {
+            sent.add(r);
+            return 201;
+          }),
+        )..start();
+        await learner.lookUp('Act');
+        await learner.outbox.flush();
+        final left = jsonDecode(prefs.getString('learned_artists')!) as Map;
+        expect(left.containsKey('act'), matrix['act']!.genres.isNotEmpty);
+        return (matrix['act'], sent);
+      }
+
+      final (right, sent) = await again(const ArtistFind('PR', ['Highlife'], source: 'x+y'));
+      expect([right!.checked, sent], [true, isEmpty], reason: 'it was suggested before');
+      expect((await again(const ArtistFind('NG', ['Afrobeats'], source: 'x+y'))).$2, hasLength(1));
+      expect((await again(const ArtistFind('NG', ['Afrobeats'], source: 'x', agreed: false))).$2,
+          isEmpty, reason: 'only what two sources say is suggested');
+      expect((await again(const ArtistFind(null, []))).$1!.genres, isEmpty);
+      expect((await again(_offline)).$1!.genres, ['Highlife'], reason: 'nobody could be asked');
+    });
+
+    test('an answer given when the app still asked is kept, not looked up again', () async {
       final sent = <Map<String, dynamic>>[];
       final lookup = _FakeLookup({
         'Act': const ArtistFind('US', ['hip-hop']),
       });
-      final first = build(lookup, {}, sent);
-      await first.saveAnswer('Act & Friend', ['Highlife'], 'GH');
-      await first.outbox.flush();
-      final again = build(lookup, {}, sent)..start();
+      await prefs.setString('learned_artists',
+          '{"act":{"n":"Act","c":"GH","g":["Highlife"],"s":"user","p":1}}');
+      final matrix = <String, LearnedArtist>{};
+      final again = build(lookup, matrix, sent)..start();
       expect(await again.lookUp('Act'), ArtistAnswer.known);
       expect(lookup.asked, isEmpty);
-      await again.outbox.flush();
-      expect(sent.single['suggested_genres'], ['Highlife']);
+      expect(matrix['act']!.genres, ['Highlife']);
     });
 
     test('learned artists come back on the next start, under the synced matrix', () async {

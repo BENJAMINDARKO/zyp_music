@@ -4,7 +4,9 @@ import '../entities/album.dart';
 import '../entities/artist.dart';
 
 abstract class PlaylistRepository {
-  Future<Playlist> getPlaylist(String playlistId);
+  /// [soFar] gets the playlist while more of its songs are being found.
+  Future<Playlist> getPlaylist(String playlistId,
+      {void Function(Playlist)? soFar});
   Future<Playlist> getFromUrl(String input);
   Future<List<Playlist>> getSavedPlaylists();
   Future<void> savePlaylist(Playlist playlist);

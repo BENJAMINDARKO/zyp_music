@@ -820,8 +820,9 @@ class PlaylistProvider extends ChangeNotifier {
     return await _repository.getArtist(artistId);
   }
 
-  Future<Playlist> getPlaylistFull(String playlistId) async {
-    return await _repository.getPlaylist(playlistId);
+  Future<Playlist> getPlaylistFull(String playlistId,
+      {void Function(Playlist)? soFar}) async {
+    return await _repository.getPlaylist(playlistId, soFar: soFar);
   }
 
   void clearError() {

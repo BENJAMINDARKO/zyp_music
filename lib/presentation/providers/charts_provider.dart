@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/foundation.dart';
 import '../../data/repositories/charts_repository_impl.dart';
 import '../../domain/entities/album.dart';
@@ -9,6 +12,8 @@ import '../../../core/utils/app_logger.dart';
 class ChartsProvider extends ChangeNotifier {
   final ChartsRepositoryImpl _repository;
   
+  /// The region's chart in its own order, and in the order it is shown.
+  List<Track> _chart = [];
   List<Track> _regionTopSongs = [];
   List<Track> _globalTopSongs = [];
   List<Album> _featuredAlbums = [];
@@ -104,7 +109,8 @@ class ChartsProvider extends ChangeNotifier {
               seen.add(AnchoredDj.songKey(t)))
             t,
       ];
-      _regionTopSongs = await _keepLocal(chart);
+      _chart = await _keepLocal(chart);
+      _regionTopSongs = await _inOrder(_chart);
       _extractRegionArtists();
     } catch (e) {
       AppLogger.log('Error fetching the $_region chart: $e', name: 'ChartsProvider');
@@ -116,7 +122,7 @@ class ChartsProvider extends ChangeNotifier {
 
   void _extractRegionArtists() {
     final Set<String> artists = {};
-    for (final track in _regionTopSongs) {
+    for (final track in _chart) {
       if (track.author != null && track.author!.isNotEmpty) {
         // Strip common prefixes or split by commas if needed, simple extract for now
         artists.add(track.author!);
@@ -144,15 +150,64 @@ class ChartsProvider extends ChangeNotifier {
   }
 
   Future<List<String>> Function()? _topArtists;
+  Future<List<Track>> Function(List<Track> songs)? _order;
+  Future<List<Album>> Function()? _popular;
 
-  /// Where to read the artists the user plays most, newest data first.
-  void setTopArtistsSource(Future<List<String>> Function() source) {
-    _topArtists = source;
+  /// Where to read the artists whose albums to show, and how to put what the
+  /// listener picked first in the chart. [albums] are much played ones that
+  /// suit the listener.
+  void setTaste({
+    required Future<List<String>> Function() artists,
+    required Future<List<Track>> Function(List<Track> songs) order,
+    Future<List<Album>> Function()? albums,
+  }) {
+    _popular = albums;
+    _topArtists = artists;
+    _order = order;
   }
 
-  /// Albums by the artists the user plays most. With no listening history
-  /// yet, it uses the artists on the region's chart instead.
+  Future<List<Track>> _inOrder(List<Track> songs) async =>
+      await _order?.call(songs) ?? songs;
+
+  Timer? _picksSoon;
+
+  /// The listener picked other artists or genres. Picks are saved one by one,
+  /// so this waits for the last.
+  void picksChanged() {
+    _picksSoon?.cancel();
+    _picksSoon = Timer(const Duration(seconds: 1), () async {
+      _regionTopSongs = await _inOrder(_chart);
+      notifyListeners();
+      // Before the first albums there is nothing to replace.
+      if (_albumsRead > 0) await fetchFeaturedAlbums();
+    });
+  }
+
+  @override
+  void dispose() {
+    _picksSoon?.cancel();
+    _albumsAgain?.cancel();
+    super.dispose();
+  }
+
+  int _albumsRead = 0;
+
+  /// When to look for albums again after no search got through.
+  static const _albumWaits = [
+    Duration(seconds: 5),
+    Duration(seconds: 30),
+    Duration(minutes: 2),
+    Duration(minutes: 10),
+  ];
+  int _albumTries = 0;
+  Timer? _albumsAgain;
+
+  /// Albums by the artists the listener follows and plays, with popular ones
+  /// in between. With no artists yet, it uses those on the region's chart.
   Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {
+    final read = ++_albumsRead;
+    _albumsAgain?.cancel();
+    var answered = false;
     _isLoadingAlbums = true;
     notifyListeners();
     try {
@@ -163,12 +218,12 @@ class ChartsProvider extends ChangeNotifier {
         AppLogger.log('Top artists unavailable: $e', name: 'ChartsProvider');
       }
       if (artists.isEmpty) artists = _regionTopArtists;
-      final albums = <Album>[];
-      final seen = <String>{};
-      final lists = await Future.wait(artists.take(6).map((artist) async {
+      final popular = _popular?.call();
+      final lists = await Future.wait(artists.take(8).map((artist) async {
         try {
           final found = await _repository.remoteDataSource.youtubeDataSource
               .searchAlbums(artist);
+          answered = true;
           final lead = artist.toLowerCase();
           return found
               .where((a) => (a.artistName ?? '').toLowerCase().contains(lead))
@@ -180,20 +235,42 @@ class ChartsProvider extends ChangeNotifier {
           return const <Album>[];
         }
       }));
-      // Alternate artists so one artist doesn't fill the row.
-      for (var round = 0; round < 2; round++) {
-        for (final list in lists) {
-          if (round < list.length && seen.add(list[round].id)) {
-            albums.add(list[round]);
-          }
-        }
+      var known = const <Album>[];
+      try {
+        known = await popular ?? const [];
+      } catch (e) {
+        AppLogger.log('Popular albums unavailable: $e', name: 'ChartsProvider');
       }
-      _featuredAlbums = albums;
+      // Alternate artists so one artist doesn't fill the row.
+      final theirs = [
+        for (var round = 0; round < 2; round++)
+          for (final list in lists)
+            if (round < list.length) list[round],
+      ];
+      final seen = <String>{};
+      final albums = [
+        for (var i = 0; i < max(theirs.length, known.length); i++) ...[
+          if (i < theirs.length && seen.add(theirs[i].id)) theirs[i],
+          if (i < known.length && seen.add(known[i].id)) known[i],
+        ],
+      ];
+      // A newer read, for newer picks, has the say. One that found nothing,
+      // most likely offline, leaves what was there.
+      if (read == _albumsRead && albums.isNotEmpty) _featuredAlbums = albums;
+      if (answered) {
+        _albumTries = 0;
+      } else if (read == _albumsRead &&
+          artists.isNotEmpty &&
+          _albumTries < _albumWaits.length) {
+        _albumsAgain = Timer(_albumWaits[_albumTries++], fetchFeaturedAlbums);
+      }
     } catch (e) {
       AppLogger.log('Error fetching Featured Albums: $e', name: 'ChartsProvider');
     } finally {
-      _isLoadingAlbums = false;
-      notifyListeners();
+      if (read == _albumsRead) {
+        _isLoadingAlbums = false;
+        notifyListeners();
+      }
     }
   }
 }

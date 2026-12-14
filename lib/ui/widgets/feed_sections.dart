@@ -6,11 +6,13 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/artist.dart';
+import '../../domain/entities/playlist.dart';
 import '../../domain/entities/video.dart';
 import '../../presentation/providers/discovery_provider.dart';
 import '../../presentation/providers/player_provider.dart';
 import '../screens/album_screen.dart';
 import '../screens/artist_screen.dart';
+import '../screens/playlist_screen.dart';
 import 'playing_track_mask.dart';
 import 'track_context_menu.dart';
 import 'network_cover.dart';
@@ -302,32 +304,53 @@ class AlbumTile extends StatelessWidget {
   /// The second line, when it should say more than the artist.
   final String? detail;
 
+  @override
+  Widget build(BuildContext context) => CoverTile(
+        title: album.title,
+        detail: detail ?? album.artistName ?? 'Unknown artist',
+        imageUrl: album.thumbnailUrl,
+        fallbackIcon: PhosphorIconsRegular.vinylRecord,
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => AlbumScreen(albumId: album.id)),
+        ),
+      );
+}
+
+/// A cover with a title and a line of detail under it.
+class CoverTile extends StatelessWidget {
+  const CoverTile({
+    super.key,
+    required this.title,
+    required this.detail,
+    required this.imageUrl,
+    required this.fallbackIcon,
+    required this.onTap,
+  });
+  final String title;
+  final String detail;
+  final String? imageUrl;
+  final IconData fallbackIcon;
+  final VoidCallback onTap;
+
   static const double _cover = 148;
   static const double height = _cover + 52;
 
   @override
   Widget build(BuildContext context) {
-    final artist = detail ?? album.artistName ?? 'Unknown artist';
     final fallback = Container(
       width: _cover,
       height: _cover,
       color: ZypColors.raised2,
-      child: const Icon(
-        PhosphorIconsRegular.vinylRecord,
-        color: ZypColors.text3,
-        size: 32,
-      ),
+      child: Icon(fallbackIcon, color: ZypColors.text3, size: 32),
     );
     return Semantics(
       button: true,
-      label: '${album.title}, $artist',
+      label: '$title, $detail',
       excludeSemantics: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(ZypRadius.media),
-        onTap: () => Navigator.push(
-          context,
-          MaterialPageRoute(builder: (_) => AlbumScreen(albumId: album.id)),
-        ),
+        onTap: onTap,
         child: SizedBox(
           width: _cover,
           child: Column(
@@ -335,9 +358,9 @@ class AlbumTile extends StatelessWidget {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(ZypRadius.media),
-                child: (album.thumbnailUrl?.isNotEmpty ?? false)
+                child: (imageUrl?.isNotEmpty ?? false)
                     ? NetworkCover(
-                        imageUrl: rewriteThumbnailSize(album.thumbnailUrl, 400),
+                        imageUrl: rewriteThumbnailSize(imageUrl, 400),
                         width: _cover,
                         height: _cover,
                         fit: BoxFit.cover,
@@ -348,7 +371,7 @@ class AlbumTile extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                album.title,
+                title,
                 style: const TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
@@ -359,7 +382,7 @@ class AlbumTile extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                artist,
+                detail,
                 style: const TextStyle(fontSize: 13, color: ZypColors.text2),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -367,6 +390,39 @@ class AlbumTile extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Playlists side by side, scrolling sideways.
+class PlaylistRail extends StatelessWidget {
+  const PlaylistRail({super.key, required this.playlists});
+  final List<Playlist> playlists;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: CoverTile.height,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: playlists.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 12),
+        itemBuilder: (context, index) {
+          final list = playlists[index];
+          return CoverTile(
+            title: list.title,
+            detail: list.author ?? 'Playlist',
+            imageUrl: list.thumbnailUrl,
+            fallbackIcon: PhosphorIconsRegular.playlist,
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => PlaylistScreen(playlistId: list.id)),
+            ),
+          );
+        },
       ),
     );
   }
@@ -381,7 +437,7 @@ class AlbumRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: AlbumTile.height,
+      height: CoverTile.height,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -521,6 +577,10 @@ class FeedSections extends StatelessWidget {
           _header(mine ? 'New to you' : '$label songs'),
           TrackList(tracks: songs.take(_songsFirst).toList()),
         ],
+        if (feed.fromPicks.isNotEmpty) ...[
+          _header('From artists you like'),
+          SliverToBoxAdapter(child: TrackColumns(tracks: feed.fromPicks)),
+        ],
         if (feed.artists.isNotEmpty) ...[
           _header(mine ? 'Artists to try' : '$label artists'),
           SliverToBoxAdapter(child: ArtistRail(artists: feed.artists)),
@@ -529,8 +589,14 @@ class FeedSections extends StatelessWidget {
           _header(mine ? 'Their latest albums' : '$label albums'),
           SliverToBoxAdapter(child: AlbumRail(albums: feed.albums)),
         ],
+        if (feed.playlists.isNotEmpty) ...[
+          _header(mine ? 'Playlists for you' : '$label playlists'),
+          SliverToBoxAdapter(child: PlaylistRail(playlists: feed.playlists)),
+        ],
         if (rest.isNotEmpty) ...[
-          if (feed.artists.isNotEmpty || feed.albums.isNotEmpty)
+          if (feed.artists.isNotEmpty ||
+              feed.albums.isNotEmpty ||
+              feed.playlists.isNotEmpty)
             _header('More songs'),
           TrackList(tracks: rest),
         ],

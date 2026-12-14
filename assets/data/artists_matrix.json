@@ -10602,8 +10602,6 @@
     "genres": [
       "Highlife",
       "Modern Highlife",
-      "Gospel Highlife",
-      "Praise Gospel Ghana",
       "Ghana Afrobeats",
       "Afrobeats"
     ]
@@ -10884,6 +10882,14 @@
     "display_name": "Fidjus di Code di Dona",
     "genres": [
       "Funaná"
+    ]
+  },
+  "fido": {
+    "country": "NG",
+    "display_name": "Fido",
+    "genres": [
+      "Nigerian Afrobeats",
+      "Afrobeats"
     ]
   },
   "fifth harmony": {

@@ -10,6 +10,7 @@ import 'package:zyp_music/core/services/hybrid_cache_service.dart';
 import 'package:zyp_music/presentation/providers/download_provider.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/domain/entities/album.dart';
+import 'package:zyp_music/domain/entities/playlist.dart';
 import 'package:zyp_music/presentation/providers/player_provider.dart';
 import 'package:zyp_music/ui/screens/music_now_screen.dart';
 
@@ -19,7 +20,8 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override
   void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
   @override
-  void setTopArtistsSource(Future<List<String>> Function() source) {}
+  void setTaste({required Future<List<String>> Function() artists, required Future<List<Track>> Function(List<Track> songs) order, Future<List<Album>> Function()? albums}) {}
+  @override void picksChanged() {}
   @override
   List<Track> get regionTopSongs => [
         Track(
@@ -42,7 +44,8 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
 }
 
 class _Discovery extends ChangeNotifier implements DiscoveryProvider {
-  _Discovery({this.newReleases = const []});
+  _Discovery({this.newReleases = const [], this.playlists = const []});
+  final List<Playlist> playlists;
   int loads = 0;
   final opened = <String>[];
 
@@ -55,7 +58,9 @@ class _Discovery extends ChangeNotifier implements DiscoveryProvider {
   @override
   bool hasFailed(String id) => false;
   @override
-  Feed? feedOf(String id) => null;
+  Feed? feedOf(String id) => id == DiscoveryProvider.genrePlaylists
+      ? Feed(playlists: playlists)
+      : null;
   @override
   Future<void> loadReleases({bool again = false}) async => loads++;
   @override
@@ -89,7 +94,7 @@ void main() {
     required DiscoveryProvider discovery,
     bool visible = true,
   }) async {
-    tester.view.physicalSize = const Size(480, 1400);
+    tester.view.physicalSize = const Size(480, 1700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(MultiProvider(
@@ -120,12 +125,17 @@ void main() {
       (tester) async {
     await open(tester,
         charts: _MockChartsProvider(),
-        discovery: _Discovery(newReleases: [release]));
+        discovery: _Discovery(newReleases: [
+          release
+        ], playlists: [
+          Playlist(id: 'RDCLAK1', title: 'Highlife Now', author: 'YouTube Music')
+        ]));
 
     expect(find.text('Album · Black Sherif'), findsOneWidget);
     final tops = [
       for (final title in [
         'New from your artists',
+        'Playlists in your genres',
         'Popular in Ghana',
         'Moods',
         'Genres',
@@ -159,7 +169,7 @@ void main() {
     await tester.tap(find.text('Highlife'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(discovery.opened, ['highlife']);
+    expect(discovery.opened, [DiscoveryProvider.genrePlaylists, 'highlife']);
   });
 }
 
@@ -169,7 +179,8 @@ class _EmptyChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override
   void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
   @override
-  void setTopArtistsSource(Future<List<String>> Function() source) {}
+  void setTaste({required Future<List<String>> Function() artists, required Future<List<Track>> Function(List<Track> songs) order, Future<List<Album>> Function()? albums}) {}
+  @override void picksChanged() {}
   @override List<Track> get regionTopSongs => [];
   @override List<Track> get globalTopSongs => [];
   @override List<Album> get featuredAlbums => [];

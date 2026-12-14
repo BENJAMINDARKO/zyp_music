@@ -15,7 +15,9 @@ import 'package:zyp_music/core/utils/normalise.dart';
 import 'package:zyp_music/data/datasources/remote/youtube_remote_datasource.dart';
 import 'package:zyp_music/data/models/playlist_model.dart';
 import 'package:zyp_music/data/models/video_model.dart';
+import 'package:zyp_music/domain/entities/album.dart';
 import 'package:zyp_music/domain/entities/artist.dart';
+import 'package:zyp_music/domain/entities/playlist.dart';
 import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/presentation/providers/charts_provider.dart';
 import 'package:zyp_music/presentation/providers/discovery_provider.dart';
@@ -87,12 +89,47 @@ class _Source implements YoutubeRemoteDataSource {
     return similar[artistId] ?? const [];
   }
 
+  /// YouTube Music's playlists that an artist is on.
+  Map<String, List<String>> featured = {};
+
+  @override
+  Future<({List<String> artists, List<Playlist> playlists})> relatedTo(
+      String artistId) async {
+    _connect();
+    return (
+      artists: similar[artistId] ?? const <String>[],
+      playlists: [
+        for (final t in featured[artistId] ?? const <String>[])
+          Playlist(id: t, title: t),
+      ],
+    );
+  }
+
+  @override
+  Future<ytm.PlaylistFull> getPlaylistFull(String id) async {
+    _connect();
+    return ytm.PlaylistFull(
+        type: 'PLAYLIST',
+        playlistId: id,
+        name: 'Name of $id',
+        artist: ytm.ArtistBasic(artistId: null, name: 'YouTube Music'),
+        videoCount: 10,
+        thumbnails: const []);
+  }
+
   /// Playlists by id. Any other is empty.
   Map<String, List<Track>> playlists = {};
   Map<String, List<String>> playlistSearch = {};
   List<Track> songs = [];
   final readLists = <String>[];
   final searched = <String>[];
+  List<Album> albums = [];
+
+  @override
+  Future<List<Album>> searchAlbums(String query) async {
+    _connect();
+    return albums;
+  }
 
   @override
   Future<List<({Track song, String? artistId})>> playlistSongs(String id) async {
@@ -137,12 +174,19 @@ Track _song(String title, String by, {String? id, int seconds = 200}) => Track(
     duration: Duration(seconds: seconds));
 
 /// What Apple Music's page of a playlist holds.
-String _applePage(List<Track> songs) =>
+String _applePage(List<Track> songs, {String name = 'A list'}) =>
     '<html><script type="application/json" id="serialized-server-data">'
     '${jsonEncode({
       'data': [
         {
           'sections': [
+            {
+              'id': 'playlist-detail-header - $name',
+              'title': name,
+              'artwork': {
+                'dictionary': {'url': 'https://a.example/{w}x{h}bb.{f}'},
+              },
+            },
             {'id': 'album-lockup - 1', 'title': 'An album', 'artistName': 'X'},
             for (final (i, t) in songs.indexed)
               {
@@ -156,12 +200,31 @@ String _applePage(List<Track> songs) =>
       ],
     })}</script></html>';
 
+/// What Deezer answers about a playlist.
+String _deezerList(String name, List<Track> songs) => jsonEncode({
+      'title': name,
+      'picture_big': 'https://d.example/500.jpg',
+      'tracks': {
+        'data': [
+          for (final t in songs)
+            {
+              'title': t.title,
+              'duration': t.duration!.inSeconds,
+              'artist': {'name': t.author},
+            },
+        ],
+      },
+    });
+
 const _genres = {
   'Asake': ['Nigerian Afrobeats', 'Amapiano'],
   'Tems': ['Afrobeats', 'R&B'],
   'Olivia Dean': ['Soul', 'R&B'],
   'Seyi Vibez': ['Nigerian Afrobeats'],
   'RAYE': ['Pop'],
+  'Joe Mettle': ['Contemporary Gospel'],
+  'Daddy Lumba': ['Highlife'],
+  'Al Green': ['Soul', 'Gospel'],
 };
 
 void main() {
@@ -172,6 +235,9 @@ void main() {
   var picked = <String>[];
   var chart = <String>[];
   var apple = <String, List<Track>>{};
+  var deezer = <String, List<Track>>{};
+  var charts = <String, List<Map<String, Object>>>{};
+  var deezerSimilar = <String, List<String>>{};
 
   setUp(() {
     source = _Source();
@@ -181,6 +247,9 @@ void main() {
     picked = [];
     chart = [];
     apple = {};
+    deezer = {};
+    charts = {};
+    deezerSimilar = {};
   });
 
   SongLists makeLists() => SongLists(
@@ -189,12 +258,24 @@ void main() {
         file: () async => File('${file.parent.path}/lists.json'),
         fetch: (uri) async {
           source._connect();
-          return _applePage(apple[uri.pathSegments.last] ?? const []);
+          final id = uri.pathSegments.last;
+          if (uri.host.startsWith('rss')) {
+            return jsonEncode({
+              'feed': {'results': charts[id.split('.').first] ?? const []},
+            });
+          }
+          if (uri.host == 'api.deezer.com') {
+            return _deezerList('Deezer $id', deezer[id] ?? const []);
+          }
+          return _applePage(apple[id] ?? const [], name: 'Apple $id');
         },
       );
 
-  DiscoveryProvider make() => DiscoveryProvider(
-        pages: ArtistPages(source, file: () async => file),
+  DiscoveryProvider make({void Function()? onNewPicks}) => DiscoveryProvider(
+        onNewPicks: onNewPicks,
+        pages: ArtistPages(source,
+            deezer: (a, song) async => deezerSimilar[a] ?? const [],
+            file: () async => file),
         lists: makeLists(),
         plays: () async => plays,
         followed: () => followed,
@@ -295,7 +376,7 @@ void main() {
       ]) {
         if (l.family case final f?) expect(familyById(f), isNotNull, reason: f);
         for (final id in l.ids) {
-          expect(id, matches(r'^(RDCLAK5uy_[\w-]{33}|pl\.[0-9a-f]{32}|search:.+)$'));
+          expect(id, matches(r'^(RDCLAK5uy_[\w-]{33}|pl\.[0-9a-f]{32}|dz:\d+|search:.+)$'));
         }
       }
     });
@@ -319,6 +400,30 @@ void main() {
       expect(feed.songs.length, 4, reason: 'not the mix, nor Asake\'s hits');
       expect(feed.artists.map((a) => a.name).toSet(), {'Ne-Yo', 'Asake', 'Usher'});
       expect(feed.albums, isEmpty);
+    });
+
+    test('worship playlists count only for gospel artists', () async {
+      source.playlistSearch = {
+        'ghana worship songs': ['worship one', 'worship two'],
+      };
+      source.playlists = {
+        for (final id in ['worship one', 'worship two'])
+          id: [_song('Aben Waha', 'Daddy Lumba'), _song('Bo Noo Ni', 'Joe Mettle')],
+      };
+      final it = make();
+      await it.load('mood-spirit');
+      expect(it.feedOf('mood-spirit')!.songs.map((t) => t.title), ['Bo Noo Ni']);
+    });
+
+    test('an artist with a side of gospel is not on the Gospel page', () async {
+      plays = [(name: 'Al Green', plays: 50), (name: 'Joe Mettle', plays: 1)];
+      final it = make();
+      await it.load('gospel');
+      final feed = it.feedOf('gospel')!;
+      expect(feed.because, ['Joe Mettle']);
+      expect(feed.songs.map((t) => t.author), isNot(contains('Al Green')));
+      await it.load('soul');
+      expect(it.feedOf('soul')!.because, ['Al Green']);
     });
 
     test('Heartbreak is worldwide', () {
@@ -449,6 +554,278 @@ void main() {
     final feed = d.feedOf(DiscoveryProvider.forYou)!;
     expect(feed.because, ['Olivia Dean']);
     expect(feed.artists.map((a) => a.name), ['RAYE']);
+  });
+
+  group('picks, next to years of listening:', () {
+    // Twenty artists played far more than any picked one.
+    setUp(() {
+      plays = [
+        for (var i = 0; i < 20; i++) (name: 'Played ${'abcdefghijklmnopqrst'[i]}', plays: 900 - i),
+        (name: 'Asake', plays: 2000),
+      ];
+      followed = const [Artist(id: 'Olivia Dean', name: 'Olivia Dean')];
+    });
+
+    test('the artist is in songs, albums, releases and playlists', () async {
+      source.similar = {
+        'Olivia Dean': ['RAYE'],
+        'Asake': ['Seyi Vibez'],
+      };
+      source.featured = {
+        'Olivia Dean': ['Soul Now', 'Soul Hits 2025', 'Soul Hits 2026'],
+      };
+      final d = make();
+      await d.load(DiscoveryProvider.forYou);
+      final feed = d.feedOf(DiscoveryProvider.forYou)!;
+      expect(feed.fromPicks.map((t) => t.author).toSet(), {'Olivia Dean'});
+      expect(feed.because, contains('Olivia Dean'));
+      expect(feed.artists.map((a) => a.name), contains('RAYE'));
+      expect([
+        for (final p in feed.playlists)
+          if (p.author == null) p.title,
+      ], ['Soul Now', 'Soul Hits 2026'],
+          reason: 'last year\'s list is left out');
+      expect(await d.artistsForAlbums(), contains('Olivia Dean'));
+
+      await d.loadReleases();
+      expect(d.newReleases.first.album.artistName, 'Olivia Dean');
+    });
+
+    test('a new pick shows at once, releases too', () async {
+      var told = 0;
+      final d = make(onNewPicks: () => told++);
+      d.picksMayHaveChanged();
+      await d.load(DiscoveryProvider.forYou);
+      await d.loadReleases();
+      followed = const [
+        Artist(id: 'Joe Mettle', name: 'Joe Mettle'),
+        Artist(id: 'Olivia Dean', name: 'Olivia Dean'),
+      ];
+      d.picksMayHaveChanged();
+      for (var i = 0; i < 200; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        if (d.newReleases.first.album.artistName == 'Joe Mettle' &&
+            !d.isLoading(DiscoveryProvider.forYou)) {
+          break;
+        }
+      }
+      expect(d.newReleases.first.album.artistName, 'Joe Mettle');
+      expect(
+          d.feedOf(DiscoveryProvider.forYou)!.fromPicks.first.author, 'Joe Mettle');
+      expect(told, greaterThan(0));
+    });
+
+    test('a picked genre keeps its tab, and has playlists', () async {
+      picked = ['metal', 'jazz', 'country', 'gospel', 'reggae', 'latin'];
+      final d = make();
+      await d.refreshTaste();
+      expect(d.genres.map((g) => g.id), containsAll([...picked, 'afrobeats']));
+      await d.load(DiscoveryProvider.genrePlaylists);
+      expect(d.feedOf(DiscoveryProvider.genrePlaylists)!.playlists, isNotEmpty);
+      await d.load('metal');
+      expect(d.feedOf('metal')!.playlists.first.title, startsWith('Name of RDCLAK'));
+    });
+
+    test('the chart starts with them and keeps its order after', () async {
+      picked = ['gospel'];
+      final chart = [
+        _song('One', 'Asake'),
+        _song('Two', 'Joe Mettle'),
+        _song('Three', 'RAYE'),
+        _song('Four', 'Asake & Olivia Dean'),
+      ];
+      expect((await make().picksFirst(chart)).map((t) => t.title),
+          ['Four', 'Two', 'One', 'Three']);
+    });
+  });
+
+  group('three services', () {
+    String idOf(String family, String service) => genreLists[family]!
+        .expand((l) => l.ids)
+        .firstWhere((i) => i.startsWith(service));
+
+    test('a genre\'s songs come from each of them', () async {
+      picked = ['afrobeats'];
+      List<Track> by(String service) =>
+          [for (var i = 0; i < 20; i++) _song('Tune', '$service $i', id: '')];
+      source.playlists = {
+        idOf('afrobeats', 'RDCLAK'): [
+          for (var i = 0; i < 20; i++) _song('Tune', 'tube $i'),
+        ],
+      };
+      apple = {idOf('afrobeats', 'pl.'): by('apple')};
+      deezer = {idOf('afrobeats', 'dz:').substring(3): by('deezer')};
+      source.songs = [
+        for (final t in [...by('apple'), ...by('deezer')])
+          _song(t.title, t.author!),
+      ];
+      final d = make();
+      await d.load('afrobeats');
+      final from = [
+        for (final t in d.feedOf('afrobeats')!.songs) t.author!.split(' ').first,
+      ];
+      for (final s in ['tube', 'apple', 'deezer']) {
+        expect(from.where((f) => f == s).length, greaterThanOrEqualTo(12),
+            reason: s);
+      }
+    });
+
+    test('a genre\'s playlists too, with whose they are', () async {
+      picked = ['afrobeats'];
+      apple = {idOf('afrobeats', 'pl.'): [_song('A', 'Tems')]};
+      deezer = {idOf('afrobeats', 'dz:').substring(3): [_song('B', 'Tems')]};
+      final d = make();
+      await d.load('afrobeats');
+      final row = d.feedOf('afrobeats')!.playlists;
+      expect(row.take(3).map((p) => p.author).toList(),
+          ['YouTube Music', 'Apple Music', 'Deezer']);
+      expect(row[1].thumbnailUrl, 'https://a.example/600x600bb.jpg');
+    });
+
+    test('each genre starts with another service, editors before anyone else',
+        () async {
+      picked = ['afrobeats', 'highlife'];
+      source.playlistSearch = {'Highlife': ['My Highlife mix']};
+      final d = make();
+      await d.load('highlife');
+      final row = d.feedOf('highlife')!.playlists;
+      expect(row.first.author, 'Apple Music');
+      expect(row.last.id, 'My Highlife mix');
+      await d.load(DiscoveryProvider.genrePlaylists);
+      final mixed =
+          d.feedOf(DiscoveryProvider.genrePlaylists)!.playlists;
+      expect(mixed.take(2).map((p) => p.author).toList(),
+          ['YouTube Music', 'Apple Music']);
+      expect(mixed.map((p) => p.id),
+          isNot(contains('My Highlife mix')));
+    });
+
+    test('artists both services call similar come first', () async {
+      source.similar = {'Asake': ['Seyi Vibez', 'Tems', 'Olivia Dean']};
+      deezerSimilar = {'Asake': ['RAYE', 'tems']};
+      final pages = ArtistPages(source,
+          deezer: (a, song) async => deezerSimilar[a] ?? const [],
+          file: () async => file);
+      expect(await pages.similarTo('Asake'),
+          ['Tems', 'Seyi Vibez', 'RAYE', 'Olivia Dean']);
+    });
+
+    test('Deezer failing leaves YouTube Music\'s, and is asked again', () async {
+      source.similar = {'Asake': ['Tems']};
+      var up = false;
+      final pages = ArtistPages(source,
+          deezer: (a, song) async => up ? ['RAYE'] : throw Exception('limit'),
+          file: () async => file);
+      expect(await pages.similarTo('Asake'), ['Tems']);
+      up = true;
+      expect(await pages.similarTo('Asake'), ['Tems', 'RAYE']);
+    });
+
+    test('"For you" has songs from the lists, by artists new to them', () async {
+      plays = [(name: 'Asake', plays: 40)];
+      source.similar = {'Asake': ['Seyi Vibez']};
+      final listed = [_song('Known', 'Asake', id: ''), _song('Fresh', 'Tems', id: '')];
+      deezer = {idOf('afrobeats', 'dz:').substring(3): listed};
+      source.songs = [_song('Known', 'Asake'), _song('Fresh', 'Tems')];
+      final d = make();
+      await d.load(DiscoveryProvider.forYou);
+      final songs = d.feedOf(DiscoveryProvider.forYou)!.songs;
+      expect(songs.map((t) => t.title), contains('Fresh'));
+      expect(songs.map((t) => t.author), contains('Seyi Vibez'));
+      expect(songs.map((t) => t.author), isNot(contains('Asake')));
+    });
+
+    test('Apple\'s charts bring the albums and playlists that suit them',
+        () async {
+      plays = [(name: 'Asake', plays: 40)];
+      source.similar = {'Asake': ['Seyi Vibez']};
+      Map<String, Object> album(String name, String by) => {
+            'id': name, 'name': name, 'artistName': by,
+            'genres': [{'name': 'Music'}],
+          };
+      Map<String, Object> list(String name) => {'id': name, 'name': name};
+      charts = {
+        'albums': [
+          album('21', 'Adele'),
+          album('Party (DJ Mix)', 'Asake'),
+          album('Love - EP', 'Tems'),
+          album('M\$NEY', 'Asake'),
+        ],
+        'playlists': [
+          list('Adele Essentials'),
+          list('Asake Essentials'),
+          list('Asake 2026 🔥'),
+          list('Christmas Hits'),
+        ],
+      };
+      source.albums = const [
+        Album(id: 'money', title: 'M\$NEY', artistName: 'Asake'),
+        Album(id: 'love', title: 'Love', artistName: 'Tems'),
+        Album(id: 'other', title: 'Love', artistName: 'Someone'),
+      ];
+      final d = make();
+      expect((await d.popularAlbums()).map((a) => a.id), ['money', 'love']);
+      await d.load(DiscoveryProvider.forYou);
+      final names = d.feedOf(DiscoveryProvider.forYou)!.playlists.map((p) => p.title);
+      expect(names, contains('Asake Essentials'));
+      expect(
+          names.toSet().intersection(
+              {'Adele Essentials', 'Asake 2026 🔥', 'Christmas Hits'}),
+          isEmpty);
+      await d.load('afrobeats');
+      expect(d.feedOf('afrobeats')!.albums.map((a) => a.id), contains('love'));
+    });
+
+    test('a playlist of theirs opens with its songs from YouTube Music',
+        () async {
+      deezer = {
+        '7': [for (var i = 0; i < 13; i++) _song('Tune', 'singer $i', id: '')],
+      };
+      source.songs = [for (var i = 0; i < 12; i++) _song('Tune', 'singer $i')];
+      final lists = makeLists();
+      final soFar = <int>[];
+      final (:list, :whole) = await lists.open('dz:7',
+          soFar: (p) => soFar.add(p.tracks.length));
+      expect(list.title, 'Deezer 7');
+      expect(list.tracks.length, 12, reason: 'one is not on YouTube Music');
+      expect(soFar, [12]);
+      expect(whole, isTrue);
+
+      source.offline = true;
+      expect((await lists.open('dz:7')).list.tracks.length, 12);
+      expect(makeLists().open('dz:8'), throwsException);
+    });
+
+    test('Deezer\'s error inside a good answer is an error', () {
+      expect(
+          () => SongLists.deezerPlaylist('dz:1', '{"error":{"code":4}}'),
+          throwsFormatException);
+    });
+  });
+
+  test('YouTube Music\'s own playlists are found on an artist\'s page', () {
+    Map card(String id, String title) => {
+          'musicTwoRowItemRenderer': {
+            'title': {
+              'runs': [
+                {
+                  'text': title,
+                  'navigationEndpoint': {
+                    'browseEndpoint': {'browseId': id},
+                  },
+                },
+              ],
+            },
+          },
+        };
+    final found = YoutubeRemoteDataSource.playlistCards({
+      'contents': [
+        card('VLRDCLAK5uy_a', ' Naija Hits'),
+        card('VLPLabc', 'Album by the artist'),
+        card('MPREb_x', 'An album'),
+      ],
+    });
+    expect(found.map((p) => (p.id, p.title)), [('RDCLAK5uy_a', 'Naija Hits')]);
   });
 
   test('new releases are this year\'s, and older ones are left out', () async {

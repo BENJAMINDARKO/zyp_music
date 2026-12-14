@@ -30,7 +30,8 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override List<String> regionTopArtists = [];
   @override String get region => 'GH';
   @override void configureRegion({required String region, required bool localOnly, Future<String?> Function(Track track)? countryOf}) {}
-  @override void setTopArtistsSource(Future<List<String>> Function() source) {}
+  @override void setTaste({required Future<List<String>> Function() artists, required Future<List<Track>> Function(List<Track> songs) order, Future<List<Album>> Function()? albums}) {}
+  @override void picksChanged() {}
   @override bool isLoadingRegion = false;
   @override bool isLoadingGlobal = false;
   @override bool isLoadingAlbums = false;
@@ -88,7 +89,7 @@ class _MockPlaylistRepo implements PlaylistRepository {
   @override Future<List<Track>> getFavoriteTracks() async => [];
   @override Future<List<Album>> getFavoriteAlbums() async => [];
   @override Future<List<Artist>> getFavoriteArtists() async => [];
-  @override Future<Playlist> getPlaylist(String id) => throw UnimplementedError();
+  @override Future<Playlist> getPlaylist(String id, {void Function(Playlist)? soFar}) => throw UnimplementedError();
   @override Future<Playlist> getFromUrl(String url) => throw UnimplementedError();
   @override Future<void> savePlaylist(Playlist p) async {}
   @override Future<void> deletePlaylist(String id) async {}
@@ -244,7 +245,7 @@ void main() {
 
     final expected = [
       'Suggested songs',
-      'Albums from artists you play',
+      'Albums for you',
       'Artists you like',
       'Songs you like',
     ];

@@ -5,6 +5,7 @@ import 'package:audio_service/audio_service.dart';
 import 'core/theme/app_theme.dart';
 import 'core/audio/dsp_crossfade_engine.dart';
 import 'domain/repositories/audio_repository.dart';
+import 'data/repositories/playlist_repository_impl.dart';
 import 'domain/repositories/playlist_repository.dart';
 import 'presentation/providers/player_provider.dart';
 import 'presentation/providers/playlist_provider.dart';
@@ -26,7 +27,6 @@ import 'package:zyp_music/domain/entities/video.dart';
 import 'ui/layout/main_layout.dart';
 import 'ui/widgets/bottom_player.dart';
 import 'ui/widgets/global_background.dart';
-import 'presentation/widgets/enrichment_dialog.dart';
 import 'core/navigation/navigator_key.dart';
 import 'core/services/auto_dj_routing_service.dart';
 import 'core/services/hybrid_cache_service.dart';
@@ -136,7 +136,6 @@ class ZYPMusic extends StatelessWidget {
         ),
         ChangeNotifierProvider(
           create: (context) {
-            final playlists = context.read<PlaylistProvider>();
             final charts = ChartsProvider(chartsRepository);
             // Judge a song by its lead artist: "Black Sherif & Burna Boy"
             // counts as Ghanaian.
@@ -153,13 +152,6 @@ class ZYPMusic extends StatelessWidget {
                   localOnly: settingsProvider.chartsLocalOnly,
                   countryOf: countryOf,
                 );
-            charts.setTopArtistsSource(() async => {
-                  for (final a in await playlistDatabase
-                      .getTopArtistsFromHistory(limit: 6))
-                    a.artistName,
-                  // Someone new has picks but no history.
-                  for (final a in playlists.favoriteArtists) a.name,
-                }.toList());
             settingsProvider.addListener(sync);
             sync();
             return charts;
@@ -191,17 +183,6 @@ class ZYPMusic extends StatelessWidget {
             // (it's optional in [ZYPMusic]).
             if (routingService != null) {
               provider.setRoutingService(routingService!);
-              // Bind the enrichment-needed callback. When the engine
-              // encounters a seed artist not in the 618 matrix or
-              // local cache, it asks the user to supply genre + country
-              // via a modal sheet. navigatorKey.currentContext is null
-              // during boot but guaranteed available by the time the
-              // callback fires (user-initiated, post-boot).
-              routingService!.onEnrichmentNeeded = (Track track) async {
-                final ctx = navigatorKey.currentContext;
-                if (ctx == null) return null;
-                return showEnrichmentDialog(ctx, track);
-              };
             }
             if (harvestService != null) {
               provider.setHarvestService(harvestService!);
@@ -221,18 +202,28 @@ class ZYPMusic extends StatelessWidget {
             final playlists = context.read<PlaylistProvider>();
             final charts = context.read<ChartsProvider>();
             Track by(String artist) => Track(id: '', title: '', author: artist);
+            final lists = SongLists(
+              chartsRepository.remoteDataSource.youtubeDataSource,
+              isAfrican: (a) async =>
+                  africanCountries.contains(
+                      await genreEnrichmentService.resolveCountry(by(a))) ||
+                  familiesOf(await genreEnrichmentService.readNormalized(by(a)))
+                      .any((f) => africanFamilies.contains(f.id)),
+            );
+            if (playlistRepository case final PlaylistRepositoryImpl r) {
+              r.songLists = lists;
+            }
+            final lookup = ArtistLookup();
             final discovery = DiscoveryProvider(
               pages: ArtistPages(
-                  chartsRepository.remoteDataSource.youtubeDataSource),
-              lists: SongLists(
                 chartsRepository.remoteDataSource.youtubeDataSource,
-                isAfrican: (a) async =>
-                    africanCountries.contains(
-                        await genreEnrichmentService.resolveCountry(by(a))) ||
-                    familiesOf(await genreEnrichmentService
-                            .readNormalized(by(a)))
-                        .any((f) => africanFamilies.contains(f.id)),
+                deezer: (name, song) async =>
+                    (await lookup.deezer([name],
+                            title: ArtistLookup.songTitle(song ?? '', [name])))
+                        ?.similar ??
+                    const [],
               ),
+              lists: lists,
               plays: playlistDatabase.getArtistPlays,
               followed: () => playlists.favoriteArtists,
               pickedGenres: () => settingsProvider.tasteGenres,
@@ -240,6 +231,12 @@ class ZYPMusic extends StatelessWidget {
               region: () => settingsProvider.preferredGl ?? 'GH',
               genresOf: (a) => genreEnrichmentService.readNormalized(by(a)),
               countryOf: (a) => genreEnrichmentService.resolveCountry(by(a)),
+              onNewPicks: charts.picksChanged,
+            );
+            charts.setTaste(
+              artists: discovery.artistsForAlbums,
+              order: discovery.picksFirst,
+              albums: discovery.popularAlbums,
             );
             playlists.addListener(discovery.picksMayHaveChanged);
             settingsProvider.addListener(discovery.picksMayHaveChanged);

@@ -74,7 +74,7 @@ class _MockAudioRepository implements AudioRepository {
 }
 
 class _MockPlaylistRepository implements PlaylistRepository {
-  @override Future<Playlist> getPlaylist(String playlistId) => throw UnimplementedError();
+  @override Future<Playlist> getPlaylist(String playlistId, {void Function(Playlist)? soFar}) => throw UnimplementedError();
   @override Future<Playlist> getFromUrl(String input) => throw UnimplementedError();
   @override Future<List<Playlist>> getSavedPlaylists() async => [];
   @override Future<void> savePlaylist(Playlist playlist) async {}

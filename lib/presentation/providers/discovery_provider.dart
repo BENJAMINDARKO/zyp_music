@@ -13,6 +13,7 @@ import '../../core/utils/app_logger.dart';
 import '../../core/utils/normalise.dart';
 import '../../domain/entities/album.dart';
 import '../../domain/entities/artist.dart';
+import '../../domain/entities/playlist.dart';
 import '../../domain/entities/video.dart';
 
 /// Songs, artists and albums for one tab or page.
@@ -20,6 +21,11 @@ class Feed {
   final List<Track> songs;
   final List<Artist> artists;
   final List<Album> albums;
+  final List<Playlist> playlists;
+
+  /// "For you" only: songs by the artists the listener follows. The other
+  /// songs there are by artists new to them.
+  final List<Track> fromPicks;
 
   /// The artists this was built from, for "Because you play …".
   final List<String> because;
@@ -28,10 +34,32 @@ class Feed {
     this.songs = const [],
     this.artists = const [],
     this.albums = const [],
+    this.playlists = const [],
+    this.fromPicks = const [],
     this.because = const [],
   });
 
-  bool get isEmpty => songs.isEmpty && artists.isEmpty && albums.isEmpty;
+  Feed plus({
+    List<Track>? songs,
+    List<Album>? albums,
+    List<Playlist>? playlists,
+    List<Track>? fromPicks,
+  }) =>
+      Feed(
+        songs: songs ?? this.songs,
+        artists: artists,
+        albums: albums ?? this.albums,
+        playlists: playlists ?? this.playlists,
+        fromPicks: fromPicks ?? this.fromPicks,
+        because: because,
+      );
+
+  bool get isEmpty =>
+      songs.isEmpty &&
+      artists.isEmpty &&
+      albums.isEmpty &&
+      playlists.isEmpty &&
+      fromPicks.isEmpty;
 }
 
 /// Works out what the listener is into, from what they play, the artists they
@@ -47,6 +75,7 @@ class DiscoveryProvider extends ChangeNotifier {
     required this.region,
     required this.genresOf,
     required this.countryOf,
+    this.onNewPicks,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
@@ -59,9 +88,15 @@ class DiscoveryProvider extends ChangeNotifier {
   final String Function() region;
   final Future<List<String>> Function(String artist) genresOf;
   final Future<String?> Function(String artist) countryOf;
+
+  /// Called once changed picks have been taken in.
+  final void Function()? onNewPicks;
   final DateTime Function() _now;
 
   static const forYou = 'forYou';
+
+  /// Playlists of the listener's genres, for the Music tab.
+  static const genrePlaylists = 'genrePlaylists';
   static const _artistsPerFeed = 12;
   static const _songsPerArtist = 3;
 
@@ -83,9 +118,19 @@ class DiscoveryProvider extends ChangeNotifier {
   Future<void> refreshTaste() =>
       _refreshing ??= _refreshTaste().whenComplete(() => _refreshing = null);
 
+  /// The [_signature] that [_own] and [_genres] were read for.
+  String? _tasteFor;
+
+  /// Reads the taste when it isn't known, or is from before a change.
+  Future<void> _knowTaste() async {
+    if (_own.isEmpty || _tasteFor != _signature) await refreshTaste();
+  }
+
   Future<void> _refreshTaste() async {
-    final weights = <String, ({String name, String? id, double weight})>{};
-    void add(String name, double weight, {String? id}) {
+    final signature = _signature;
+    final weights =
+        <String, ({String name, String? id, double weight, int? pick})>{};
+    void add(String name, double weight, {String? id, int? pick}) {
       final key = artistKey(name);
       if (key.isEmpty) return;
       final old = weights[key];
@@ -93,6 +138,7 @@ class DiscoveryProvider extends ChangeNotifier {
         name: old?.name ?? name,
         id: id ?? old?.id,
         weight: (old?.weight ?? 0) + weight,
+        pick: pick ?? old?.pick,
       );
     }
 
@@ -104,8 +150,12 @@ class DiscoveryProvider extends ChangeNotifier {
     } catch (e) {
       AppLogger.log('Listening history unavailable: $e', name: 'Discovery');
     }
-    for (final a in followed()) {
-      add(a.name, 3, id: a.id);
+    // A pick counts as half of the most played artist, or years of listening
+    // would leave it no say.
+    final pickWeight =
+        max(3.0, weights.values.fold(0.0, (m, w) => max(m, w.weight)) / 2);
+    for (final (i, a) in followed().indexed) {
+      add(a.name, pickWeight, id: a.id, pick: i);
     }
     final own = <_Own>[];
     for (final w in weights.values) {
@@ -113,6 +163,7 @@ class DiscoveryProvider extends ChangeNotifier {
         name: w.name,
         id: w.id,
         weight: w.weight,
+        pick: w.pick,
         families: familiesOf(await genresOf(w.name)),
       ));
     }
@@ -122,7 +173,47 @@ class DiscoveryProvider extends ChangeNotifier {
       listened: [for (final a in own) (weight: a.weight, families: a.families)],
       picked: pickedGenres(),
     );
+    _tasteFor = signature;
     notifyListeners();
+  }
+
+  /// [count] of [from], which is in order of weight: followed artists and
+  /// played ones by turns, so that neither hides the other. The two followed
+  /// last are always there, and the rest take turns by the day.
+  List<_Own> _leading(Iterable<_Own> from, String id, int count) {
+    final dice = _dice(id);
+    final picks = from.where((a) => a.pick != null).toList()
+      ..sort((a, b) => a.pick!.compareTo(b.pick!));
+    final played = from.where((a) => a.pick == null).take(max(8, count));
+    return _turns([
+      [...picks.take(2), ...picks.skip(2).toList()..shuffle(dice)],
+      played.toList()..shuffle(dice),
+    ]).take(count).toList();
+  }
+
+  /// Artists to look for albums by, those followed and those played by turns.
+  Future<List<String>> artistsForAlbums({int count = 8}) async {
+    await _knowTaste();
+    return [for (final a in _leading(_own, 'albums', count)) a.name];
+  }
+
+  /// [songs] with those by followed artists first, then those in a picked
+  /// genre, and otherwise in the order they came.
+  Future<List<Track>> picksFirst(List<Track> songs) async {
+    final artists = {for (final a in followed()) artistKey(a.name)};
+    final genres = pickedGenres().toSet();
+    if (artists.isEmpty && genres.isEmpty) return songs;
+    final ranked = <List<Track>>[[], [], []];
+    for (final t in songs) {
+      final theirs = [t.author ?? '', ...AnchoredDj.credits(t.author)]
+          .map(artistKey)
+          .any(artists.contains);
+      final main = theirs
+          ? null
+          : familiesOf(await genresOf(leadArtist(t.author))).firstOrNull;
+      ranked[theirs ? 0 : (genres.contains(main?.id) ? 1 : 2)].add(t);
+    }
+    return [for (final r in ranked) ...r];
   }
 
   String? _picks;
@@ -142,6 +233,13 @@ class DiscoveryProvider extends ChangeNotifier {
     await _refreshing; // It may have started from the old picks.
     if (picks != _picks) return; // A later change does the rest.
     await refreshTaste();
+    onNewPicks?.call();
+    if (_releasesFor != null || _loading.containsKey(releases)) {
+      unawaited(() async {
+        await _loading[releases];
+        await loadReleases();
+      }());
+    }
     for (final id in {..._feeds.keys, ..._loading.keys}) {
       if (id == releases) continue;
       await _loading[id];
@@ -188,8 +286,17 @@ class DiscoveryProvider extends ChangeNotifier {
     await null; // [_loading] is set before anyone is told.
     _failed.remove(id);
     notifyListeners();
-    final signature = _signature;
-    if (_own.isEmpty) await refreshTaste();
+    await _knowTaste();
+    final signature = _tasteFor!;
+    if (id == genrePlaylists) {
+      final found = await _genrePlaylists(_genres.take(4), each: 3);
+      if (found.isEmpty) {
+        if (_genres.isNotEmpty) _failed.add(id);
+        return;
+      }
+      _feeds[id] = (signature: signature, feed: Feed(playlists: found));
+      return;
+    }
     if (moods.where((m) => m.id == id).firstOrNull case final mood?) {
       final songs = await _fromLists(id, _listsFor(mood));
       if (songs.isEmpty) {
@@ -214,6 +321,10 @@ class DiscoveryProvider extends ChangeNotifier {
       return;
     }
 
+    final family = familyById(id);
+    final charting =
+        family == null ? null : _chartingAlbums(family: family, count: 8);
+    final elsewhere = id == forYou ? _newFromLists() : null;
     final (names: all, :because) = await _artistsFor(id);
     final names = [
       for (final n in all)
@@ -243,24 +354,224 @@ class DiscoveryProvider extends ChangeNotifier {
         because: because,
       );
     }
+    if (charting != null) {
+      feed = feed.plus(albums: _albums(_turns([feed.albums, await charting])));
+    }
+    if (elsewhere != null) {
+      final [picks, listed] = await Future.wait([_fromPicks(), elsewhere]);
+      final seen = <String>{};
+      feed = feed.plus(
+        fromPicks: picks,
+        songs: _spread([
+          for (final t in _turns([
+            [for (final (i, t) in feed.songs.indexed) if (i.isEven) t],
+            listed,
+            [for (final (i, t) in feed.songs.indexed) if (i.isOdd) t],
+          ]))
+            if (seen.add(SongLists.keyOf(t))) t,
+        ]),
+      );
+    }
     if (feed.isEmpty) {
-      if (names.isNotEmpty) _failed.add(id);
+      if (names.isNotEmpty || _own.any((a) => a.pick != null)) _failed.add(id);
       return;
     }
+    // The songs can be shown while the playlists are still being read.
     _feeds[id] = (signature: signature, feed: feed);
+    notifyListeners();
+    final playlists = id == forYou
+        ? await _playlistsWithThem()
+        : await _genrePlaylists([?family], each: 6);
+    _feeds[id] = (signature: signature, feed: feed.plus(playlists: playlists));
+  }
+
+  /// Songs by the artists they follow.
+  Future<List<Track>> _fromPicks() async {
+    final picks = _leading(_own.where((a) => a.pick != null), 'picks', 8);
+    final read =
+        await Future.wait(picks.map((a) => pages.read(a.name, id: a.id)));
+    return _feed('picks', read.nonNulls.toList(), const []).songs;
+  }
+
+  // --- playlists ---
+
+  static const _playlistsPerRow = 12;
+
+  /// Playlists for "For you", from each service in turn: YouTube Music's that
+  /// have the artists they follow and play, Apple Music's most played in their
+  /// country that suit them, and Deezer's for their genres.
+  Future<List<Playlist>> _playlistsWithThem() async {
+    final found = await Future.wait([
+      Future.wait(_leading(_own, forYou, 8)
+              .map((a) => pages.playlistsWith(a.name, id: a.id)))
+          .then(_turns),
+      _chartingPlaylists(),
+      _cards(_turns([
+        for (final f in _genres.take(4))
+          [for (final id in _idsOf(f)) if (id.startsWith('dz:')) id],
+      ]).take(5)),
+    ]);
+    return _current(_turns([for (final f in found) _current(f)]));
+  }
+
+  static List<String> _idsOf(GenreFamily f) =>
+      [for (final l in genreLists[f.id] ?? const <SongList>[]) ...l.ids];
+
+  Future<List<Playlist>> _cards(Iterable<String> ids) async =>
+      (await Future.wait(ids.map(lists.card))).nonNulls.toList();
+
+  /// Those of Apple Music's most played playlists that are about an artist
+  /// they follow or play, or are for one of their genres. When few are, its
+  /// playlists for those genres are added.
+  Future<List<Playlist>> _chartingPlaylists() async {
+    final genreOf = {
+      for (final (i, f) in _genres.indexed)
+        for (final id in _idsOf(f)) id: i,
+    };
+    final artists = <(int, Playlist)>[], genres = <(int, Playlist)>[];
+    for (final p in await lists.chart('playlists', region())) {
+      // Those by others than Apple's editors.
+      if (p.name.contains(RegExp(r'[|\p{Extended_Pictographic}]', unicode: true))) {
+        continue;
+      }
+      final list = Playlist(
+          id: p.id, title: p.name, author: 'Apple Music', thumbnailUrl: p.picture);
+      if (genreOf[p.id] case final i?) {
+        genres.add((i, list));
+        continue;
+      }
+      final name = '${artistKey(p.name)} ';
+      final i = _own.indexWhere((a) => name.startsWith('${artistKey(a.name)} '));
+      if (i >= 0) artists.add((i, list));
+    }
+    int byRank((int, Playlist) a, (int, Playlist) b) => a.$1.compareTo(b.$1);
+    final found = _turns([
+      [for (final (_, p) in genres..sort(byRank)) p],
+      [for (final (_, p) in artists..sort(byRank)) p],
+    ]);
+    if (found.length >= 4) return found;
+    return [
+      ...found,
+      ...await _cards(_turns([
+        for (final f in _genres.take(4))
+          [for (final id in _idsOf(f)) if (id.startsWith('pl.')) id],
+      ]).take(4)),
+    ];
+  }
+
+  /// [each] of the playlists for every one of [families], from the services
+  /// in turn. Each family starts with another service.
+  Future<List<Playlist>> _genrePlaylists(Iterable<GenreFamily> families,
+      {required int each}) async {
+    return _current(_turns(await Future.wait(families.indexed.map((at) async {
+      final (i, f) = at;
+      final ids = _idsOf(f).where((id) => !id.startsWith('search:'));
+      final own = await _cards(ids.take(each));
+      final start = own.isEmpty ? 0 : i % own.length;
+      return [
+        ...own.skip(start),
+        ...own.take(start),
+        // YouTube Music has none of its own for some genres. Anyone may have
+        // made these, so they come last.
+        if (own.length < each && !ids.any((id) => id.startsWith('RDCLAK')))
+          ...(await lists.named(f.label)).take(each - own.length),
+      ];
+    }))));
+  }
+
+  static final _year = RegExp(r'\b20\d\d\b');
+
+  /// [from] without the same one twice, or last year's "Hits 2025".
+  List<Playlist> _current(Iterable<Playlist> from) {
+    final seen = <String>{};
+    return [
+      for (final p in from)
+        if ((int.tryParse(_year.stringMatch(p.title) ?? '') ?? _thisYear) >=
+                _thisYear &&
+            !isIndian('', title: p.title) &&
+            seen.add(p.id))
+          p,
+    ].take(_playlistsPerRow).toList();
+  }
+
+  // --- albums ---
+
+  static List<Album> _albums(Iterable<Album> from) {
+    final seen = <String>{};
+    return [for (final a in from) if (seen.add(a.id)) a];
+  }
+
+  /// Albums much played in their country by their artists, then by others in
+  /// their genres.
+  Future<List<Album>> popularAlbums({int count = 8}) async {
+    await _knowTaste();
+    return _chartingAlbums(count: count);
+  }
+
+  /// [count] of Apple Music's most played albums in their country: those in
+  /// [family], or those that suit their taste.
+  Future<List<Album>> _chartingAlbums(
+      {GenreFamily? family, required int count}) async {
+    final own = {for (final a in _own) artistKey(a.name)};
+    final theirs = <Charting>[], others = <Charting>[];
+    for (final a in await lists.chart('albums', region())) {
+      if (a.name.toLowerCase().contains('dj mix') ||
+          await _isIndian(a.artist, title: a.name)) {
+        continue;
+      }
+      final lead = leadArtist(a.artist);
+      var families = familiesOf(await genresOf(lead));
+      if (families.isEmpty) families = familiesOf(a.genres);
+      if (family != null) {
+        if (_plays(families, family)) theirs.add(a);
+      } else if (own.contains(artistKey(lead))) {
+        theirs.add(a);
+      } else if (_genres.contains(families.firstOrNull)) {
+        others.add(a);
+      }
+    }
+    final seen = <String>{};
+    final found = await Future.wait([
+      for (final a in _turns([theirs, others]))
+        if (seen.add(artistKey(leadArtist(a.artist)))) a,
+    ].take(count).map(lists.matchAlbum));
+    return found.nonNulls.toList();
+  }
+
+  /// The oldest year that still counts as new. January and February have
+  /// little of their own.
+  int get _thisYear {
+    final now = _now();
+    return now.month <= 2 ? now.year - 1 : now.year;
   }
 
   // --- songs from playlists ---
 
   static const _songsPerFeed = 45;
-  static const _listsPerFeed = 6;
+  static const _listsPerFeed = 8;
 
   /// With fewer than this the lists failed, and the artists' songs are used.
   static const _fewestListed = 12;
 
-  /// Songs from Apple Music to look up for one feed. Those found before are
-  /// free, so a page has more of them day by day.
-  static const _lookUps = 18;
+  /// Songs from Apple Music and Deezer to look up for one feed: their share.
+  /// Those found before are free.
+  static const _lookUps = 30;
+
+  /// Songs from Apple Music's and Deezer's playlists for their top genres, by
+  /// artists new to them.
+  Future<List<Track>> _newFromLists() => _fromLists(
+        'new',
+        [
+          for (final f in _genres.take(4))
+            for (final service in const ['pl.', 'dz:'])
+              if (_idsOf(f).where((id) => id.startsWith(service)).firstOrNull
+                  case final id?)
+                SongList([id], gospelOnly: f.id == 'gospel'),
+        ],
+        perArtist: 1,
+        count: 18,
+        except: {for (final a in _own) artistKey(a.name)},
+      );
 
   /// A mood's lists from the genres they play, then from their part of the
   /// world, then the rest.
@@ -284,10 +595,16 @@ class DiscoveryProvider extends ChangeNotifier {
   /// Songs from [from], a few from each in turn. Within a list, the artists
   /// they play and the songs more than one list has tend to come first.
   Future<List<Track>> _fromLists(String id, List<SongList> from,
-      {int perArtist = 2}) async {
+      {int perArtist = 2,
+      int count = _songsPerFeed,
+      Set<String> except = const {}}) async {
     final read = await Future.wait([
       for (final l in from)
-        Future.wait(l.ids.map(lists.read)).then((r) => [for (final s in r) ...s]),
+        Future.wait(l.ids.map(lists.read)).then((r) async => [
+              for (final s in r)
+                for (final t in s)
+                  if (!l.gospelOnly || await _mayBeGospel(t)) t,
+            ]),
     ]);
     final times = <String, int>{};
     final onYouTube = <String, Track>{};
@@ -298,7 +615,10 @@ class DiscoveryProvider extends ChangeNotifier {
         if (t.id.isNotEmpty) onYouTube.putIfAbsent(key, () => t);
       }
     }
-    final own = {for (final a in _own) artistKey(a.name)};
+    // Followed artists count for more than those who were only played.
+    final own = {
+      for (final a in _own) artistKey(a.name): a.pick == null ? 0.6 : 1.0,
+    };
     final dice = _dice(id);
     final ranked = [
       for (final list in read)
@@ -309,7 +629,7 @@ class DiscoveryProvider extends ChangeNotifier {
                 SongLists.keyOf(t),
                 () =>
                     dice.nextDouble() +
-                    (own.contains(artistKey(leadArtist(t.author))) ? 0.6 : 0) +
+                    (own[artistKey(leadArtist(t.author))] ?? 0) +
                     (times[SongLists.keyOf(t)]! > 1 ? 0.4 : 0));
           }
           final song = {for (final t in list) SongLists.keyOf(t): t};
@@ -337,12 +657,13 @@ class DiscoveryProvider extends ChangeNotifier {
     final byArtist = <String, int>{};
     final picked = <Track>[];
     // Without a YouTube Music list, all of a page's songs need a look-up.
-    var lookUps = onYouTube.isEmpty ? _songsPerFeed : _lookUps;
+    var lookUps = onYouTube.isEmpty ? count : _lookUps;
     for (final key in order) {
-      if (picked.length >= _songsPerFeed) break;
+      if (picked.length >= count) break;
       final t = song[key]!;
       final artist = artistKey(leadArtist(t.author));
       if (artist.isEmpty || seen.contains(key)) continue;
+      if (except.contains(artist)) continue;
       if ((byArtist[artist] ?? 0) >= perArtist) continue;
       if (await _isIndian('${t.author}', title: t.title)) continue;
       if (t.id.isEmpty && !lists.isMatched(t) && lookUps-- <= 0) continue;
@@ -356,6 +677,12 @@ class DiscoveryProvider extends ChangeNotifier {
       for (final t in found.nonNulls)
         if (ids.add(t.id)) t,
     ]);
+  }
+
+  /// False when the artist is known, and for other music only.
+  Future<bool> _mayBeGospel(Track t) async {
+    final genres = await genresOf(leadArtist(t.author));
+    return genres.isEmpty || familiesOf(genres).any((f) => f.id == 'gospel');
   }
 
   final _indian = <String, bool>{};
@@ -400,9 +727,9 @@ class DiscoveryProvider extends ChangeNotifier {
     return (names: const <String>[], because: const <String>[]);
   }
 
-  /// Artists like the ones they play most, leaving out those they know.
+  /// Artists like the ones they follow and play, leaving out those they know.
   Future<({List<String> names, List<String> because})> _newToThem() async {
-    final seeds = (_own.take(8).toList()..shuffle(_dice(forYou))).take(4);
+    final seeds = _leading(_own, forYou, 6);
     final known = {for (final a in _own) artistKey(a.name)};
     final similar = await Future.wait(
         seeds.map((a) => pages.similarTo(a.name, id: a.id)));
@@ -428,23 +755,26 @@ class DiscoveryProvider extends ChangeNotifier {
     );
   }
 
+  /// Whether [family] is an artist's main genre, or close to it. Gospel has
+  /// to be the main one: a page of an artist's songs can't tell which few of
+  /// a soul or highlife singer's are gospel.
+  static bool _plays(List<GenreFamily> families, GenreFamily family) =>
+      families.take(family.id == 'gospel' ? 1 : 2).contains(family);
+
   /// The listener's own artists in a genre, then similar ones, then the
   /// chart's and the best known.
   Future<({List<String> names, List<String> because})> _forFamily(
       GenreFamily family) async {
     final theirs = [
       for (final a in _own)
-        // The main genre, or close to it: not a minor side of the artist.
-        if (a.families.take(2).contains(family)) a,
+        if (_plays(a.families, family)) a,
     ];
-    final own = (theirs.take(10).toList()..shuffle(_dice(family.id)))
-        .take(5)
-        .toList();
+    final own = _leading(theirs, family.id, 5);
     final similar = <String>[];
-    for (final a in theirs.take(2)) {
+    for (final a in own.take(2)) {
       for (final name in await pages.similarTo(a.name, id: a.id)) {
         final families = familiesOf(await genresOf(name));
-        if (families.take(2).contains(family)) similar.add(name);
+        if (_plays(families, family)) similar.add(name);
       }
     }
     final charting = <String>[];
@@ -523,15 +853,13 @@ class DiscoveryProvider extends ChangeNotifier {
   Future<void> _loadReleases() async {
     await null;
     notifyListeners();
-    final signature = _signature;
-    if (_own.isEmpty) await refreshTaste();
-    final read = await Future.wait(
-        _own.take(20).map((a) => pages.read(a.name, id: a.id)));
+    await _knowTaste();
+    final signature = _tasteFor;
+    final read = await Future.wait(_leading(_own, releases, 20)
+        .map((a) => pages.read(a.name, id: a.id)));
     if (read.nonNulls.isEmpty) return;
-    final now = _now();
-    // YouTube Music gives only a year, and January has few of its own.
-    final since = now.month <= 2 ? now.year - 1 : now.year;
-    bool isNew(Album a) => (int.tryParse(a.year ?? '') ?? 0) >= since;
+    // YouTube Music gives only a year.
+    bool isNew(Album a) => (int.tryParse(a.year ?? '') ?? 0) >= _thisYear;
     final seen = <String>{};
     _releases = _turns([
       for (final p in read.nonNulls)
@@ -601,5 +929,9 @@ typedef _Own = ({
   String name,
   String? id,
   double weight,
+
+  /// Its place among the followed artists, newest first. Null when the
+  /// listener only plays them.
+  int? pick,
   List<GenreFamily> families,
 });

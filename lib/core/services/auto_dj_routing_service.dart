@@ -236,21 +236,6 @@ List<Map<String, dynamic>> smartDjIsolateScore(
 /// online/offline branching without spinning up the rest of the
 /// app.
 
-/// User-provided enrichment data returned from the
-/// [AutoDjRoutingService.onEnrichmentNeeded] callback. The UI layer
-/// shows a modal, collects the artist's main genre, sub-genres, and
-/// country, then hands this back so the engine can continue routing.
-class UserEnrichment {
-  final String genre;
-  final List<String> subGenres;
-  final String country;
-  const UserEnrichment({
-    required this.genre,
-    required this.subGenres,
-    required this.country,
-  });
-}
-
 class AutoDjRoutingService {
   static const String _logTag = 'AutoDjRoutingService';
 
@@ -356,6 +341,16 @@ class AutoDjRoutingService {
   /// True when [trackId] was added by the DJ rather than chosen.
   bool isDjPick(String trackId) => _djPicked.contains(trackId);
 
+  /// The songs the listener put around one, nearest first; set by the player.
+  List<Track> Function(Track t)? nearbySongs;
+
+  /// What the listener's songs around [t] have in common, or null.
+  DjProfile? nearbyHint(Track t) => _dj.hintFrom([
+        for (final s in nearbySongs?.call(t) ?? const <Track>[])
+          if (_genreEnrichment?.readMatrixFor(s) case final known?)
+            DjProfile(known.allGenres, known.country),
+      ]);
+
   /// The session's anchor, for tests and the player.
   DjAnchor? get djAnchor => _dj.anchor;
 
@@ -429,14 +424,6 @@ class AutoDjRoutingService {
   /// bonus to keep the genre-similarity signal unweighted by
   /// geography.
   final CountryBonusService? _countryBonusService;
-
-  /// Callback invoked when the engine encounters a seed artist that
-  /// is neither in the curated 618 matrix nor cached in the local
-  /// database. The UI layer should show an enrichment modal, collect
-  /// the artist's main genre, sub-genres, and country, then return
-  /// the result so the engine can continue routing. Set from app.dart
-  /// once the widget tree is live.
-  Future<UserEnrichment?> Function(Track track)? onEnrichmentNeeded;
 
   /// Smart DJ bootstrap-fusion cache: the number of rows in
   /// `dj_listening_history` at last invalidation. Read directly
@@ -514,7 +501,6 @@ class AutoDjRoutingService {
     TrackFeedbackService? trackFeedback,
     ContentModerationService? contentModeration,
     Random? random,
-    Future<UserEnrichment?> Function(Track track)? onEnrichmentNeeded,
     Future<int?> Function(String albumId)? albumYearResolver,
     Future<String?> Function(Track track)? albumFinder,
     Future<DjFeatures?> Function(String trackId)? featuresResolver,
@@ -534,7 +520,6 @@ class AutoDjRoutingService {
         _trackFeedback = trackFeedback,
         _contentModeration = contentModeration,
         _random = random ?? Random(),
-        onEnrichmentNeeded = onEnrichmentNeeded,
         _albumYearResolver = albumYearResolver,
         _albumFinder = albumFinder,
         _featuresResolver = featuresResolver,
@@ -1576,6 +1561,7 @@ void lockSessionAnchor(
       genres: genres.toSet().toList(),
       country: country?.toUpperCase(),
       year: track.year,
+      nearby: genres.isEmpty || country == null ? nearbyHint(track) : null,
     ));
     if (changed) {
       _radioSeedId = null;
@@ -1770,9 +1756,14 @@ void lockSessionAnchor(
           pick = await choose(await _radioOf(current), radioIds);
           source = 'previous radio';
         }
-        if (pick == null && anchor.genres.isNotEmpty) {
+        // An unknown artist's session may have got its genres just now.
+        final genres = (_dj.anchor ?? anchor).genres;
+        if (pick == null && genres.isNotEmpty) {
+          if (anchor.genres.isEmpty) {
+            await _harvestService?.forceWarmUp(genres.first, country: _dj.anchor?.country);
+          }
           final pool = _filterSearchResults(
-              _harvestService?.drain(anchor.genres.first, count: 12) ?? const <Track>[]);
+              _harvestService?.drain(genres.first, count: 12) ?? const <Track>[]);
           pick = await choose(pool, radioIds);
           source = 'genre pool';
         }
@@ -2762,7 +2753,9 @@ void lockSessionAnchor(
     Track? seed = await _enrichCandidate(current);
     final djAnchor = _dj.anchor;
     final String? operatingCountry = _sessionAnchorCountry ??
-        (djAnchor != null ? djAnchor.country : seed?.country);
+        (djAnchor != null
+            ? djAnchor.country ?? djAnchor.nearby?.country
+            : seed?.country);
     final String? operatingGenre = _sessionAnchorGenre ?? seed?.genre;
 
     if (operatingCountry == null) {

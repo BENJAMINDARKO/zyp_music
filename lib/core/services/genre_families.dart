@@ -127,9 +127,9 @@ List<GenreFamily> familiesOf(Iterable<String> genres) => {
 ///
 /// [listened] gives each artist's weight (how much they are played) and
 /// families. An artist's first family counts in full and the next ones less,
-/// since most artists carry a minor second genre. [picked] genres start at
-/// half of the strongest one, so they show at once, yet heavy listening to
-/// something else still moves ahead of them.
+/// since most artists carry a minor second genre. A [picked] genre gets as
+/// much again as the strongest one, so it shows at once and stays, whatever
+/// else is played.
 List<GenreFamily> rankFamilies({
   required Iterable<({double weight, List<GenreFamily> families})> listened,
   Iterable<String> picked = const [],
@@ -145,7 +145,7 @@ List<GenreFamily> rankFamilies({
   final best = score.values.fold(0.0, max);
   final chosen = picked.map(familyById).nonNulls.toSet();
   for (final f in chosen) {
-    score.update(f, (s) => s + max(best / 2, 1), ifAbsent: () => max(best / 2, 1));
+    score.update(f, (s) => s + max(best, 1), ifAbsent: () => max(best, 1));
   }
   final order = {for (final (i, f) in genreFamilies.indexed) f: i};
   final ranked = score.entries
@@ -156,5 +156,8 @@ List<GenreFamily> rankFamilies({
       final byScore = b.value.compareTo(a.value);
       return byScore != 0 ? byScore : order[a.key]!.compareTo(order[b.key]!);
     });
-  return [for (final e in ranked.take(limit)) e.key];
+  // With many picks there is still room for what is only played.
+  return [
+    for (final e in ranked.take(max(limit, chosen.length + 2))) e.key,
+  ];
 }

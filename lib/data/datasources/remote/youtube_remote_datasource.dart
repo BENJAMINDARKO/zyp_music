@@ -1,4 +1,5 @@
 import '../../../core/constants/stream_quality.dart';
+import '../../../core/services/artist_learner.dart';
 import '../../../core/utils/normalise.dart';
 
 import 'dart:async';
@@ -13,6 +14,7 @@ import 'package:dart_ytmusic_api/utils/traverse.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../domain/entities/album.dart';
 import '../../../domain/entities/artist.dart';
+import '../../../domain/entities/playlist.dart';
 import '../../../domain/entities/video.dart' show Track;
 import '../../models/playlist_model.dart';
 import '../../models/video_model.dart';
@@ -100,6 +102,11 @@ class YoutubeRemoteDataSource {
     );
   }
 
+  /// YouTube Music's own playlists open only as a page, with VL in front. The
+  /// library adds that to listeners' playlists alone.
+  static String _pageOf(String playlistId) =>
+      playlistId.startsWith('RDCLAK') ? 'VL$playlistId' : playlistId;
+
   Future<PlaylistModel> getPlaylist(String playlistId) async {
     var attempt = 0;
     final stopwatch = Stopwatch()..start();
@@ -109,8 +116,9 @@ class YoutubeRemoteDataSource {
       try {
         try {
           // Try YT Music API first (fixes YouTube Music playlists)
-          final p = await (await ytMusic).getPlaylist(playlistId).timeout(_timeout);
-          final videos = await (await ytMusic).getPlaylistVideos(playlistId).timeout(_timeout);
+          final page = _pageOf(playlistId);
+          final p = await (await ytMusic).getPlaylist(page).timeout(_timeout);
+          final videos = await (await ytMusic).getPlaylistVideos(page).timeout(_timeout);
           
           final tracks = <TrackModel>[];
           for (var i = 0; i < videos.length; i++) {
@@ -461,17 +469,27 @@ class YoutubeRemoteDataSource {
   }
 
   /// The artists YouTube Music lists as similar to the first of [names] it
-  /// has, or null when it has none of them. Read from the artist page
-  /// itself: the package's own `similarArtists` is often a row of playlists.
-  Future<({String name, List<String> similar})?> similarArtists(
-      List<String> names) async {
+  /// has: the one who made [title] if that is found, since names are shared.
+  /// Null when it has none of them. Read from the artist page itself: the
+  /// package's own `similarArtists` is often a row of playlists.
+  Future<Similar?> similarArtists(List<String> names, {String? title}) async {
     for (final name in names) {
+      if (title != null && title.isNotEmpty) {
+        final id = (await (await ytMusic).searchSongs('$name $title'))
+            .where((s) => ArtistLookup.sameSong(title, name, s.name, s.artist.name))
+            .map((s) => s.artist.artistId)
+            .nonNulls
+            .firstOrNull;
+        if (id != null) {
+          return (name: name, similar: await similarTo(id), bySong: true);
+        }
+      }
       final want = artistKey(name).replaceAll(' ', '');
       final hit = (await (await ytMusic).searchArtists(name))
           .where((a) => artistKey(a.name).replaceAll(' ', '') == want)
           .firstOrNull;
       if (hit == null) continue;
-      return (name: hit.name, similar: await similarTo(hit.artistId));
+      return (name: hit.name, similar: await similarTo(hit.artistId), bySong: false);
     }
     return null;
   }
@@ -479,6 +497,46 @@ class YoutubeRemoteDataSource {
   /// The artists on the "Fans might also like" row of an artist's page.
   Future<List<String>> similarTo(String artistId) async => artistCards(
       await (await ytMusic).constructRequest('browse', body: {'browseId': artistId}));
+
+  /// What an artist's page leads to: the artists on "Fans might also like",
+  /// and the playlists YouTube Music itself put them on.
+  Future<({List<String> artists, List<Playlist> playlists})> relatedTo(
+      String artistId) async {
+    final page = await (await ytMusic)
+        .constructRequest('browse', body: {'browseId': artistId});
+    return (artists: artistCards(page), playlists: playlistCards(page));
+  }
+
+  /// YouTube Music's own playlists among the cards of a page. Those made by
+  /// the artist are mostly their albums over again.
+  static List<Playlist> playlistCards(Object? page) {
+    final found = <String, Playlist>{};
+    void walk(Object? x) {
+      if (x is List) return x.forEach(walk);
+      if (x is! Map) return;
+      final card = x['musicTwoRowItemRenderer'];
+      if (card is Map) {
+        final run = card['title']?['runs']?[0];
+        final id = run?['navigationEndpoint']?['browseEndpoint']?['browseId'];
+        if (id is String && id.startsWith('VLRDCLAK')) {
+          final covers = card['thumbnailRenderer']?['musicThumbnailRenderer']
+              ?['thumbnail']?['thumbnails'];
+          found[id] = Playlist(
+            id: id.substring(2),
+            title: run['text'].toString().trim(),
+            author: 'YouTube Music',
+            thumbnailUrl: covers is List && covers.isNotEmpty
+                ? rewriteThumbnailSize(covers.last['url'] as String?)
+                : null,
+          );
+        }
+      }
+      x.values.forEach(walk);
+    }
+
+    walk(page);
+    return found.values.toList();
+  }
 
   /// The names on the artist cards anywhere in a YouTube Music page.
   static List<String> artistCards(Object? page) {
@@ -555,7 +613,7 @@ class YoutubeRemoteDataSource {
   }
 
   Future<ytm_types.PlaylistFull> getPlaylistFull(String playlistId) async {
-    return await (await ytMusic).getPlaylist(playlistId);
+    return await (await ytMusic).getPlaylist(_pageOf(playlistId));
   }
 
   Future<List<ytm_types.UpNextsDetails>> getUpNexts(String videoId) async {
