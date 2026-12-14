@@ -602,6 +602,33 @@ SELECT ?item ?iso (GROUP_CONCAT(DISTINCT ?gl; separator="|") AS ?genres) WHERE {
     return null;
   }
 
+  /// The songs Apple sells by [artist], with the names on each: by the one who
+  /// made [title] when it has that, and none when several share the name.
+  Future<List<({String title, String artist})>> songsBy(String artist, {String? title}) async {
+    final body = await _json(Uri.https('itunes.apple.com', '/search', {
+      'term': artist,
+      'attribute': 'artistTerm',
+      'entity': 'song',
+      'country': 'GH',
+      'limit': '200',
+    }));
+    final byId = <Object?, List<Map>>{};
+    for (final s in ((body as Map?)?['results'] as List? ?? const []).whereType<Map>()) {
+      if (sameName(leadArtist(s['artistName']?.toString()), artist)) {
+        (byId[s['artistId']] ??= []).add(s);
+      }
+    }
+    final theirs = byId.values
+            .where((songs) =>
+                title != null &&
+                songs.any((s) => sameSong(title, artist, s['trackName'], s['artistName'])))
+            .firstOrNull ??
+        (byId.length == 1 ? byId.values.single : const <Map>[]);
+    return [
+      for (final s in theirs) (title: '${s['trackName']}', artist: '${s['artistName']}'),
+    ];
+  }
+
   /// What [artist]'s songs in [results] are filed under, most common first.
   /// Null when several artists share the name and none stands out.
   SourceArtist? parseApple(List<Map> results, String artist) {

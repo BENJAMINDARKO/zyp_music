@@ -338,6 +338,19 @@ class AutoDjRoutingService {
   List<Track> _artistSongsPool = const <Track>[];
   Set<String>? _familiarArtists;
 
+  /// The people the anchor's artist records with, and their songs. Found
+  /// when YouTube's radio has nothing to do with the artist.
+  String? _circleSeedId;
+  Future<_Circle>? _circleAsked;
+  _Circle _circle = _Circle.none;
+  DateTime _circleAskedAt = DateTime(0);
+  final _partnerSongs = <String, Future<List<Track>?>>{};
+  final _circleRadios = <String, Future<List<Track>>>{};
+
+  /// Songs by an artist, from a catalogue that lists more of them than
+  /// YouTube's search; set by the app.
+  Future<List<({String title, String artist})>> Function(String artist, {String? title})? songsBy;
+
   /// True when [trackId] was added by the DJ rather than chosen.
   bool isDjPick(String trackId) => _djPicked.contains(trackId);
 
@@ -1050,6 +1063,7 @@ void lockSessionAnchor(
   Future<bool> fitsSession(Track t, AutoDJMode mode) async {
     final anchor = _dj.anchor;
     if (anchor == null || anchor.genres.isEmpty) return true;
+    if (_circle.ids.contains(t.id)) return true;
     if (mode == AutoDJMode.shuffleLibrary || mode == AutoDJMode.sameArtist) {
       return true;
     }
@@ -1566,6 +1580,10 @@ void lockSessionAnchor(
     if (changed) {
       _radioSeedId = null;
       _radioPool = const <Track>[];
+      _circleSeedId = null;
+      _circleAsked = null;
+      _circle = _Circle.none;
+      _circleRadios.clear();
     }
     final resolver = _featuresResolver;
     if (resolver != null) {
@@ -1663,6 +1681,148 @@ void lockSessionAnchor(
     return songs;
   }
 
+  /// The circle of [anchor]'s artist, or none when [radio] is good as it is:
+  /// for a song it hardly knows, YouTube answers with the hits of the day.
+  Future<_Circle> _circleOf(Track anchor, List<Track> radio) async {
+    // With searches that failed, it is looked for again after a while. Those
+    // that were answered aren't repeated.
+    final again = !_circle.complete &&
+        DateTime.now().difference(_circleAskedAt) > const Duration(seconds: 30);
+    if (_circleSeedId != anchor.id || again) {
+      if (_circleSeedId != anchor.id) _partnerSongs.clear();
+      _circleSeedId = anchor.id;
+      _circleAsked = _findCircle(anchor, radio).catchError((Object e) {
+        AppLogger.log('[AnchoredDJ] No circle for ${anchor.author}: $e', name: _logTag);
+        return _Circle(const [], DjProfile.unknown, complete: false);
+      }).whenComplete(() => _circleAskedAt = DateTime.now());
+    }
+    final found = await (_circleAsked ?? Future.value(_Circle.none));
+    if (_circleSeedId == anchor.id) _circle = found;
+    return found;
+  }
+
+  /// A search for [name]'s songs, tried twice: on a slow connection many
+  /// don't get through the first time. Null when neither did.
+  Future<List<Track>?> _searchFor(String name, TrackHarvestService harvest) =>
+      _once(_partnerSongs, name, () async {
+        Future<List<Track>> ask() async {
+          final found =
+              await harvest.searchTracksByGenre(name).timeout(const Duration(seconds: 12));
+          // The app's search answers nothing when it failed; YouTube itself
+          // always finds something for a name.
+          if (found.isEmpty) throw Exception('no answer for $name');
+          return found;
+        }
+
+        try {
+          return await ask();
+        } catch (_) {
+          return ask();
+        }
+      });
+
+  DjProfile _profileOfName(String name) {
+    final known = _genreEnrichment
+        ?.readMatrixFor(Track(id: '', title: '', author: name, source: TrackSource.youtube));
+    return known == null
+        ? DjProfile.unknown
+        : DjProfile(known.allGenres, known.country?.toUpperCase());
+  }
+
+  Future<_Circle> _findCircle(Track anchor, List<Track> radio) async {
+    final harvest = _harvestService;
+    final lead = AnchoredDj.leadArtist(anchor.author);
+    if (harvest == null || lead.isEmpty) return _Circle.none;
+    if (radio.any((t) => AnchoredDj.everyoneOn(t).contains(lead))) return _Circle.none;
+
+    final catalogue = songsBy?.call(lead, title: AnchoredDj.songKey(anchor).split('|').first);
+    final (own, listed) = await (
+      _searchFor(lead, harvest),
+      (catalogue ?? Future.value(const <({String title, String artist})>[]))
+          .catchError((Object _) => const <({String title, String artist})>[]),
+    ).wait;
+    final theirs = [
+      for (final t in own ?? const <Track>[])
+        if (AnchoredDj.everyoneOn(t).contains(lead)) t,
+    ];
+    final songs = <String, Set<String>>{}; // of each partner, by title
+    for (final t in [
+      anchor,
+      ...theirs,
+      for (final s in listed)
+        Track(id: '', title: s.title, author: s.artist, source: TrackSource.youtube),
+    ]) {
+      for (final name in AnchoredDj.everyoneOn(t)) {
+        if (name != lead) (songs[name] ??= {}).add(AnchoredDj.songKey(t));
+      }
+    }
+    if (songs.isEmpty) return _Circle(const [], DjProfile.unknown, complete: own != null);
+    final profiles = {for (final n in songs.keys) n: _profileOfName(n)};
+    final countries = <String, int>{};
+    for (final p in profiles.values) {
+      if (p.country case final c?) countries[c] = (countries[c] ?? 0) + 1;
+    }
+    // Their country is known by the people they record with.
+    final country = _dj.anchor?.country ??
+        (countries.entries.toList()..sort((a, b) => b.value.compareTo(a.value)))
+            .firstOrNull
+            ?.key;
+    int weight(String n) => songs[n]!.length + (profiles[n]!.isKnown ? 2 : 0);
+    final partners = songs.keys.toList()..sort((a, b) => weight(b).compareTo(weight(a)));
+
+    var complete = own != null;
+    final found = await Future.wait(partners.take(_circleSize).map((name) async {
+      final answer = await _searchFor(name, harvest);
+      if (answer == null) complete = false;
+      final by = [
+        for (final t in answer ?? const <Track>[])
+          if (AnchoredDj.everyoneOn(t).contains(name) && !AnchoredDj.isJunk(t, anchor)) t,
+      ];
+      if (profiles[name]!.isKnown) return by;
+      // Someone else may have the name. It is them when they also record
+      // with another of the circle, or with people of that country.
+      final others = {for (final t in by) ...AnchoredDj.everyoneOn(t)}..remove(name);
+      final same = others.any((o) =>
+          o == lead ||
+          songs.containsKey(o) ||
+          country != null && _profileOfName(o).country == country);
+      return same ? by : const <Track>[];
+    }));
+    final genres = <String, int>{};
+    for (final p in partners.map((n) => profiles[n]!)) {
+      if (p.country != country) continue;
+      for (final g in p.genres) {
+        genres[g] = (genres[g] ?? 0) + 1;
+      }
+    }
+    final common = genres.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final pool = <String, Track>{};
+    for (var i = 0; i < _songsPerPartner; i++) {
+      for (final by in found) {
+        if (i < by.length) pool[by[i].id] ??= by[i];
+      }
+      if (i < theirs.length) pool[theirs[i].id] ??= theirs[i];
+    }
+    pool.remove(anchor.id);
+    AppLogger.log(
+        '[AnchoredDJ] The radio has nothing by ${anchor.author}; '
+        '${pool.length} songs by those they record with: ${partners.take(_circleSize).join(", ")}',
+        name: _logTag);
+    return _Circle(
+      pool.values.toList(),
+      DjProfile([for (final e in common.take(3)) e.key], country),
+      known: [
+        for (final (i, name) in partners.take(_circleSize).indexed)
+          if (profiles[name]!.isKnown && profiles[name]!.country == country)
+            ?found[i].firstOrNull,
+      ],
+      complete: complete,
+    );
+  }
+
+  static const int _circleSize = 10;
+  static const int _songsPerPartner = 5;
+
   /// Lead artists from the listening history, read once per session.
   Future<Set<String>> _familiar() async {
     final cached = _familiarArtists;
@@ -1705,7 +1865,8 @@ void lockSessionAnchor(
     }
     final familiar = mode == AutoDJMode.deepCuts ? await _familiar() : const <String>{};
 
-    Future<Track?> choose(List<Track> pool, List<String> radioIds, {AutoDJMode? as}) async {
+    Future<Track?> choose(List<Track> pool, List<String> radioIds,
+        {AutoDJMode? as, Set<String> circle = const {}}) async {
       final seen = <String>{};
       final candidates = pool
           .where((t) =>
@@ -1728,6 +1889,7 @@ void lockSessionAnchor(
         featuresOf: (id) => features[id],
         familiarArtists: familiar,
         anchorRadio: radioIds,
+        circle: circle,
         mix: mix,
       );
     }
@@ -1745,15 +1907,48 @@ void lockSessionAnchor(
       }
     } else {
       final radio = await _anchorRadio(anchor.track);
-      final radioIds = radio.map((t) => t.id).toList();
+      var radioIds = radio.map((t) => t.id).toList();
       if (mode == AutoDJMode.sameArtist) {
         pick = await choose([...await _artistSongs(anchor.track), ...radio], radioIds);
         source = 'artist search';
       } else {
-        pick = await choose(radio, radioIds);
-        source = 'anchor radio';
+        final circle = await _circleOf(anchor.track, radio);
+        // Once that circle is known, other songs must be from its country.
+        List<Track> nearHome(List<Track> songs) => circle.profile.country == null
+            ? songs
+            : [
+                for (final t in songs)
+                  if (_profileOfName(AnchoredDj.leadArtist(t.author)).country ==
+                      circle.profile.country)
+                    t,
+              ];
+        if (circle.songs.isNotEmpty) {
+          // This radio says nothing about the song: neither its genre nor
+          // which unknown artists belong with it.
+          radioIds = const <String>[];
+          final a = _dj.anchor;
+          if (a != null && a.track.id == anchor.track.id) {
+            _dj.anchor = a.copyWith(
+              genres: a.genres.isEmpty ? circle.profile.genres : null,
+              country: a.country ?? circle.profile.country,
+            );
+          }
+          pick = await choose(circle.songs, radioIds, circle: circle.ids);
+          source = 'the artist\'s circle';
+          // Then what else is heard around them, from the same country.
+          for (final t in circle.known.take(3)) {
+            if (pick != null) break;
+            final around = await (_circleRadios[t.id] ??= _radioOf(t));
+            pick = await choose(nearHome(around), radioIds);
+            source = 'the radio of ${t.author}';
+          }
+        }
+        if (pick == null) {
+          pick = await choose(nearHome(radio), radioIds);
+          source = 'anchor radio';
+        }
         if (pick == null && current.id != anchor.track.id) {
-          pick = await choose(await _radioOf(current), radioIds);
+          pick = await choose(nearHome(await _radioOf(current)), radioIds);
           source = 'previous radio';
         }
         // An unknown artist's session may have got its genres just now.
@@ -3062,3 +3257,18 @@ class _SentinelTrack extends Track {
       : super(id: '__sentinel__', title: '__sentinel__');
 }
 
+/// Songs by the people an artist records with, and what those have in common.
+class _Circle {
+  final List<Track> songs;
+  final DjProfile profile;
+  final Set<String> ids;
+
+  /// A song by each of those whose genre and country are known.
+  final List<Track> known;
+
+  /// False when some searches failed.
+  final bool complete;
+  _Circle(this.songs, this.profile, {this.known = const [], this.complete = true})
+      : ids = {for (final t in songs) t.id};
+  static final none = _Circle(const [], DjProfile.unknown);
+}

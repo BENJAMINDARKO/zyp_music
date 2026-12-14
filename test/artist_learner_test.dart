@@ -277,6 +277,23 @@ void main() {
       expect(genres({('A & B', 1, 'Pop'): 9}, 'A'), isNull);
     });
 
+    test('lists an artist\'s songs with everyone on them, not a namesake\'s', () async {
+      final l = ArtistLookup(
+        client: MockClient((r) async => http.Response(
+            jsonEncode({
+              'results': [
+                {'artistName': 'Fido', 'artistId': 1, 'trackName': 'Other (feat. Bad Bunny)'},
+                {'artistName': 'Fido', 'artistId': 2, 'trackName': 'Joy Is Coming'},
+                {'artistName': 'Fido & Rema', 'artistId': 2, 'trackName': 'Awolowo'},
+              ],
+            }),
+            200)),
+      );
+      final songs = await l.songsBy('fido', title: 'joy is coming');
+      expect([for (final s in songs) s.artist], ['Fido', 'Fido & Rema']);
+      expect(await l.songsBy('fido'), isEmpty, reason: 'two share the name');
+    });
+
     ArtistLookup over(List<Uri> asked, {int status = 200}) => ArtistLookup(
       gap: Duration.zero,
       genreOf: (g) => names[g.toLowerCase()] ?? '',

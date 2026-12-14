@@ -214,6 +214,7 @@ class ZYPMusic extends StatelessWidget {
               r.songLists = lists;
             }
             final lookup = ArtistLookup();
+            routingService?.songsBy = lookup.songsBy;
             final discovery = DiscoveryProvider(
               pages: ArtistPages(
                 chartsRepository.remoteDataSource.youtubeDataSource,

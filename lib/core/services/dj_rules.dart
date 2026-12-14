@@ -225,6 +225,7 @@ class AnchoredDj {
     DjFeatures? Function(String id)? featuresOf,
     Set<String> familiarArtists = const <String>{},
     List<String> anchorRadio = const <String>[],
+    Set<String> circle = const <String>{},
     bool mix = false,
   }) {
     if (mode == AutoDJMode.off) return null;
@@ -290,7 +291,14 @@ class AnchoredDj {
 
       final profile = profileOf(t);
       final verified = profile.isKnown && a.genres.isNotEmpty;
-      if (verified) {
+      if (circle.contains(t.id)) {
+        // Someone the anchor's artist records with belongs, whatever their
+        // genre is called.
+        score *= regionScore(a.country, profile.country);
+        if (outOfEra(anchorGenres: a.genres, anchorYear: a.year, genres: profile.genres, year: t.year)) {
+          continue;
+        }
+      } else if (verified) {
         final toAnchor = proximity(a.genres, profile.genres);
         if (toAnchor < minGenre(mode)) continue;
         score *= toAnchor;
@@ -396,6 +404,16 @@ class AnchoredDj {
     final cleaned = (artist ?? '').replaceAll(RegExp(r'\s*-\s*topic\s*$', caseSensitive: false), '');
     return cleaned.split(_creditSplit).map(norm).where((s) => s.isNotEmpty).toSet();
   }
+
+  static final RegExp _featured = RegExp(
+      r'[(\[\s](?:feat\.?|ft\.?|featuring)\s+([^)\]]+)',
+      caseSensitive: false);
+
+  /// Everyone on [t]: its artists and those its title features, lowercased.
+  static Set<String> everyoneOn(Track t) => {
+        ...credits(t.author),
+        for (final m in _featured.allMatches(t.title)) ...credits(m.group(1)),
+      };
 
   /// The first credited artist, lowercased.
   static String leadArtist(String? artist) {
