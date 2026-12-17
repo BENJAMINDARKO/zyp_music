@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -39,6 +40,7 @@ import '../../services/playback_session.dart';
 import 'settings_provider.dart';
 import '../../core/services/song_version_resolver.dart';
 import '../../service/audio_handler.dart';
+import '../../core/services/listening_event_log.dart';
 
 /// Phase 5: outcome of the cold-start path inside
 /// `setAutoDJMode`. The mode-picker UI reads this to pick
@@ -267,6 +269,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
     // Drive the Hive-driven preload loop off the existing track-changed hook.
     addTrackChangedListener(_onTrackChangedForPreload);
+    // Stats: close the last song's listen and open one for the new song.
+    addTrackChangedListener(_onTrackChangedForListenLog);
     // Phase 6: reset playback speed to 1.0x on every track change.
     addTrackChangedListener(_resetPlaybackSpeed);
     // Auto DJ engine state must invalidate any UI bound to this provider.
@@ -406,6 +410,150 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _historyLoggedForCurrentTrack = false;
   bool get historyLoggedForCurrentTrack => _historyLoggedForCurrentTrack;
+
+  /// The song playing now, for the on-phone listening log behind Stats.
+  OpenListen? _openListen;
+  OpenListen? _listenBeforeStory;
+
+  /// True while the Stats story plays music behind it: that is not listening,
+  /// so nothing about them is logged or added to Recently played.
+  bool _storyMode = false;
+  bool get isStoryMode => _storyMode;
+  ({
+    List<Track> queue,
+    List<Track>? original,
+    bool shuffled,
+    String? playlistId,
+    int index,
+    Track? track,
+    Duration position,
+    bool playing,
+  })? _beforeStory;
+
+  void _onTrackChangedForListenLog() {
+    final last = _openListen;
+    _openListen = null;
+    if (last != null) unawaited(ListeningEventLog.instance.save(last));
+    final track = _currentTrack;
+    if (track == null || _storyMode) return;
+    final dj = _routingService?.isDjPick(track.id) ?? false;
+    _openListen = OpenListen(
+      trackId: track.id,
+      title: track.title,
+      artist: track.author,
+      thumbnailUrl: track.thumbnailUrl,
+      startedAt: DateTime.now().millisecondsSinceEpoch,
+      source: !dj
+          ? PlaySource.you
+          : _smartDj
+              ? PlaySource.smartDj
+              : PlaySource.autoDj,
+      liveDj: false,
+      durationMs: track.duration?.inMilliseconds ?? 0,
+    )..karaoke = _isKaraokeMode;
+  }
+
+  void _noteHeard(Duration pos) {
+    final track = _currentTrack;
+    if (track == null || _openListen?.trackId != track.id) return;
+    // Repeat, or back to the start by hand.
+    if (_isPlaying && _openListen!.startsOver(pos)) _onTrackChangedForListenLog();
+    final listen = _openListen;
+    if (listen == null) return;
+    if (_duration > Duration.zero) listen.durationMs = _duration.inMilliseconds;
+    final counts =
+        listen.heardTo(pos, DateTime.now(), playing: _isPlaying);
+    // Saved now, so it is there even if the app is closed on this song.
+    if (counts) unawaited(ListeningEventLog.instance.save(listen));
+  }
+
+  /// The lyrics were opened while this song played.
+  void noteLyricsShown() => _openListen?.lyrics = true;
+
+  /// Starts the Stats story: what was playing is remembered and given back
+  /// by [endStory].
+  void beginStory() {
+    if (_storyMode) return;
+    _beforeStory = (
+      queue: List<Track>.of(_queue),
+      original: _originalQueue == null ? null : List<Track>.of(_originalQueue!),
+      shuffled: _shuffleMode,
+      playlistId: _currentPlaylistId,
+      index: _currentIndex,
+      track: _currentTrack,
+      position: _position,
+      playing: _isPlaying,
+    );
+    // The song that was on carries on counting after the story.
+    _listenBeforeStory = _openListen;
+    _openListen = null;
+    _storyMode = true;
+    _stopFilling();
+  }
+
+  /// Plays [tracks] behind the Stats story, each to its end before the next,
+  /// then round again. Nothing heard here counts as listening, reaches the
+  /// DJ or is saved as the queue.
+  Future<void> playStoryMusic(List<Track> tracks) async {
+    if (!_storyMode || tracks.isEmpty) return;
+    _useStoryQueue(tracks, 0);
+    await playTrack(tracks.first, startAt: Duration.zero);
+  }
+
+  void _useStoryQueue(List<Track> tracks, int index) {
+    _queue = List<Track>.of(tracks);
+    _currentIndex = index.clamp(0, max(0, tracks.length - 1));
+    _originalQueue = null;
+    _shuffleMode = false;
+    _currentPlaylistId = null;
+    notifyListeners();
+  }
+
+  /// Ends the Stats story and, with [restore], puts back what was playing,
+  /// paused unless it was playing before.
+  Future<void> endStory({bool restore = true}) async {
+    if (!_storyMode) return;
+    final before = _beforeStory;
+    if (before == null) return; // already ending
+    _beforeStory = null;
+    final listen = _listenBeforeStory;
+    _listenBeforeStory = null;
+    await pause();
+    final track = before.track;
+    if (!restore || track == null || before.queue.isEmpty) {
+      _storyMode = false;
+      if (listen != null) unawaited(ListeningEventLog.instance.save(listen));
+      return;
+    }
+    _useStoryQueue(before.queue, before.index);
+    _originalQueue = before.original;
+    _shuffleMode = before.shuffled;
+    _currentPlaylistId = before.playlistId;
+    // Still in story mode, so giving the song back isn't taken for a choice.
+    await playTrack(track, startAt: before.position);
+    if (!before.playing) await pause();
+    _storyMode = false;
+    _openListen = listen;
+    if (listen?.trackId != _currentTrack?.id) _onTrackChangedForListenLog();
+    unawaited(_saveActiveTrackState());
+  }
+
+  /// A file on this phone with the whole of [track]'s sound. A song that is
+  /// only streaming is saved to the end first. Null when that can't be done.
+  Future<String?> soundOf(Track track) async {
+    try {
+      final url = (await _audioRepository.getAudioUrl(track)).url;
+      if (!url.startsWith('http')) {
+        final path = url.startsWith('file:') ? Uri.parse(url).toFilePath() : url;
+        if (File(path).existsSync()) return path;
+      }
+      return await LocalHttpProxyServer.instance.audioForMeasuring(track.id,
+          minBytes: 1 << 40, timeout: const Duration(seconds: 90));
+    } catch (e) {
+      AppLogger.log('No sound for ${track.id}: $e', name: 'PlayerProvider');
+      return null;
+    }
+  }
 
   /// Tracks which track IDs have had their temp cache promoted
   /// (>50% playback). Reset per-track so the same track can be
@@ -914,6 +1062,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _addToRecentlyPlayed(Track track) async {
+    if (_storyMode) return;
     _recentlyPlayed.removeWhere((t) => t.id == track.id);
     _recentlyPlayed.insert(0, track);
     if (_recentlyPlayed.length > _maxRecent) {
@@ -981,6 +1130,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// explicit save points so the miniplayer can resume from the exact
   /// spot on the next launch.
   Future<void> _saveActiveTrackState() async {
+    if (_storyMode) return;
     try {
       final track = _currentTrack;
       final box = await _getMediaStateBox();
@@ -1199,6 +1349,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   void setKaraokeMode(bool value) {
     if (_isKaraokeMode == value) return;
     _isKaraokeMode = value;
+    if (value) _openListen?.karaoke = true;
     notifyListeners();
   }
 
@@ -1619,7 +1770,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     required Track currentTrack,
   }) async {
     final manager = _queueManager;
-    if (manager == null || _djExtending) return;
+    if (manager == null || _djExtending || _storyMode) return;
 
     // Keep [AnchoredDj.lookahead] songs lined up after the one playing.
     final tracksAhead = _queue.length - _currentIndex - 1;
@@ -2243,6 +2394,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // Only a song the listener chose becomes what the DJ session is
       // about. The DJ's own picks never move the anchor, so a session
       // can't drift one step at a time into other genres.
+      if (_storyMode) return;
       final router = _routingService;
       if (router != null && !router.isDjPick(actualTrack.id)) {
         router.lockSessionAnchor(actualTrack);
@@ -2367,6 +2519,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _maybeLog80Percent() {
+    if (_storyMode) return;
     if (_historyLoggedForCurrentTrack) return;
     if (!_isPlaying) return;
     final track = _currentTrack;
@@ -2807,7 +2960,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         track: _currentTrack,
         position: pos,
         duration: _duration,
-        playing: _isPlaying,
+        playing: _isPlaying && !_storyMode,
       );
 
       // Drag lock: while the user is dragging the seekbar, the
@@ -2841,6 +2994,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
       // so it never blocks the position stream.
       _maybePromoteCache();
       _maybeLog80Percent();
+      _noteHeard(pos);
       // Phase 3: 15-second-lookahead queue trigger + crossfade
       // trigger. Both are mixer methods that are themselves
       // idempotent (per-track dedupe set inside the mixer), so
@@ -2871,7 +3025,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         }
         // A song due to replay mustn't hand over to the next one; the
         // next song is lined up during the replay instead.
-        if (_replayOnceId != track.id) {
+        // The Stats story plays each song to its end, with no mixing.
+        if (_replayOnceId != track.id && !_storyMode) {
           _maybePickEarly(track, pos);
           unawaited(_maybePrepareMix(track, pos));
           unawaited(
@@ -2983,10 +3138,12 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         _replayOnceId = null;
         _mixer?.clearLookaheadFor(replayId);
         _audioRepository.resume();
-      } else if (_repeatMode == repeat.PlaybackRepeatMode.one) {
+      } else if (_repeatMode == repeat.PlaybackRepeatMode.one && !_storyMode) {
         _audioRepository.resume();
       } else if (_currentIndex + 1 < _queue.length) {
         await next();
+      } else if (_storyMode) {
+        await playTrack(_queue[_currentIndex = 0], startAt: Duration.zero);
       } else if (_autoDJMode != AutoDJMode.off) {
         await _generateAutoDJNext();
       } else if (_repeatMode == repeat.PlaybackRepeatMode.none) {

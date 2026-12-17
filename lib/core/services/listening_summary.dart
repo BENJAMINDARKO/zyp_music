@@ -191,7 +191,8 @@ class ListeningSummary {
 
     for (final r in inPeriod) {
       final ts = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int);
-      final dur = r['durationSeconds'] as int? ?? 0;
+      // What was really heard, where the log knows it.
+      final dur = r['heardSeconds'] as int? ?? r['durationSeconds'] as int? ?? 0;
       if (dur > 0) {
         seconds += dur;
       } else {

@@ -1,3 +1,19 @@
+## [1.6.8] - 2026-12-17
+
+### Listening Stats
+- **New views**: Your 24 hours, Your rituals, Listening weather, Sound passport, Keepers and passers, You and the DJ, Then and now and Your garden, each worked out on your phone.
+- **Truer counts**: A song counts by how much of it you really heard, and the app notes whether lyrics or karaoke were on. Nothing leaves your phone.
+
+### Your story
+- **Week, month and year**: Each plays as a story, with your own songs behind it. Playing it doesn't add to your history or your queue.
+- **New looks**: Weeks take turns as a record crate, a poster wall and ticket stubs; months as stacking blocks, a split-flap board and a film strip; years as the thread, a spotlight stage and neon signs.
+- **Your year's blueprint**: It opens once there are about 3 months of listening in the year (80 days, with music on at least 20 of them). Until then the Year tab says how far there is to go. It comes up on Home in late December.
+- **Share it**: As pictures or a video with the song that is playing, signed with the ZYP logo. A video can be fitted into 1, 1.5 or 2 minutes, or cut into parts for a status.
+
+### Your history
+- **YouTube Music**: Bring in your plays from a Google Takeout file. They count in Stats and your stories with their real dates, and change nothing else. You can remove them again.
+- **Export and import**: Save your ZYP listening history to a file and bring it back on this phone or a new one.
+
 ## [1.6.5] - 2026-12-14
 
 ### Your picks
