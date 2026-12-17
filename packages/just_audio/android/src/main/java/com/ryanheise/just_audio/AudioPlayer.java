@@ -1,6 +1,7 @@
 package com.ryanheise.just_audio;
 
 import android.content.Context;
+import android.media.AudioDeviceInfo;
 import android.media.audiofx.AudioEffect;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
@@ -101,6 +102,24 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
     private Map<String, Object> pendingPlaybackEvent;
 
     private ExoPlayer player;
+
+    // Every live player follows the output picked in PreferredOutput,
+    // including the ones the DJ engine creates later.
+    private static final java.util.Set<ExoPlayer> livePlayers =
+            Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
+    static {
+        PreferredOutput.setListener(device -> {
+            for (ExoPlayer p : new ArrayList<>(livePlayers)) {
+                try {
+                    p.setPreferredAudioDevice(device);
+                } catch (Exception e) {
+                    Log.w(TAG, "Output not applied: " + e);
+                }
+            }
+        });
+    }
+
     private final DjTransitionProcessor djProcessor = new DjTransitionProcessor();
     private Integer audioSessionId;
     private MediaSource mediaSource;
@@ -834,6 +853,8 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
                 builder.setLivePlaybackSpeedControl(livePlaybackSpeedControl);
             }
             player = builder.build();
+            livePlayers.add(player);
+            if (PreferredOutput.get() != null) player.setPreferredAudioDevice(PreferredOutput.get());
             // The latest ExoPlayer enables offload scheduling by default but
             // it doesn't support gapless playback below SDK level 33 or speec
             // changing. To maintain backwards compatibility within just_audio,
@@ -1127,6 +1148,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         mediaSource = null;
         clearAudioEffects();
         if (player != null) {
+            livePlayers.remove(player);
             player.release();
             player = null;
             processingState = ProcessingState.none;

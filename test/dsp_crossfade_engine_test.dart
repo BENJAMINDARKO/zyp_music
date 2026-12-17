@@ -122,6 +122,56 @@ void main() {
       expect(_TestableHarness.barDelayMs(0, 1500), 0);
     });
   });
+
+  group('DspCrossfadeEngine — a mix never keeps the music muted', () {
+    test('a running mix holds the volume', () {
+      expect(
+        DspCrossfadeEngine.mixHoldsVolume(
+          running: true,
+          cancelled: false,
+          elapsed: const Duration(seconds: 20),
+        ),
+        isTrue,
+      );
+    });
+
+    test('a cancelled mix lets the song come back at once', () {
+      expect(
+        DspCrossfadeEngine.mixHoldsVolume(
+          running: true,
+          cancelled: true,
+          elapsed: const Duration(seconds: 1),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a stuck mix lets go of the volume and of the next mix', () {
+      const stuck = Duration(seconds: 91);
+      expect(DspCrossfadeEngine.isOverdue(stuck), isTrue);
+      expect(DspCrossfadeEngine.isOverdue(const Duration(seconds: 60)),
+          isFalse);
+      expect(
+        DspCrossfadeEngine.mixHoldsVolume(
+          running: true,
+          cancelled: false,
+          elapsed: stuck,
+        ),
+        isFalse,
+      );
+    });
+
+    test('nothing is held when no mix runs', () {
+      expect(
+        DspCrossfadeEngine.mixHoldsVolume(
+          running: false,
+          cancelled: false,
+          elapsed: Duration.zero,
+        ),
+        isFalse,
+      );
+    });
+  });
 }
 
 /// Test-only shim. The DSP math on [DspCrossfadeEngine] is
@@ -147,4 +197,5 @@ class _TestableHarness {
     final delta = barMs.toInt() - positionInBar;
     return delta < 0 ? 0 : delta;
   }
+
 }

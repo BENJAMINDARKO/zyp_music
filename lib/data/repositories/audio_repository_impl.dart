@@ -224,7 +224,11 @@ class AudioRepositoryImpl implements AudioRepository {
       }
     }
 
-    // Search YouTube by title + artist + album
+    // Search YouTube by title + artist + album. Without a title a search
+    // would only find some other song.
+    if (track.title.trim().isEmpty) {
+      throw Exception('No stream for ${track.id}, and no title to search by');
+    }
     final query = '${track.title} ${track.author ?? ''} ${track.album ?? ''} official audio'.trim();
     AppLogger.log('Mapping track via YouTube search: $query', name: 'AudioRepository');
     final results = await remoteDataSource.search(query);
@@ -754,7 +758,7 @@ class AudioRepositoryImpl implements AudioRepository {
       return AudioSource.uri(uri, tag: item);
     }
 
-    final proxyUrl = '${LocalHttpProxyServer.instance.baseUrl}/stream?id=${track.id}';
+    final proxyUrl = LocalHttpProxyServer.instance.streamUrlFor(track);
     final uri = Uri.parse(proxyUrl);
     final headers = await _handler.getHeaders();
     final item = MediaItem(

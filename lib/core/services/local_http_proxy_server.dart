@@ -98,7 +98,17 @@ class LocalHttpProxyServer {
   // first instead of starting its own.
   final Map<String, Future<_Download?>> _starting = {};
 
+  // The songs behind the stream ids, so a stream that has to be found again
+  // by search looks for the real title and artist.
+  final Map<String, Track> _tracks = {};
+
   String get baseUrl => 'http://127.0.0.1:$_port';
+
+  /// The address that streams [track], remembering which song it is.
+  String streamUrlFor(Track track) {
+    _tracks[track.id] = track;
+    return '$baseUrl/stream?id=${track.id}';
+  }
   int get port => _port;
 
   void attachRepository(AudioRepository repo) {
@@ -321,12 +331,14 @@ class LocalHttpProxyServer {
       YoutubeAudioExtractor.instance.reportStreamFailure(failedUrl);
     }
     try {
-      final track = Track(
-        id: trackId,
-        title: 'Proxy Stream',
-        author: 'Proxy',
-        source: trackId.contains('youtube_music') ? TrackSource.youtube_music : TrackSource.youtube,
-      );
+      final track = _tracks[trackId] ??
+          Track(
+            id: trackId,
+            title: '',
+            source: trackId.contains('youtube_music')
+                ? TrackSource.youtube_music
+                : TrackSource.youtube,
+          );
       final urlResult = await repo.getAudioUrl(track);
       return urlResult.url;
     } catch (e) {

@@ -1,3 +1,15 @@
+## [1.6.9] - 2026-12-17
+
+### DJ Mix
+- **Never silent**: A mix that gets stuck is dropped, and the music always comes back. If a song shows as playing but nothing is heard for 20 seconds, it restarts where it was, or moves on to the next song.
+- **Steadier mixes**: The next song takes over cleanly even when loading it is slow or fails.
+
+### Notification
+- **Full player**: The notification shows the new ZYP logo, the song's cover, a seek bar and the controls.
+
+### Play on
+- **Choose the output**: Play on the phone speaker, wired headphones or a Bluetooth device, or open Android's output switcher.
+
 ## [1.6.8] - 2026-12-17
 
 ### Listening Stats

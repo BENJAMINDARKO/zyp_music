@@ -54,16 +54,17 @@ class MusicAudioHandler extends BaseAudioHandler {
 
     // Cancel all subscriptions BEFORE replacing _player so the
     // _listenToPlayerStreams() call below starts clean.
-    await _playerStateSub?.cancel();
-    await _processingSub?.cancel();
-    await _positionSub?.cancel();
-    await _durationSub?.cancel();
-    await _currentIndexSub?.cancel();
-    await _bufferedPositionSub?.cancel();
+    // Not awaited: a cancel can wait on the old player, and nothing may
+    // come between dropping its streams and listening to the new one's.
+    unawaited(_playerStateSub?.cancel());
+    unawaited(_processingSub?.cancel());
+    unawaited(_positionSub?.cancel());
+    unawaited(_durationSub?.cancel());
+    unawaited(_currentIndexSub?.cancel());
+    unawaited(_bufferedPositionSub?.cancel());
 
     final oldPlayer = _player;
     _player = newPlayer;
-    await _player.setLoopMode(wasLoopMode);
 
     // BUG FIX (bug 10): replacePlayer() previously called
     // _listenToPlayerStreams() AND also re-wired every stream
@@ -74,6 +75,13 @@ class MusicAudioHandler extends BaseAudioHandler {
     // streams correctly and forwards events into the
     // StreamControllers so external listeners are not dropped.
     _listenToPlayerStreams();
+    // After the streams are back: a failure here must not leave the
+    // notification and the app deaf to the new player.
+    try {
+      await _player.setLoopMode(wasLoopMode);
+    } catch (e) {
+      AppLogger.log('loop mode not carried over: $e', name: 'MusicAudioHandler');
+    }
 
     // Re-emit a playback state derived from the NEW player so
     // any UI listeners that just received the final idle event
@@ -112,8 +120,12 @@ class MusicAudioHandler extends BaseAudioHandler {
       }
     }
 
-    EqualizerService.removePlayer(oldPlayer);
-    await oldPlayer.dispose();
+    try {
+      EqualizerService.removePlayer(oldPlayer);
+      await oldPlayer.dispose();
+    } catch (e) {
+      AppLogger.log('old player not released: $e', name: 'MusicAudioHandler');
+    }
   }
 
   final skipNextRequested = StreamController<void>.broadcast();
@@ -556,19 +568,50 @@ class MusicAudioHandler extends BaseAudioHandler {
     return remoteUri;
   }
 
+  // Covers already saved on the phone, by their web address. The notification
+  // can only show a cover from a file.
+  final Map<String, Uri> _localArt = {};
+
   @override
   Future<void> updateMediaItem(MediaItem mediaItem) async {
     _pendingMediaItemId = mediaItem.id;
-    if (mediaItem.artUri != null && !mediaItem.artUri!.isScheme('file')) {
-      this.mediaItem.add(mediaItem);
-      final localUri = await _getLocalArtUri(mediaItem.artUri);
-      if (localUri != null && localUri != mediaItem.artUri) {
-        if (this.mediaItem.valueOrNull?.id == mediaItem.id) {
-          this.mediaItem.add(mediaItem.copyWith(artUri: localUri));
-        }
+    var item = mediaItem;
+    // Several parts of the app announce the same song at once, often without
+    // its length or saved cover. Keep what is already known: the length
+    // gives the notification its seek bar, the file its cover.
+    final current = this.mediaItem.valueOrNull;
+    if (current != null && current.id == item.id) {
+      if (item.duration == null && current.duration != null) {
+        item = item.copyWith(duration: current.duration);
       }
-    } else {
-      this.mediaItem.add(mediaItem);
+      if (item.artUri == null && current.artUri != null) {
+        item = item.copyWith(artUri: current.artUri);
+      }
+    }
+    if (item.duration == null) {
+      final tag = _player.sequenceState?.currentSource?.tag;
+      final length = _player.duration;
+      if (length != null && tag is MediaItem && tag.id == item.id) {
+        item = item.copyWith(duration: length);
+      }
+    }
+    final art = item.artUri;
+    if (art == null || art.isScheme('file')) {
+      this.mediaItem.add(item);
+      return;
+    }
+    final known = _localArt[art.toString()];
+    if (known != null) {
+      this.mediaItem.add(item.copyWith(artUri: known));
+      return;
+    }
+    this.mediaItem.add(item);
+    final localUri = await _getLocalArtUri(art);
+    if (localUri == null || !localUri.isScheme('file')) return;
+    _localArt[art.toString()] = localUri;
+    final now = this.mediaItem.valueOrNull;
+    if (now != null && now.id == item.id && now.artUri == art) {
+      this.mediaItem.add(now.copyWith(artUri: localUri));
     }
   }
 

@@ -9,6 +9,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:just_audio/just_audio.dart';
 import 'app.dart';
@@ -196,7 +197,7 @@ Future<void> main() async {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'ytmusix_music',
         androidNotificationChannelName: 'Music Playback',
-        androidNotificationIcon: 'mipmap/ic_launcher',
+        androidNotificationIcon: 'drawable/ic_notification',
         androidNotificationOngoing: false,
         androidNotificationClickStartsActivity: true,
         androidStopForegroundOnPause: false,
@@ -531,6 +532,7 @@ Future<void> main() async {
       harvestService: harvestService,
       trackFeedbackService: trackFeedbackService,
     ));
+    unawaited(_askToShowPlaybackNotification());
   } catch (e) {
     runApp(
       MaterialApp(
@@ -549,5 +551,20 @@ Future<void> main() async {
         theme: ThemeData.dark(),
       ),
     );
+  }
+}
+
+/// Android 13 and later hide every notification of an app that hasn't been
+/// allowed to post them, the media controls included: the phone then shows
+/// only "ZYP Music is running". Ask once; Android won't ask again after a
+/// refusal, and the user can still allow it in the app's settings.
+Future<void> _askToShowPlaybackNotification() async {
+  if (!Platform.isAndroid) return;
+  try {
+    final status = await Permission.notification.status;
+    if (status.isGranted || status.isPermanentlyDenied) return;
+    await Permission.notification.request();
+  } catch (e) {
+    debugPrint('[Main] notification permission not asked: $e');
   }
 }
