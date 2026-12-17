@@ -1,17 +1,29 @@
-import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
+import 'package:provider/provider.dart';
 
+import '../../core/services/genre_enrichment_service.dart';
+import '../../core/services/genre_proximity_graph.dart';
+import '../../core/services/listening_event_log.dart';
+import '../../core/services/listening_story.dart';
 import '../../core/services/listening_summary.dart';
+import '../../core/services/stats_data.dart';
+import '../../core/services/story_script.dart';
+import '../../core/services/year_story.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/utils/thumbnail_url.dart';
-import '../../data/datasources/local/playlist_database.dart';
+import '../../domain/entities/video.dart';
+import '../../presentation/providers/player_provider.dart';
+import '../../presentation/providers/playlist_provider.dart';
+import '../motion/thread_pulse.dart';
+import '../screens/listening_story_screen.dart';
 import '../screens/recap_story_screen.dart';
-import 'network_cover.dart';
+import 'listening_chapters.dart';
+import 'takeout_import_sheet.dart';
 
-/// Library > Stats: a week, month or year of listening, the Prism score with
-/// the numbers behind it, and a shareable recap.
+/// Library > Stats: eight living views of how this person listens, each
+/// moving to their own genres and tempo, and a story that plays them all
+/// with the songs behind them.
 class ListeningStatsView extends StatefulWidget {
   const ListeningStatsView({super.key});
 
@@ -21,30 +33,93 @@ class ListeningStatsView extends StatefulWidget {
 
 class _ListeningStatsViewState extends State<ListeningStatsView> {
   bool _loading = true;
-  List<Map<String, dynamic>> _rows = const [];
+  bool _reading = false;
+  bool _stale = false;
+  bool _visible = true;
+  StatsData? _data;
   RecapPeriod _period = RecapPeriod.month;
+  ListeningStory? _story;
 
   @override
   void initState() {
     super.initState();
+    ListeningEventLog.instance.revision.addListener(_changed);
+    _load();
+  }
+
+  @override
+  void dispose() {
+    ListeningEventLog.instance.revision.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _visible = Visibility.of(context);
+    if (_visible && _stale) _changed();
+  }
+
+  /// Another song counted. Read again now, or on coming back to this tab.
+  void _changed() {
+    _stale = true;
+    if (!_visible || _reading) return;
     _load();
   }
 
   Future<void> _load() async {
+    _reading = true;
+    _stale = false;
     try {
-      final db = await PlaylistDatabase().database;
-      final rows = await db.rawQuery('''
-        SELECT h.track_id, h.artist_name, h.primary_genre, h.timestamp, h.bpm, h.energy_level,
-               h.title, h.author, h.thumbnail_url, dt.durationSeconds
-        FROM dj_listening_history h
-        LEFT JOIN downloaded_tracks dt ON dt.id = h.track_id
-      ''');
-      if (mounted) setState(() => _rows = rows);
+      final data = await StatsData.load();
+      if (!mounted) return;
+      _data = data;
+      _story = _build();
     } catch (e) {
       debugPrint('[ListeningStatsView] Failed to load history: $e');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      _reading = false;
+      if (mounted) {
+        setState(() => _loading = false);
+        if (_stale) _changed();
+      }
     }
+  }
+
+  ListeningStory? _build() => _data?.story(
+        _period,
+        context.read<GenreEnrichmentService>(),
+        context.read<GenreProximityGraph>(),
+      );
+
+  void _setPeriod(RecapPeriod p) {
+    setState(() {
+      _period = p;
+      _story = _build();
+    });
+  }
+
+  Track _track(StorySong s) => Track(
+        id: s.id,
+        title: s.title,
+        author: s.artist,
+        thumbnailUrl: s.thumbnailUrl,
+        duration: s.durationSeconds > 0 ? Duration(seconds: s.durationSeconds) : null,
+      );
+
+  void _play(List<StorySong> songs) {
+    if (songs.isEmpty) return;
+    context.read<PlayerProvider>().playQueueWithNewSession(songs.map(_track).toList());
+  }
+
+  void _playArtist(String artist) {
+    final d = _data;
+    if (d == null) return;
+    final key = artist.toLowerCase();
+    _play(ListeningStory.topOf(
+        d.plays.where((r) =>
+            ((r['artist_name'] as String?) ?? '').toLowerCase().startsWith(key)),
+        take: 10));
   }
 
   @override
@@ -55,75 +130,129 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (_rows.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 48),
+    final s = _story;
+    if (s == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 48),
         child: Column(
           children: [
-            Text('No listening data yet',
+            const Text('No listening data yet',
                 style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: ZypColors.text)),
-            SizedBox(height: 6),
-            Text(
+                    fontSize: 17, fontWeight: FontWeight.w600, color: ZypColors.text)),
+            const SizedBox(height: 6),
+            const Text(
               "A song counts once you've heard 80% of it.",
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: ZypColors.text2),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => TakeoutImportFlow.start(context),
+              icon: const Icon(PhosphorIconsRegular.downloadSimple, size: 18),
+              label: const Text('Import listening history'),
             ),
           ],
         ),
       );
     }
-
-    final s = ListeningSummary.compute(_rows, _period);
-    // Library already scrolls and pads its tabs, so this is a plain column.
+    final empty = s.summary.isEmpty;
+    final playlists = context.watch<PlaylistProvider>();
     return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _periodChips(),
+        const SizedBox(height: 12),
+        _hero(s),
+        if (empty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 24),
+            child: Text('No songs finished in this period yet. '
+                'The views below use everything on record.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 15, color: ZypColors.text2)),
+          ),
+        if (s.topSongs.isNotEmpty)
+          _card('Top of your list', PhosphorIconsRegular.listNumbers, _topList(s)),
+        _card('Listening weather', skyIcon(s.weather.today.sky), WeatherView(s.weather)),
+        if (s.clock.hours.any((h) => h.plays > 0))
+          _card('Your 24 hours', PhosphorIconsRegular.clock,
+              ClockView(s.clock, seed: s.seed, onPlay: _play)),
+        if (s.garden.plants.isNotEmpty)
+          _card('Your garden', PhosphorIconsRegular.plant,
+              GardenView(s.garden, seed: s.seed, onArtist: _playArtist)),
+        if (s.passport != null)
+          _card('Sound passport', PhosphorIconsRegular.airplaneTilt,
+              PassportView(s.passport!, seed: s.seed)),
+        if (s.dj != null)
+          _card('You and the DJ', PhosphorIconsRegular.robot, DjView(s.dj!)),
+        if (s.rituals.rituals.isNotEmpty)
+          _card('Your rituals', PhosphorIconsRegular.repeat,
+              RitualsView(s.rituals, onPlay: _play)),
+        if (s.keepers != null)
+          _card(
+              'Keepers and passers',
+              PhosphorIconsRegular.heartHalf,
+              KeepersView(
+                s.keepers!,
+                onPlay: _play,
+                isLiked: (song) => playlists.isFavorite(song.id),
+                onLike: (song) => playlists.toggleFavorite(_track(song)),
+              )),
+        if (s.thenNow != null)
+          _card('Then and now', PhosphorIconsRegular.arrowsLeftRight,
+              ThenNowView(s.thenNow!, seed: s.seed)),
+        if (_data!.events.isEmpty || s.dj == null)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text(
+              'Skips, DJ picks, lyrics and karaoke are recorded on this phone from '
+              'now on, so more of this fills in as you listen.',
+              style: TextStyle(fontSize: 13, color: ZypColors.text3),
+            ),
+          ),
+        _importCard(),
+      ],
+    );
+  }
+
+  Widget _importCard() {
+    final imported = _data?.imported ?? 0;
+    return _card(
+      'Your listening history',
+      PhosphorIconsRegular.downloadSimple,
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _periodChips(),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: Text(s.periodLabel,
-                    style: const TextStyle(
-                        fontSize: 15, color: ZypColors.text2)),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: () => RecapStoryScreen.open(context,
-                    rows: _rows, period: _period),
-                icon: const Icon(PhosphorIconsRegular.play, size: 18),
-                label: Text('Your ${_period.label.toLowerCase()} in sound'),
-              ),
-            ],
+          Text(
+            'Save your ZYP Music listening to a file, to keep or to bring to '
+            'another phone. Import that file, or a Google Takeout of your '
+            'YouTube Music history, with the real dates. Files are read on '
+            'this phone only.'
+            '${imported == 0 ? '' : ' ${StoryScript.count(imported, 'play')} imported from YouTube Music so far.'}',
+            style: const TextStyle(fontSize: 15, color: ZypColors.text2),
           ),
           const SizedBox(height: 12),
-          if (s.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: Text('No songs played in this period yet.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 15, color: ZypColors.text2)),
-            )
-          else ...[
-            _scorePanel(s),
-            const SizedBox(height: 12),
-            _figures(s),
-            _section('Top artists'),
-            for (var i = 0; i < s.topArtists.length; i++)
-              _rankRow(i + 1, s.topArtists[i], round: true),
-            _section('Top songs'),
-            for (var i = 0; i < s.topSongs.length; i++)
-              _rankRow(i + 1, s.topSongs[i]),
-            _section('When you listen'),
-            _weekdayBars(s),
-            if (s.topGenres.isNotEmpty) ...[
-              _section('Genres'),
-              for (final g in s.topGenres) _shareRow(g, s.plays),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: () => TakeoutImportFlow.start(context),
+                child: const Text('Import a file'),
+              ),
+              OutlinedButton(
+                onPressed: () => TakeoutImportFlow.export(context),
+                child: const Text('Export your history'),
+              ),
+              if (imported > 0)
+                TextButton(
+                  onPressed: () => TakeoutImportFlow.remove(context, imported),
+                  child: const Text('Remove the import'),
+                ),
             ],
-          ],
+          ),
         ],
+      ),
     );
   }
 
@@ -136,93 +265,21 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
             showCheckmark: false,
             label: Text(p.label),
             selected: _period == p,
-            onSelected: (_) => setState(() => _period = p),
+            onSelected: (_) => _setPeriod(p),
           ),
       ],
     );
   }
 
-  Widget _panel({required Widget child}) => Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: ZypColors.panel,
-          borderRadius: BorderRadius.circular(ZypRadius.surface),
-          border: Border.all(color: ZypColors.line),
-        ),
-        child: child,
-      );
-
-  Widget _scorePanel(ListeningSummary s) {
-    return _panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text('${s.prismScore}',
-                  style: const TextStyle(
-                      fontSize: 44,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                      color: ZypColors.accent,
-                      fontFeatures: [FontFeature.tabularFigures()])),
-              const SizedBox(width: 10),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 4),
-                child: Text('Prism score, out of 100',
-                    style: TextStyle(fontSize: 13, color: ZypColors.text2)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          for (final p in s.scoreParts)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(p.name,
-                            style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
-                                color: ZypColors.text)),
-                      ),
-                      Text(
-                          '${(p.value * p.weight * 100).round()} of ${(p.weight * 100).round()}',
-                          style: const TextStyle(
-                              fontSize: 13,
-                              color: ZypColors.text2,
-                              fontFeatures: [FontFeature.tabularFigures()])),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
-                      value: p.value,
-                      minHeight: 4,
-                      backgroundColor: ZypColors.raised2,
-                      color: ZypColors.accent,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(p.explanation,
-                      style:
-                          const TextStyle(fontSize: 13, color: ZypColors.text3)),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _figures(ListeningSummary s) {
-    Widget cell(String value, String label) => Expanded(
+  Widget _hero(ListeningStory s) {
+    final sum = s.summary;
+    // The year's blueprint is only made from about three months of songs.
+    final reach = _period == RecapPeriod.year
+        ? _data?.reach(sum.start.year)
+        : null;
+    final short = reach == null || reach.ready ? null : reach;
+    final m = s.mood;
+    Widget figure(String value, String label) => Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -232,188 +289,122 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
                       fontWeight: FontWeight.w700,
                       color: ZypColors.text,
                       fontFeatures: [FontFeature.tabularFigures()])),
-              Text(label,
-                  style: const TextStyle(fontSize: 13, color: ZypColors.text2)),
+              Text(label, style: const TextStyle(fontSize: 13, color: ZypColors.text2)),
             ],
           ),
         );
-    return _panel(
-      child: Column(
-        children: [
-          Row(children: [
-            cell('${s.minutes}',
-                s.minutesEstimated ? 'minutes, about' : 'minutes'),
-            cell('${s.plays}', 'songs played'),
-          ]),
-          const SizedBox(height: 14),
-          Row(children: [
-            cell('${s.artists}', 'artists'),
-            cell('${s.newArtists}', 'new artists'),
-          ]),
-          const SizedBox(height: 14),
-          Row(children: [
-            cell('${s.activeDays}', 'days listened'),
-            cell('${s.longestStreak}',
-                s.longestStreak == 1 ? 'day in a row' : 'days in a row'),
-          ]),
-        ],
-      ),
-    );
-  }
-
-  Widget _section(String title) => Padding(
-        padding: const EdgeInsets.only(top: 24, bottom: 8),
-        child: Text(title,
-            style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w600,
-                color: ZypColors.text)),
-      );
-
-  Widget _rankRow(int rank, RankedItem item, {bool round = false}) {
-    final art = item.thumbnailUrl;
-    return SizedBox(
-      height: 56,
-      child: Row(
-        children: [
-          SizedBox(
-            width: 24,
-            child: Text('$rank',
-                style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: ZypColors.accent)),
-          ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(round ? 20 : ZypRadius.chip),
-            child: art == null
-                ? Container(
-                    width: 40,
-                    height: 40,
-                    color: ZypColors.raised,
-                    child: const Icon(PhosphorIconsRegular.musicNote,
-                        size: 18, color: ZypColors.text3))
-                : NetworkCover(
-                    imageUrl: rewriteThumbnailSize(art, 120),
-                    width: 40,
-                    height: 40,
-                    fit: BoxFit.cover,
-                    errorWidget: (_, __, ___) => Container(
-                        width: 40, height: 40, color: ZypColors.raised),
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(ZypRadius.surface),
+      child: Container(
+        decoration: BoxDecoration(
+          color: ZypColors.panel,
+          border: Border.all(color: ZypColors.line),
+          borderRadius: BorderRadius.circular(ZypRadius.surface),
+        ),
+        child: Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 15, color: ZypColors.text)),
-                if (item.subtitle != null && item.subtitle!.isNotEmpty)
-                  Text(item.subtitle!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                Text(sum.periodLabel,
+                    style: const TextStyle(fontSize: 13, color: ZypColors.text2)),
+                const SizedBox(height: 6),
+                Text(
+                  m.genre == null
+                      ? 'Your sound, in motion'
+                      : 'Moving like ${m.genre}'
+                          '${m.bpm != null ? ' at ${m.bpm!.round()} bpm' : ''}',
+                  style: const TextStyle(
+                      fontSize: 22,
+                      height: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: ZypColors.text),
+                ),
+                const SizedBox(height: 4),
+                Text(s.insights.persona.title,
+                    style: const TextStyle(fontSize: 15, color: ZypColors.text2)),
+                const SizedBox(height: 8),
+                ThreadPulse(beat: (m.bpm ?? 104) / 60),
+                const SizedBox(height: 8),
+                Row(children: [
+                  figure('${sum.plays}', 'songs'),
+                  figure('${sum.minutes}', sum.minutesEstimated ? 'minutes, about' : 'minutes'),
+                  figure('${sum.artists}', 'artists'),
+                ]),
+                const SizedBox(height: 16),
+                if (short != null)
+                  Text(YearReach.notEnough(short),
                       style: const TextStyle(
-                          fontSize: 13, color: ZypColors.text2)),
-              ],
-            ),
-          ),
-          Text('${item.plays} ${item.plays == 1 ? 'play' : 'plays'}',
-              style: const TextStyle(fontSize: 13, color: ZypColors.text2)),
-        ],
-      ),
-    );
-  }
-
-  Widget _weekdayBars(ListeningSummary s) {
-    final most = s.playsByWeekday.reduce((a, b) => a > b ? a : b);
-    const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-    final note = [
-      if (s.busiestWeekday != null) 'Most on ${s.busiestWeekday}s',
-      if (s.peakHourLabel != null) 'usually around ${s.peakHourLabel}',
-    ].join(', ');
-    return _panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (note.isNotEmpty)
-            Text('$note.',
-                style: const TextStyle(fontSize: 15, color: ZypColors.text2)),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 96,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (var i = 0; i < 7; i++)
-                  Expanded(
-                    child: Semantics(
-                      label:
-                          '${ListeningSummary.weekdayNames[i]}: ${s.playsByWeekday[i]} songs',
-                      excludeSemantics: true,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Container(
-                            height: most == 0
-                                ? 2
-                                : 2 + 70 * s.playsByWeekday[i] / most,
-                            margin: const EdgeInsets.symmetric(horizontal: 6),
-                            decoration: BoxDecoration(
-                              color: s.playsByWeekday[i] == most && most > 0
-                                  ? ZypColors.accent
-                                  : ZypColors.raised2,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(letters[i],
-                              style: const TextStyle(
-                                  fontSize: 12, color: ZypColors.text3)),
-                        ],
+                          fontSize: 14, height: 1.35, color: ZypColors.text2))
+                else
+                  Row(
+                    children: [
+                      FilledButton.icon(
+                        onPressed: sum.isEmpty
+                            ? null
+                            : () => ListeningStoryScreen.open(context, story: s),
+                        icon: const Icon(PhosphorIconsFill.play, size: 18),
+                        label: Text(_period == RecapPeriod.year
+                            ? 'Play your blueprint'
+                            : 'Play your story'),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: sum.isEmpty
+                            ? null
+                            : () => RecapStoryScreen.open(context,
+                                rows: _data!.plays, period: _period),
+                        child: const Text('Share card'),
+                      ),
+                    ],
                   ),
               ],
             ),
           ),
-        ],
       ),
     );
   }
 
-  Widget _shareRow(RankedItem g, int total) {
-    final share = total == 0 ? 0.0 : g.plays / total;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  Widget _card(String title, IconData icon, Widget child) => Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: ZypColors.panel,
+            borderRadius: BorderRadius.circular(ZypRadius.surface),
+            border: Border.all(color: ZypColors.line),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(g.title,
-                    style: const TextStyle(fontSize: 15, color: ZypColors.text)),
+              Row(
+                children: [
+                  Icon(icon, size: 18, color: ZypColors.text2),
+                  const SizedBox(width: 8),
+                  Text(title,
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w600, color: ZypColors.text)),
+                ],
               ),
-              Text('${(share * 100).round()}%',
-                  style: const TextStyle(fontSize: 13, color: ZypColors.text2)),
+              const SizedBox(height: 14),
+              child,
             ],
           ),
-          const SizedBox(height: 4),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
-              value: share,
-              minHeight: 4,
-              backgroundColor: ZypColors.raised2,
-              color: ZypColors.accent,
-            ),
+        ),
+      );
+
+  Widget _topList(ListeningStory s) {
+    final counts = {for (final r in s.summary.topSongs) r.title: r.plays};
+    return Column(
+      children: [
+        for (var i = 0; i < s.topSongs.length; i++)
+          SongLine(
+            s.topSongs[i],
+            note: '#${i + 1} · ${s.topSongs[i].artist}'
+                '${counts[s.topSongs[i].title] != null ? ' · ${counts[s.topSongs[i].title]} plays' : ''}',
+            onPlay: () => _play(s.topSongs.sublist(i)),
           ),
-        ],
-      ),
+      ],
     );
   }
 }

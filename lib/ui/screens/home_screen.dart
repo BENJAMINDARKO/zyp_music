@@ -16,6 +16,7 @@ import '../../presentation/providers/settings_provider.dart';
 import '../widgets/feed_sections.dart';
 import '../widgets/jump_back_in_compact.dart';
 import '../widgets/jump_back_in_sheet.dart';
+import '../widgets/year_story_banner.dart';
 import 'playlist_screen.dart';
 import 'walkthrough_screen.dart';
 
@@ -101,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const YearStoryBanner(),
           _buildTabs(tabs, active.id),
           Expanded(
             child: AnimatedSwitcher(

@@ -76,6 +76,7 @@ class _PlayingScreenState extends State<PlayingScreen>
   void _moveSheet(double target) {
     if (!mounted) return;
     setState(() => _lyricsOpen = target > 0);
+    if (target > 0) context.read<PlayerProvider>().noteLyricsShown();
     if (MediaQuery.of(context).disableAnimations) {
       _sheet.value = target;
     } else {
@@ -194,6 +195,9 @@ class _PlayingScreenState extends State<PlayingScreen>
     Future.microtask(() {
       if (mounted) _visibilityProvider?.hide();
     });
+    if (widget.initialLyricsMode) {
+      context.read<PlayerProvider>().noteLyricsShown();
+    }
     _rotationController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 12),
