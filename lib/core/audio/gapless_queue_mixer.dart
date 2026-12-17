@@ -487,7 +487,23 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
     if (_attached) {
       _isPipelineRebuilding = true;
       try {
-        await _player.setAudioSource(fresh, initialPosition: startAt);
+        // A mix may hand over to its own player while this loads; the
+        // listener's pick then goes to that player, which is the one heard.
+        for (var tries = 0; tries < 3; tries++) {
+          final player = _player;
+          try {
+            await player.setAudioSource(fresh, initialPosition: startAt);
+          } catch (e) {
+            if (identical(player, _player)) rethrow;
+          }
+          if (identical(player, _player)) break;
+        }
+        if (request == _playRequest) {
+          // A mix that handed over meanwhile set its own song here.
+          _entries
+            ..clear()
+            ..[track.id] = entry;
+        }
         unawaited(_player.play());
       } finally {
         _isPipelineRebuilding = false;
@@ -718,14 +734,28 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
   /// crossfade engine hands a fully-prepared single-source
   /// [AudioPlayer] to the mixer; the mixer's next `queueNextTrack`
   /// call will lazily build a fresh concatenation around it.
-  Future<void> adoptPlayer(AudioPlayer newPlayer, Track newTrack) async {
+  ///
+  /// [source] is the one [newPlayer] was loaded with, if the caller has it:
+  /// building it again can wait on the network in the middle of the swap.
+  Future<void> adoptPlayer(
+    AudioPlayer newPlayer,
+    Track newTrack, {
+    AudioSource? source,
+  }) async {
     final oldPlayer = _player;
     _player = newPlayer;
     _lookaheadFiredFor.clear();
     _crossfadeFiredFor.clear();
     _cutPoints.clear();
 
-    final source = await buildSourceFor(newTrack);
+    final request = _playRequest;
+    source ??= await buildSourceFor(newTrack);
+    // The listener picked a song meanwhile: playTrack has moved it to this
+    // player and owns the timeline now.
+    if (request != _playRequest) {
+      await _disposeOld(oldPlayer, newPlayer);
+      return;
+    }
     final entry = _SourceEntry(newTrack, source);
     _entries
       ..clear()
@@ -753,6 +783,10 @@ Future<void> playTrack(Track track, {Duration? startAt}) async {
       'new=${newPlayer.hashCode} track=${newTrack.id} (timeline synchronized to new concatenating source)',
       name: _logTag,
     );
+    await _disposeOld(oldPlayer, newPlayer);
+  }
+
+  Future<void> _disposeOld(AudioPlayer oldPlayer, AudioPlayer newPlayer) async {
     // Guard against double-dispose: the DSP engine's
     // replacePlayer already disposes the old player. Only
     // dispose here if the old player is not the same as the

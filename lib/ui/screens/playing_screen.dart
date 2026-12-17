@@ -822,16 +822,7 @@ class _PlayingScreenState extends State<PlayingScreen>
   }
 
   void _showOutputSelector(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => const SafeArea(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: AudioOutputSelector(iconColor: ZypColors.text2),
-        ),
-      ),
-    );
+    AudioOutputSheet.show(context);
   }
 
   void _showSpeedSelector(BuildContext context, PlayerProvider player) {

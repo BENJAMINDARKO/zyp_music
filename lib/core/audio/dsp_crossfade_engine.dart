@@ -212,6 +212,38 @@ class DspCrossfadeEngine {
   /// playerB decoding in the background.
   bool _isCrossfading = false;
 
+  /// The run that set [_isCrossfading], and when it started.
+  int _activeRun = 0;
+  DateTime? _runStartedAt;
+
+  /// The clock; tests replace it.
+  DateTime Function() now = DateTime.now;
+
+  /// No mix, with its wait for the bar and its tempo glide, takes longer.
+  /// One that does is stuck on a player that stopped answering: it no
+  /// longer holds the volume down, and the next mix may start.
+  static const Duration kMixDeadline = Duration(seconds: 90);
+
+  /// How long loading the next song may take before the mix is dropped.
+  static const Duration kLoadTimeout = Duration(seconds: 20);
+
+  bool get _overdue {
+    final started = _runStartedAt;
+    return started != null && isOverdue(now().difference(started));
+  }
+
+  /// Whether a mix running for [elapsed] is stuck.
+  static bool isOverdue(Duration elapsed) => elapsed > kMixDeadline;
+
+  /// Whether a mix may keep a song turned down: only while it runs, hasn't
+  /// been cancelled and isn't stuck.
+  static bool mixHoldsVolume({
+    required bool running,
+    required bool cancelled,
+    required Duration elapsed,
+  }) =>
+      running && !cancelled && !isOverdue(elapsed);
+
   /// Phase 5: the engine is gated to the Smart DJ mode only.
   /// The other four active modes (Shuffle Library, Similar
   /// Songs, Same Genre, Same Artist) use the mixer's plain
@@ -430,7 +462,14 @@ class DspCrossfadeEngine {
   }
 
   /// True while a mix has turned a song down.
-  bool get holdsVolume => _isCrossfading;
+  /// Not once the listener has cancelled it, nor when it is stuck.
+  bool get holdsVolume => mixHoldsVolume(
+        running: _isCrossfading,
+        cancelled: _activeRun != _runId,
+        elapsed: _runStartedAt == null
+            ? Duration.zero
+            : now().difference(_runStartedAt!),
+      );
 
   /// True while a crossfade is running.
   bool get isCrossfading => _isCrossfading;
@@ -466,6 +505,12 @@ class DspCrossfadeEngine {
     // Re-entry guard: skip if a crossfade is already running.
     // The previous run's runId checks will bail it out, but
     // we prevent a second playerB from being constructed.
+    if (_isCrossfading && _overdue) {
+      // The last mix is stuck; let it go so this one can run.
+      AppLogger.log('the last mix is stuck; dropping it', name: _logTag);
+      _runId++;
+      _isCrossfading = false;
+    }
     if (_isCrossfading) {
       AppLogger.log(
         'crossfade already in-flight; skipping event for '
@@ -476,6 +521,8 @@ class DspCrossfadeEngine {
     }
     final myRunId = ++_runId;
     _isCrossfading = true;
+    _activeRun = myRunId;
+    _runStartedAt = now();
     AppLogger.log(
       'crossfadeReady received: trackId=${event.trackId} '
       'pos=${event.positionMs}ms threshold=${event.thresholdMs}ms '
@@ -525,7 +572,8 @@ class DspCrossfadeEngine {
     } catch (e, st) {
       AppLogger.log('crossfade failed: $e\n$st', name: _logTag);
     } finally {
-      _isCrossfading = false;
+      // A run dropped as stuck mustn't end the one that replaced it.
+      if (_activeRun == myRunId) _isCrossfading = false;
     }
   }
 
@@ -616,9 +664,11 @@ class DspCrossfadeEngine {
     StreamSubscription<bool>? pauses;
     var swapped = false;
     try {
-      final source = await _mixer.buildSourceFor(incoming);
+      final source = await _mixer
+          .buildSourceFor(incoming)
+          .timeout(kLoadTimeout);
       final concatenationB = ConcatenatingAudioSource(children: [source]);
-      await playerB.setAudioSource(concatenationB);
+      await playerB.setAudioSource(concatenationB).timeout(kLoadTimeout);
       await playerB.setSpeed(rate);
       await playerB.setVolume(0.0);
       if (style == TransitionStyle.rewind) {
@@ -987,27 +1037,41 @@ class DspCrossfadeEngine {
       // the player is handed to replacePlayer / adoptPlayer for
       // disposal. This prevents background "Handler sending
       // message to a Handler on a dead thread" warnings.
+      //
+      // Once the old song is silenced every step must run, whatever fails:
+      // the mixer and the notification move to the new song, and the
+      // completion listener comes back, or the queue stops after this song.
       swapped = true;
-      _audioHandler.handingOver = true;
       try {
-        await playerA.stop();
-        await playerA.setAudioSource(
-          ConcatenatingAudioSource(children: []),
-        );
-      } catch (e) {
-        // The old song is already silent; the new one must still take over.
-        AppLogger.log('retiring the old player: $e', name: _logTag);
-      }
-      try {
-        await _audioHandler.replacePlayer(playerB);
+        _audioHandler.handingOver = true;
+        try {
+          await playerA.stop();
+          await playerA.setAudioSource(
+            ConcatenatingAudioSource(children: []),
+          );
+        } catch (e) {
+          // The old song is already silent; the new one must still take over.
+          AppLogger.log('retiring the old player: $e', name: _logTag);
+        }
+        try {
+          await _audioHandler.replacePlayer(playerB);
+        } catch (e, st) {
+          AppLogger.log('handing the new song to the handler: $e\n$st',
+              name: _logTag);
+        } finally {
+          _audioHandler.handingOver = false;
+        }
+        try {
+          await _mixer.adoptPlayer(playerB, incoming, source: source);
+        } catch (e, st) {
+          AppLogger.log('handing the new song to the mixer: $e\n$st',
+              name: _logTag);
+        }
       } finally {
-        _audioHandler.handingOver = false;
+        // Re-establish the completion listener now that the new
+        // player (playerB, now the primary) is fully wired up.
+        onAfterSwap?.call();
       }
-      await _mixer.adoptPlayer(playerB, incoming);
-
-      // Re-establish the completion listener now that the new
-      // player (playerB, now the primary) is fully wired up.
-      onAfterSwap?.call();
 
       await deskB.reset(rampMs: 300);
       await aligning;
@@ -1047,19 +1111,28 @@ class DspCrossfadeEngine {
             .catchError((_) {}));
       }
       if (!swapped) {
-        // The swap never happened: drop playerB and make sure the
-        // song still playing can be heard. Leaving playerA faded
-        // out is what made music play on in silence.
-        await _safeDisposePlayer(playerB);
-        try {
-          if (identical(_mixer.player, playerA)) {
-            await playerA.setVolume(1.0);
-            await deskA.reset();
+        // The swap never happened: make sure the song still playing can be
+        // heard, then drop playerB. Leaving playerA faded out is what made
+        // music play on in silence. The song comes back first: letting a
+        // player go can wait on a load that never finishes.
+        if (identical(_mixer.player, playerA)) {
+          for (final step in <Future<void> Function()>[
+            () => playerA.setVolume(1.0),
+            () => deskA.reset(),
             // A cancelled cut may have left the record braking.
-            if (playerA.speed != speedA) await playerA.setSpeed(speedA);
-            if (playerA.pitch != pitchA) await playerA.setPitch(pitchA);
+            () async {
+              if (playerA.speed != speedA) await playerA.setSpeed(speedA);
+            },
+            () async {
+              if (playerA.pitch != pitchA) await playerA.setPitch(pitchA);
+            },
+          ]) {
+            try {
+              await step().timeout(const Duration(seconds: 2));
+            } catch (_) {}
           }
-        } catch (_) {}
+        }
+        unawaited(_safeDisposePlayer(playerB));
       } else {
         try {
           await playerB.setVolume(1.0);

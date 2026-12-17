@@ -88,6 +88,10 @@ class MainActivity : AudioServiceFragmentActivity() {
             MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
                 "com.benjamindarko.monochrome/story_video"), this)
 
+        AudioOutputChannel.register(
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger,
+                "com.benjamindarko.monochrome/audio_output"), applicationContext)
+
         val eqChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.benjamindarko.monochrome/equalizer_control")
         eqChannel.setMethodCallHandler { call, result ->
             if (call.method == "setEqualizerConfig") {

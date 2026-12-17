@@ -16,6 +16,7 @@ import '../../core/services/scrobbler.dart';
 import '../../service/listenbrainz_service.dart';
 import '../../core/audio/gapless_queue_mixer.dart';
 import '../../core/audio/dsp_crossfade_engine.dart';
+import '../../core/audio/stall_watchdog.dart';
 import '../../core/constants/audio_quality.dart';
 import '../../core/constants/repeat_mode.dart' as repeat;
   import '../../core/services/auto_dj_routing_service.dart';
@@ -801,6 +802,41 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  // Music that should be playing but has gone silent (a song whose stream
+  // never came, a player stuck waiting) is loaded again, then skipped.
+  late final StallWatchdog _stallWatchdog = StallWatchdog(
+    read: () {
+      final player = _mixer?.player;
+      if (player == null) return null;
+      return (
+        playing: _isPlaying,
+        sounding:
+            player.playing && player.processingState == ProcessingState.ready,
+        position: player.position,
+        busy: _isLoading || _isSeeking || (_dspEngine?.holdsVolume ?? false),
+      );
+    },
+    recover: _recoverSilentPlayback,
+  );
+
+  Future<void> _recoverSilentPlayback(int attempt) async {
+    final track = _currentTrack;
+    if (track == null) return;
+    // Past a few tries the problem is bigger than one song (no network):
+    // leave the queue where it is rather than skip through all of it.
+    if (attempt > 3) return;
+    AppLogger.log(
+      'no sound from ${track.id} for a while; '
+      '${attempt == 1 ? "loading it again" : "moving on"}',
+      name: 'PlayerProvider',
+    );
+    if (attempt == 1) {
+      await playTrack(track, startAt: _mixer?.player.position ?? _position);
+    } else {
+      await next();
+    }
+  }
+
   /// Phase 5: late-binding setter for the DSP crossfade
   /// engine. Called from `main.dart` after the engine is
   /// constructed and started. The provider does NOT start /
@@ -810,6 +846,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// crossfadeReady DSP Links" rule).
   void setDspEngine(DspCrossfadeEngine engine) {
     _dspEngine = engine;
+    _stallWatchdog.start();
     engine.onBeforeSwap = () {
       // Suspend the completion listener so playerA.stop()
       // during the crossfade swap is NOT interpreted as a
@@ -3265,6 +3302,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _stallWatchdog.stop();
     _sleepTimer?.cancel();
     _sleepTimerTick?.cancel();
     _seekTimeoutTimer?.cancel();

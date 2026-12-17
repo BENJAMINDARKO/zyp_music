@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The ZYP mark (Z, play, note) as a one-colour notification icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="800"
+    android:viewportHeight="800">
+    <group android:translateX="-165" android:translateY="-112">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="16"
+            android:strokeLineJoin="round"
+            android:pathData="M196,336H496V404L300,620H496V688H196V620L392,404H196Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="22"
+            android:strokeLineJoin="round"
+            android:pathData="M560,420V604L716,512Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeAlpha="0.5"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M838,366C838,430 906,438 906,512" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="44"
+            android:strokeLineCap="round"
+            android:pathData="M838,632V366" />
+        <group android:rotation="-20" android:pivotX="794" android:pivotY="640">
+            <path
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M734,640a60,46 0,1 0,120 0a60,46 0,1 0,-120 0Z" />
+        </group>
+    </group>
+</vector>
