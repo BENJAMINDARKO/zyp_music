@@ -1,225 +1,138 @@
-# zyp_music — YouTube Music Streamer
+<p align="center">
+  <img src="assets/branding/zyp-music-icon.svg" width="96" alt="ZYP Music logo">
+</p>
 
-`zyp_music` is a modern, lightweight Flutter mobile application that streams and downloads audio directly from public YouTube playlists, search results, individual videos, and auto-generated mixes. Designed to be completely ad-free and offline-first, it caches your music so you can listen without redundant data usage or network interruptions.
+<h1 align="center">ZYP Music</h1>
 
-## Inspiration & Sourced Features
+<p align="center">
+  <b>An Android music player with a built-in DJ.</b><br>
+  It streams from YouTube Music, keeps your music on your phone, and mixes one song into the next like a DJ would.
+</p>
 
-`zyp_music` is heavily inspired by **[Monochrome.tf](https://monochrome.tf)** for its overall design aesthetic and audio experiences.
+<p align="center">
+  <a href="https://github.com/BENJAMINDARKO/zyp_music/releases/latest"><img src="https://img.shields.io/github/v/release/BENJAMINDARKO/zyp_music?style=flat-square&label=latest&color=2ea043" alt="Latest release"></a>
+  <img src="https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/built_with-Flutter-02569B?style=flat-square&logo=flutter&logoColor=white" alt="Flutter">
+</p>
 
-The app is built on top of and inspired by several open-source audio players and streaming utilities:
-- **Primary Codebase & Architecture**: Sourced and inspired from **ytmusix** by niiabe ([niiabe/ytmusix-flowos](https://github.com/niiabe/ytmusix-flowos)).
-- **Feature Roadmap & Enhancements**: Sourced from:
-  - **monochrome-music/monochrome** (animated album cover art, customized audio visualizer, Genius integration for synced karaoke lyrics, real-time listening parties, and account sync)
-
-A detailed future feature roadmap can be found in [docs/futureroadmap.txt](file:///Users/mmm/zyp_music/docs/futureroadmap.txt).
+<p align="center">
+  <a href="https://github.com/BENJAMINDARKO/zyp_music/releases/latest"><b>⬇️ Download the latest APK</b></a>
+</p>
 
 ---
 
-## Features
+## What it does
 
-### Playback & Audio
-- **Offline-first** — plays from local files when downloaded, streams only when unavailable; no redundant redirect resolution.
-- **Background Playback & Lockscreen controls** — Android media notification with play/pause/skip buttons using `audio_service`.
-- **Play/pause state indicators** — toggle icon reflects playback status on home screen, playlist screen, player bar, and expanded player.
-- **Queue management** — play, pause, skip, previous, shuffle, repeat (loop one, loop all), and auto-advance on track completion.
-- **Sleep timer** — 15m/30m/60m/custom timer to auto-stop playback.
-- **Pre-download ahead** — silently pre-downloads the next tracks in the queue so there's no delay between songs.
+### 🎧 Auto DJ: it picks what plays next
+When your queue runs out, Auto DJ keeps the music going. Choose how:
 
-### Import & Search
-- **YouTube search** — search YouTube directly from the app, play results instantly.
-- **URL import** — paste a video, playlist, or mix URL to add to your library.
-- **Auto-save to library** — searched and played tracks are automatically saved to your homescreen as single-track playlists.
+| Mode | What it plays |
+|---|---|
+| **Similar Songs** | Songs like the one playing. Tapping a song starts this by default |
+| **Same Genre** | More of the same genre, ready in seconds |
+| **Same Artist** | More songs by the artist playing |
+| **Time Travel** | Songs from the same era, in any genre |
+| **Country Tour** | Songs from the same country, in any genre |
+| **Deep Cuts** | Artists you haven't heard much who still fit your taste |
+| **Shuffle Library** | Random songs from your library, online or offline |
 
-### Downloads & Cache
-- **Per-track download** — download individual tracks directly from the playlist list.
-- **Playlist download** — bulk download with per-track progress, percentage, and cancel support.
-- **Download status colors** — green icon when fully downloaded, orange while downloading, spinner for in-progress tracks.
-- **Home screen download** — download playlists directly from the home screen card (with cached tracks).
-- **Cache management** — view total cache size in settings; clear per-playlist or all cached downloads.
+Auto DJ stays anchored to the song you started from and plans 10 songs ahead. Its genre knowledge is **African-first**: highlife, hiplife, asakaa, afrobeats, amapiano and many more are understood properly, not lumped together as "world music". Artists it doesn't know yet are looked up in the background.
 
-### Playlist Management
-- **Sort playlists** — by title, date added, or track count.
-- **Import/Export** — backup and restore your library as JSON, XML, or Markdown.
-- **Swipe to delete** — remove playlists with a swipe.
-- **Rename playlists** — edit playlist title inline.
-- **Reorder tracks** — long-press drag to reorder tracks within a playlist.
-- **Remove individual tracks** — swipe-to-delete on any track.
-- **Star / Favorites** — star/unstar tracks anywhere (playlist, player, search); dedicated "Favorites" playlist card on home screen.
+### 🎛️ Smart DJ: it mixes the songs
+Turn on Smart DJ and the songs blend into each other instead of stopping and starting:
+- **Beat-matched blends** that line up the beats of both songs
+- **Transitions** like echo out, backspin, reverb wash and scratch cuts, plus airhorns and other drops on big changes
+- Works with any Auto DJ mode, or just with your own queue
+- **Never silent:** if a mix gets stuck, the music comes back on its own
 
-### UI
-- **Now-playing card** — home screen shows current track with thumbnail, controls, progress bar; tap for expanded player.
-- **Expanded player** — full-screen with album art, seek slider, large playback controls.
-- **Mini player** — persistent bar at the bottom of the playlist screen.
-- **Recently played** — horizontal scrolling list of recently played tracks.
-- **Dark theme** — Spotify-inspired dark UI with custom pixel-art logo.
+### 🎤 Lyrics and karaoke
+- Synced lyrics that **fill in word by word** as they're sung
+- **Duets** show the two singers facing each other
+- **Karaoke mode** with a countdown, and a **vocal remover** that takes out most of the voice
+- Share a few lines as a styled lyric card
 
-## Tech Stack
+### 📊 Your listening, your story
+- **Listening stats** worked out on your phone: your 24 hours, your rituals, your sound passport, keepers and passers, and more
+- **Week, month and year stories** that play with your own songs behind them, and can be shared as pictures or a video
+- Bring in your **YouTube Music history** from Google Takeout, and back up your ZYP history to move it to a new phone
+- Plays can be sent to **ListenBrainz** if you want
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | Flutter (Dart) |
-| Architecture | Hexagonal (domain/data/presentation) |
-| State | Provider |
-| YouTube API | `youtube_explode_dart` 3.1.0 (patched client version) |
-| Audio playback | `just_audio` 0.9.46 |
-| Lockscreen/notification | `audio_service` 0.18.18 |
-| Storage | sqflite (SQLite) |
-| Secure storage | flutter_secure_storage |
-| Downloads | path_provider + http |
-| Auth | WebView cookie extraction |
+Nothing about your listening leaves your phone unless you choose to share it.
 
-## Prerequisites
+### 🔊 Sound
+- A **16-band equalizer** with presets, your own saved presets, and settings remembered for each speaker or pair of headphones
+- Choose where it plays: the phone speaker, wired headphones, or a Bluetooth device
 
-- Flutter SDK ^3.12.0
-- Android device or emulator
+### 📥 Offline
+- Download songs, albums and playlists, in the quality you choose
+- Covers are kept on the phone, so your downloads look right without internet
+- Export albums and playlists as files or as one ZIP
 
-## Setup
+### 🏠 Discover
+- A **Home** page shaped by the country, artists and genres you pick when you first open the app
+- **New releases** from your artists, your region's chart, and **13 moods** to pick from
+- Your picks can come from YouTube Music, Apple Music and Deezer
+
+### 🔔 Everything else
+- A full **notification player** with cover art, seek bar and controls
+- **Updates inside the app**, with release notes, when a new version comes out
+
+---
+
+## Install
+
+1. Download `app-release.apk` from the [latest release](https://github.com/BENJAMINDARKO/zyp_music/releases/latest).
+2. Open it on your Android phone. If asked, allow your browser or file manager to install apps.
+3. Open ZYP Music, pick your country, artists and genres (or skip), and press play.
+
+Later updates are offered inside the app.
+
+---
+
+## Build it yourself
+
+You'll need the **Flutter SDK** (Dart 3.12 or newer) and an Android device or emulator.
 
 ```bash
 git clone https://github.com/BENJAMINDARKO/zyp_music.git
 cd zyp_music
 flutter pub get
+flutter run                    # run on a connected device
+flutter build apk --release    # build the APK
 ```
 
-### Pub Cache Patch (youtube_explode_dart)
+The APK is written to `build/app/outputs/flutter-apk/app-release.apk`. Run the tests with `flutter test`.
 
-The `youtube_explode_dart` package needs a patch to return non-empty browse API results:
+The project includes its own patched copy of `just_audio` in `packages/just_audio`. It's used automatically, so there's nothing extra to set up.
 
-**File:** `$PUB_CACHE/hosted/pub.dev/youtube_explode_dart-3.1.0/lib/src/reverse_engineering/youtube_http_client.dart`
+<details>
+<summary><b>How the code is laid out</b></summary>
+<br>
 
-Change the InnerTube client context to:
-```dart
-'clientName': "WEB",
-'clientVersion': "2.20250601.00.00",
-```
+| Folder | What's in it |
+|---|---|
+| `lib/core/audio` | The mixing engine: crossfades, beat grids, gapless playback, scratches and drops |
+| `lib/core/services` | Auto DJ routing, genre knowledge, listening stats and stories, caching, lyrics, updates |
+| `lib/data` | YouTube Music and lyrics sources, the local database, and repositories |
+| `lib/presentation` | App state (providers) for the player, playlists, downloads, equalizer and settings |
+| `lib/ui` | Screens, widgets and the animated story films |
+| `android/.../kotlin` | Native audio analysis, the equalizer, output switching and story video export |
+| `assets/data` | The genre map, artist matrix and country-to-region data Auto DJ uses |
 
-Without this patch, the browse API returns empty `contents` and mix playlists fail to load.
+</details>
 
-> **Note:** This patch is overwritten on `flutter pub upgrade` — must be re-applied.
+---
 
-### Run (Debug)
+## What's new
 
-```bash
-flutter run
-```
+See the **[changelog](CHANGELOG.md)** for every release, or the [releases page](https://github.com/BENJAMINDARKO/zyp_music/releases) for downloads.
 
-### Build Release APK
+---
 
-```bash
-flutter build apk --release
-```
+## Credits
 
-Output: `build/app/outputs/flutter-apk/app-release.apk` (<75MB)
+ZYP Music started as a fork of [ytmusix-flowos](https://github.com/niiabe/ytmusix-flowos) by niiabe, and its early look was inspired by [Monochrome](https://monochrome.tf). It has since grown into its own app, with its own DJ engine, design and features.
 
-## Project Structure
+Made by [Benjamin Akuffo Darko](https://github.com/BENJAMINDARKO).
 
-```
-lib/
-├── app.dart                            # App widget and theme setup
-├── main.dart                           # Entry point, initializes DI and AudioService
-├── core/
-│   ├── constants/
-│   │   ├── app_constants.dart
-│   │   ├── audio_quality.dart
-│   │   ├── playlist_sort_mode.dart
-│   │   └── repeat_mode.dart
-│   ├── navigation/
-│   │   └── navigator_key.dart          # Global key for context-less navigation
-│   ├── services/
-│   │   └── audio_cache_service.dart    # Manages local audio download/playback caching
-│   ├── theme/
-│   │   └── app_theme.dart              # Main application styling and themes
-│   └── utils/
-│       ├── app_logger.dart
-│       ├── format_duration.dart
-│       ├── network_utils.dart
-│       └── normalise.dart
-├── data/
-│   ├── datasources/
-│   │   ├── local/
-│   │   │   └── playlist_database.dart  # SQLite database implementation
-│   │   └── remote/
-│   │       ├── authenticated_client.dart
-│   │       ├── charts_remote_datasource.dart
-│   │       ├── lyrics_remote_datasource.dart
-│   │       ├── youtube_audio_extractor.dart
-│   │       └── youtube_remote_datasource.dart
-│   ├── models/
-│   │   ├── playlist_model.dart
-│   │   └── video_model.dart
-│   └── repositories/
-│       ├── audio_repository_impl.dart
-│       ├── charts_repository_impl.dart
-│       └── playlist_repository_impl.dart
-├── domain/
-│   ├── entities/
-│   │   ├── album.dart
-│   │   ├── artist.dart
-│   │   ├── lyric_line.dart
-│   │   ├── playlist.dart
-│   │   └── video.dart
-│   └── repositories/
-│       ├── audio_repository.dart
-│       └── playlist_repository.dart
-├── presentation/
-│   └── providers/
-│       ├── charts_provider.dart
-│       ├── download_provider.dart
-│       ├── miniplayer_visibility_provider.dart
-│       ├── player_provider.dart
-│       ├── playlist_provider.dart
-│       └── settings_provider.dart
-├── service/
-│   ├── audio_handler.dart              # Bridge between audio_service and player
-│   ├── auth_service.dart
-│   ├── download_service.dart
-│   └── oauth_service.dart
-├── services/
-│   ├── playback_session.dart
-│   └── youtube_service.dart
-└── ui/
-    ├── layout/
-    │   └── main_layout.dart
-    ├── screens/
-    │   ├── album_screen.dart
-    │   ├── artist_screen.dart
-    │   ├── home_screen.dart
-    │   ├── library_screen.dart
-    │   ├── playing_screen.dart
-    │   ├── playlist_screen.dart
-    │   ├── settings_screen.dart
-    │   ├── search_screen.dart
-    │   └── youtube_login_webview.dart
-    └── widgets/
-        ├── add_to_playlist_modal.dart
-        ├── audio_visualizer.dart
-        ├── bottom_player.dart
-        ├── custom_audio_seekbar.dart
-        ├── custom_lyrics_modal.dart
-        ├── glass_sidebar.dart
-        ├── global_background.dart
-        ├── playlist_picker_dialog.dart
-        ├── synced_lyrics_widget.dart
-        └── track_context_menu.dart
-```
-
-## Testing
-
-```bash
-flutter test
-```
-
-_(No tests currently — test directory removed during refactoring.)_
-
-## Known Issues / Bugs
-
-- **Playlist**: Currently broken and does not load/play correctly.
-- **Offline playing**: Playing downloaded/cached files offline is currently broken.
-- **Caching**: Audio caching is not functional.
-- **System theme**: The system theme is broken and does not apply correctly.
-- **Pub cache patch** — overwritten when `flutter pub upgrade` runs; must be re-applied manually.
-- **Samsung GPU `BufferQueue` timeout** — harmless Adreno driver spam in logcat on Exynos devices; does not affect playback.
-
-## License
-
-Personal / educational use.
+ZYP Music is a personal project for personal and educational use. It isn't affiliated with YouTube, Google, Apple or Deezer.
