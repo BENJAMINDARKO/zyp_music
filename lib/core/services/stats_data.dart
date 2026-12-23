@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 
 import '../../data/datasources/local/playlist_database.dart';
-import '../../domain/entities/video.dart';
 import 'genre_enrichment_service.dart';
 import 'genre_proximity_graph.dart';
 import 'listening_event_log.dart';
@@ -161,14 +160,10 @@ class StatsData {
       likedArtists: likedArtists,
       downloads: downloads,
       dislikedAt: dislikedAt,
-      artistLookup: (artist) {
-        final m = enrichment.readMatrixFor(Track(id: '', title: '', author: artist));
-        return m == null
-            ? null
-            : (country: m.country?.toUpperCase(), genres: m.allGenres);
-      },
+      artistLookup: enrichment.factsFor,
       neighbors: (g) => graph.neighborsOf(g),
       curatedArtists: enrichment.curatedArtists,
+      isGenre: graph.isGenre,
     );
   }
 }

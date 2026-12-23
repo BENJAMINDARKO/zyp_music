@@ -4,29 +4,20 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../core/services/story_script.dart';
+import 'thread_look.dart';
 import 'zyp_mark.dart';
 
 /// The Stats story as a film: every slide is a room, and one gold thread runs
 /// through all of them. It stitches through each slide's main word, draws that
 /// slide's figure, then leads the camera into the next room. At the end the
-/// camera pulls back and the whole thread is in view at once.
+/// camera pulls back and the whole thread is in view at once. The styles of
+/// other weeks, months and years are a [ThreadLook] over the same film.
 ///
 /// A frame depends only on a [StoryClock], so the screen, the shared pictures
 /// and the exported video all draw exactly the same thing.
 
 const storyThread = Color(0xFFFFC233);
 const _cream = Color(0xFFFFF6E3);
-const _night = Color(0xFF0B0E13);
-
-const _rooms = [
-  Color(0xFF10357A), // blue
-  Color(0xFF7C2314), // brick
-  Color(0xFF0C4D3C), // green
-  Color(0xFF23262E), // slate
-  Color(0xFF0A4C5E), // teal
-  Color(0xFF5E3A06), // ochre
-  Color(0xFF731B3A), // wine
-];
 
 /// Design units are [_w] wide; the height follows the screen.
 const double _w = 360;
@@ -118,6 +109,7 @@ class StoryClock {
       index--;
       _cam = index.toDouble();
     }
+    if (index == rooms - 1) _finishPassed();
     _going = 1;
     _move = 0;
     _on[index + 1] = 0;
@@ -148,6 +140,9 @@ class StoryClock {
 
   void advance(double dt) {
     now += dt;
+    if (rooms > 0 && (index == rooms || index == rooms - 1 && _going > 0)) {
+      _on[rooms - 1] += dt * _pace * 2;
+    }
     if (_going > 0) {
       _move += dt;
       final last = index == rooms - 1;
@@ -169,6 +164,15 @@ class StoryClock {
     }
   }
 
+  /// The last sheet shows every slide, so those tapped past are drawn too.
+  /// The last one is still on screen then: it draws itself out.
+  void _finishPassed() {
+    for (var i = 0; i < rooms - 1; i++) {
+      _on[i] = max(_on[i], 60);
+      _exit[i] = 1;
+    }
+  }
+
   void _arrive(int i) {
     index = i;
     _cam = i.toDouble();
@@ -180,8 +184,7 @@ class StoryClock {
 
 // ── Film ──────────────────────────────────────────────────────────────────
 
-/// Anything that draws a story frame by frame from a [StoryClock]: the
-/// thread, or one of the week's and month's looks.
+/// Draws a story frame by frame from a [StoryClock].
 abstract interface class StoryFilm {
   Size get size;
   void paint(Canvas canvas, StoryClock c);
@@ -212,7 +215,6 @@ class _Word {
 
 class _Room {
   final Color color;
-  final Offset origin;
   final List<_Word> lead;
   final List<_Word> letters;
   final List<_Word> tail;
@@ -221,9 +223,11 @@ class _Room {
   final List<_Point> line;
   final List<Offset> normals;
   final int stitchFrom, stitchTo, figureFrom, figureTo;
-  const _Room({
+
+  /// Where a dashed thread shows, for each point of [line].
+  late final List<bool> dashes = _dashesOf(line);
+  _Room({
     required this.color,
-    required this.origin,
     required this.lead,
     required this.letters,
     required this.tail,
@@ -238,6 +242,18 @@ class _Room {
   });
 }
 
+/// 12 on, 9 off, measured along the line so its dashes stay where they are.
+List<bool> _dashesOf(List<_Point> line) {
+  var along = 0.0;
+  return [
+    for (var i = 0; i < line.length; i++)
+      () {
+        if (i > 0) along += (line[i].at - line[i - 1].at).distance;
+        return along % 21 < 12;
+      }(),
+  ];
+}
+
 class ThreadFilm implements StoryFilm {
   /// Tests set a real font here; the app uses the phone's own.
   @visibleForTesting
@@ -247,6 +263,7 @@ class ThreadFilm implements StoryFilm {
   static String? get font => fontFamily;
 
   final StoryScript script;
+  late final ThreadLook look = ThreadLook.of(script.style);
 
   /// Pixels.
   @override
@@ -265,9 +282,13 @@ class ThreadFilm implements StoryFilm {
   late final List<_Room> _cells;
   late final _Room _end;
   late final Rect _map; // where the pulled-back view sits
-  late final int _cols;
-  late final double _mapScale;
-  late final Offset _mapAt;
+
+  /// Where each slide sits once the camera has pulled back, and how small.
+  late final List<({Offset at, double scale})> _places;
+
+  @visibleForTesting
+  List<Rect> get places =>
+      [for (final p in _places) p.at & Size(_w, _h) * p.scale];
   late final double _keyY;
 
   /// Laid out for a picture or a video to send, with the app's name on it.
@@ -302,22 +323,7 @@ class ThreadFilm implements StoryFilm {
     // The ending's text takes the foot of the screen; the map the rest.
     final endKeyY = _h - _bottom - 92;
     _map = Rect.fromLTRB(24, _top + 8, _w - 24, endKeyY - 136);
-    var best = 1;
-    var bestScale = 0.0;
-    for (var c = 1; c <= max(n, 1); c++) {
-      final rows = (n / c).ceil();
-      final s = min(_map.width / (c * _w), _map.height / (rows * _h)) *
-          (n % c == 0 ? 1 : 0.8);
-      if (s > bestScale) {
-        bestScale = s;
-        best = c;
-      }
-    }
-    _cols = best;
-    final rows = (n / _cols).ceil();
-    _mapScale = min(_map.width / (_cols * _w), _map.height / (max(rows, 1) * _h));
-    _mapAt = Offset(_map.center.dx - _cols * _w * _mapScale / 2,
-        _map.center.dy - rows * _h * _mapScale / 2);
+    _places = _layOut(n, _map);
     // The main words of all slides share a height, under the longest lead.
     final tallest = [
       0.0,
@@ -329,10 +335,38 @@ class ThreadFilm implements StoryFilm {
     _end = _ending(endKeyY);
   }
 
-  bool _reversed(int i) => (i ~/ _cols).isOdd;
-  Offset _originOf(int i) {
-    final row = i ~/ _cols, k = i % _cols;
-    return Offset((row.isOdd ? _cols - 1 - k : k) * _w, row * _h);
+  /// [n] slides as a full block in reading order. Rows hold as even a number
+  /// as they can and each fills the width, so no corner stays empty.
+  List<({Offset at, double scale})> _layOut(int n, Rect box) {
+    if (n == 0) return const [];
+    var best = <int>[];
+    var bestWidth = 0.0, bestSmallest = 0.0;
+    for (var rows = 1; rows <= n; rows++) {
+      // The fuller rows come first.
+      final counts = [
+        for (var k = 0; k < rows; k++) n ~/ rows + (k < n % rows ? 1 : 0),
+      ];
+      final tall = counts.fold<double>(0, (h, c) => h + _h / _w / c);
+      final width = min(box.width, box.height / tall);
+      if (width / counts.first > bestSmallest) {
+        bestSmallest = width / counts.first;
+        bestWidth = width;
+        best = counts;
+      }
+    }
+    final height =
+        best.fold<double>(0, (h, c) => h + bestWidth / c * _h / _w);
+    final left = box.center.dx - bestWidth / 2;
+    var y = box.center.dy - height / 2;
+    final out = <({Offset at, double scale})>[];
+    for (final c in best) {
+      final w = bestWidth / c;
+      for (var k = 0; k < c; k++) {
+        out.add((at: Offset(left + k * w, y), scale: w / _w));
+      }
+      y += w * _h / _w;
+    }
+    return out;
   }
 
   double get _low => _h - _bottom - 14;
@@ -420,7 +454,6 @@ class ThreadFilm implements StoryFilm {
 
   _Room _room(int i) {
     final b = script.beats[i];
-    final flip = _reversed(i);
     final keyY = _keyY;
     final (lead, _) = _flow(b.lead, 22, FontWeight.w500,
         Offset(_edge, keyY - 38), _w - _edge * 2,
@@ -442,34 +475,22 @@ class ThreadFilm implements StoryFilm {
         _low - 24 - (notesH == 0 ? 0 : notesH + 8));
     final figure = _draw(b.figure, box);
 
-    // The way through the room. Built left to right; a room on a row that
-    // runs the other way is the mirror of it, with the figure unchanged.
-    final keyL = flip ? _edge + keyW + 10 : _edge - 10;
-    final keyR = flip ? _edge - 10 : _edge + keyW + 10;
-    final near = flip ? _w - _rail : _rail; // the side it comes in on
-    final far = flip ? _rail : _w - _rail;
-    final path = flip ? figure.points.reversed.toList() : figure.points;
-    final side = flip ? -1.0 : 1.0;
-    final turn = i % _cols == 0;
-    final turnNext = (i + 1) % _cols == 0;
+    // The way through the room, left to right.
+    const keyL = _edge - 10;
+    final keyR = _edge + keyW + 10;
+    const near = _rail, far = _w - _rail;
+    final path = figure.points;
 
     final line = <_Point>[];
     if (i == 0) {
       _curve(line, [Offset(0, keyY), Offset(keyL, keyY)]);
-    } else if (turn) {
-      _curve(line, [
-        Offset(near, 0),
-        Offset(near, keyY - 60),
-        Offset(near + side * 2, keyY - 18),
-        Offset(keyL, keyY),
-      ]);
     } else {
       _curve(line, [
-        Offset(flip ? _w : 0, _low),
-        Offset(near - side * 2, _low - 16),
+        Offset(0, _low),
+        Offset(near - 2, _low - 16),
         Offset(near, _low - 60),
         Offset(near, keyY + 60),
-        Offset(near - side * 2, keyY + 18),
+        Offset(near - 2, keyY + 18),
         Offset(keyL, keyY),
       ]);
     }
@@ -486,11 +507,11 @@ class ThreadFilm implements StoryFilm {
     _curve(line, [
       Offset(keyR, keyY),
       Offset(far, min(keyY + 44, gap - 30)),
-      Offset(far - side * 4, gap - 14),
-      Offset(far - side * 40, gap + 4),
+      Offset(far - 4, gap - 14),
+      Offset(far - 40, gap + 4),
       Offset(_w / 2, gap + 4),
-      Offset(near + side * 50, gap + 6),
-      Offset(near + side * 10, min(gap + 30, (gap + start.dy) / 2)),
+      Offset(near + 50, gap + 6),
+      Offset(near + 10, min(gap + 30, (gap + start.dy) / 2)),
       start,
     ]);
     final figureFrom = line.length;
@@ -498,42 +519,31 @@ class ThreadFilm implements StoryFilm {
     final figureTo = line.length;
     final end = path.last.at;
     final crosses = (end.dx - far).abs() > _w * 0.6;
-    if (turnNext && crosses) {
-      _curve(line, [
-        end,
-        Offset(near + side * 8, (end.dy + _low) / 2),
-        Offset(near + side * 46, _low - 6),
-        Offset(_w / 2, _low - 2),
-        Offset(far - side * 40, _low),
-        Offset(far, min(_low + 34, _h - 8)),
-        Offset(far, _h),
-      ]);
-    } else if (turnNext) {
-      _curve(line, [
-        end,
-        Offset(far - side * 4, min(end.dy + 24, _low - 20)),
-        Offset(far, _low),
-        Offset(far, _h),
-      ]);
-    } else if (crosses) {
+    // Notes stand in the way: keep to the edge until below them.
+    final under = notes.isEmpty
+        ? [Offset(near + 8, (end.dy + _low) / 2)]
+        : [
+            Offset(near + 6, _low - notesH - 20),
+            Offset(near + 6, _low - 22),
+          ];
+    if (crosses) {
       // The figure ended on the side it began: cross under it.
       _curve(line, [
         end,
-        Offset(near + side * 8, (end.dy + _low) / 2),
-        Offset(near + side * 46, _low),
+        ...under,
+        Offset(near + 46, _low),
         Offset(_w / 2, _low + 4),
-        Offset(flip ? 0 : _w, _low),
+        Offset(_w, _low),
       ]);
     } else {
       _curve(line, [
         end,
-        Offset(far - side * 8, (end.dy + _low) / 2),
-        Offset(flip ? 0 : _w, _low),
+        Offset(far - 8, (end.dy + _low) / 2),
+        Offset(_w, _low),
       ]);
     }
     return _Room(
-      color: _rooms[(i + seed) % _rooms.length],
-      origin: _originOf(i),
+      color: look.rooms[(i + seed) % look.rooms.length],
       lead: lead,
       letters: letters,
       tail: tail,
@@ -560,7 +570,7 @@ class ThreadFilm implements StoryFilm {
     var from = Offset(_w / 2, _top);
     if (_cells.isNotEmpty) {
       final last = _cells.last;
-      from = _mapAt + (last.origin + last.line.last.at) * _mapScale;
+      from = _places.last.at + last.line.last.at * _places.last.scale;
     }
     _curve(line, [
       from,
@@ -583,8 +593,7 @@ class ThreadFilm implements StoryFilm {
     }
     final to = line.length;
     return _Room(
-      color: _night,
-      origin: Offset.zero,
+      color: look.night,
       lead: lead,
       letters: letters,
       tail: tail,
@@ -1186,45 +1195,40 @@ class ThreadFilm implements StoryFilm {
     canvas.save();
     canvas.scale(_scale);
     canvas.clipRect(Rect.fromLTWH(0, 0, _w, _h));
-    canvas.drawColor(_night, BlendMode.src);
+    canvas.drawColor(look.night, BlendMode.src);
     final n = _cells.length;
     final cam = c._cam.clamp(0.0, n.toDouble());
 
-    // Camera: between rooms it slides; after the last one it pulls back.
-    Offset at; // world point at the top left
-    var zoom = 1.0;
-    if (n == 0) {
-      at = Offset.zero;
-    } else if (cam <= n - 1) {
-      final i = cam.floor(), t = cam - i;
-      final a = _cells[i].origin;
-      at = i + 1 < n ? Offset.lerp(a, _cells[i + 1].origin, t)! : a;
-    } else {
-      final t = cam - (n - 1);
-      zoom = exp(log(_mapScale) * t);
-      // The last room's corner goes straight to its place on the map, in
-      // step with the scale, so it reads as one pull back.
-      final m = (1 - zoom) / (1 - _mapScale);
-      final corner = (_mapAt + _cells.last.origin * _mapScale) * m;
-      at = _cells.last.origin - corner / zoom;
-    }
-    final view = at & Size(_w / zoom, _h / zoom);
-    canvas.save();
-    canvas.scale(zoom);
-    canvas.translate(-at.dx, -at.dy);
+    // Camera: between rooms it slides along the row they make. After the last
+    // one it pulls back; only that one is in view then, so the others can take
+    // their places on the map around it.
+    final back = n > 0 && cam > n - 1;
+    final last = back ? _places.last : null;
+    final zoom = back ? exp(log(last!.scale) * (cam - (n - 1))) : 1.0;
+    // The last room's corner goes straight to its place, in step with the
+    // scale, so it reads as one pull back.
+    final corner =
+        back ? last!.at * ((1 - zoom) / (1 - last.scale)) : Offset.zero;
     for (var i = 0; i < n; i++) {
       final room = _cells[i];
-      final rect = room.origin & Size(_w, _h);
-      if (!rect.overlaps(view)) continue;
+      final at = back
+          ? corner + (_places[i].at - last!.at) * (zoom / last.scale)
+          : Offset((i - cam) * _w, 0);
+      final scale = back ? _places[i].scale * zoom / last!.scale : 1.0;
+      if (!(at & Size(_w, _h) * scale).overlaps(Offset.zero & Size(_w, _h))) {
+        continue;
+      }
       canvas.save();
-      canvas.translate(room.origin.dx, room.origin.dy);
+      canvas.translate(at.dx, at.dy);
+      canvas.scale(scale);
       canvas.clipRect(Rect.fromLTWH(0, 0, _w, _h), doAntiAlias: false);
       canvas.drawRect(Rect.fromLTWH(-1, -1, _w + 2, _h + 2),
           Paint()..color = room.color);
-      _paintRoom(canvas, room, c._on[i], c._exit[i], c, 1 / pow(zoom, 0.7));
+      look.pattern?.call(canvas, Size(_w, _h), i, room.color, look.night);
+      // A little heavier when small, but never over the words.
+      _paintRoom(canvas, room, c._on[i], c._exit[i], c, 1 / pow(scale, 0.25));
       canvas.restore();
     }
-    canvas.restore();
     if (cam > n - 1 && c._on[n] > 0) {
       _paintRoom(canvas, _end, c._on[n], 0, c, 1);
     }
@@ -1285,7 +1289,7 @@ class ThreadFilm implements StoryFilm {
       ..strokeWidth = 2 * thick
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = Color.lerp(r.color, storyThread, 0.62)!;
+      ..color = Color.lerp(r.color, look.thread, 0.62)!;
     // The stitch is as fine as the letters it runs through.
     final wordSize = r.letters.isEmpty ? 66.0 : r.letters.first.painter.height / 1.25;
     final stitch = full * thick * (wordSize / 66).clamp(0.6, 1.0);
@@ -1294,7 +1298,7 @@ class ThreadFilm implements StoryFilm {
       ..strokeWidth = width
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = storyThread;
+      ..color = look.thread;
 
     final fig = r.figure;
     final image = fig.coverId == null ? null : covers[fig.coverId];
@@ -1327,7 +1331,12 @@ class ThreadFilm implements StoryFilm {
     // The whole thread goes under the words.
     void run(int from, int to, Paint paint) {
       final end = min(to, pts.length);
-      if (end - from > 1) canvas.drawPath(_path(pts, from, end), paint);
+      if (end - from <= 1) return;
+      final path = look.finish == ThreadFinish.dashed && identical(paint, quiet)
+          ? _dashed(pts, r.dashes, from, end)
+          : _path(pts, from, end);
+      if (look.finish == ThreadFinish.glowing) _glow(canvas, path, paint);
+      canvas.drawPath(path, paint);
     }
 
     final sewn = Paint()
@@ -1335,7 +1344,7 @@ class ThreadFilm implements StoryFilm {
       ..strokeWidth = stitch
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..color = storyThread;
+      ..color = look.thread;
     run(0, r.stitchFrom + 1, quiet);
     run(max(0, r.stitchTo - 1), r.figureFrom + 1, quiet);
     run(max(0, r.figureTo - 1), r.line.length, quiet);
@@ -1381,6 +1390,32 @@ class ThreadFilm implements StoryFilm {
     // The needle.
     if (exit < 1 && pts.isNotEmpty && (r != _end || t < 2.2)) {
       canvas.drawCircle(pts.last, (4.4 + pulse * 1.4) * thick, Paint()..color = _cream);
+    }
+  }
+
+  static Path _dashed(List<Offset> pts, List<bool> on, int from, int to) {
+    final p = Path();
+    var down = false;
+    for (var i = from; i < to; i++) {
+      final show = on[min(i, on.length - 1)];
+      if (show) down ? p.lineTo(pts[i].dx, pts[i].dy) : p.moveTo(pts[i].dx, pts[i].dy);
+      down = show;
+    }
+    return p;
+  }
+
+  /// Light around the thread, in rings rather than a blur, which is slow to
+  /// draw every frame.
+  static void _glow(Canvas canvas, Path path, Paint thread) {
+    for (final (wider, a) in const [(4.2, 0.08), (2.8, 0.12), (1.9, 0.18)]) {
+      canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = thread.strokeWidth * wider
+            ..strokeCap = StrokeCap.round
+            ..strokeJoin = StrokeJoin.round
+            ..color = thread.color.withValues(alpha: a));
     }
   }
 

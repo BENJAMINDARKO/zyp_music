@@ -1,7 +1,7 @@
 name: zyp_music
 description: ZYPMusic - Native Audio Streamer
 publish_to: 'none'
-version: 1.6.9+48
+version: 2.0.0+49
 
 environment:
   sdk: ^3.12.0
@@ -91,6 +91,7 @@ flutter:
     - assets/data/genre_proximity_matrix.json
     - assets/data/country_to_region.json
     - assets/data/artists_matrix.json
+    - assets/data/artist_home_countries.json
     - assets/data/ai_artist_blocklist.json
     - assets/data/dj_mix_artist_blocklist.json
     - assets/icons/

@@ -15,6 +15,7 @@ import '../../presentation/providers/playlist_provider.dart';
 import '../../core/constants/repeat_mode.dart' as repeat;
 import '../../domain/entities/video.dart';
 import '../widgets/auto_dj_mode_picker.dart';
+import '../widgets/guide_tour.dart';
 import '../widgets/synced_lyrics_widget.dart';
 import '../widgets/vocal_remover_icon.dart';
 import '../widgets/single_line_lyrics_widget.dart';
@@ -73,16 +74,83 @@ class _PlayingScreenState extends State<PlayingScreen>
   final _bodyKey = GlobalKey();
   final _controlsKey = GlobalKey();
 
+  // What the guide points at.
+  final _djKey = GlobalKey();
+  final _lyricsKey = GlobalKey();
+  final _queueKey = GlobalKey();
+  final _eqKey = GlobalKey();
+  final _vocalKey = GlobalKey();
+  final _moreKey = GlobalKey();
+  final _outputKey = GlobalKey();
+  final _karaokeKey = GlobalKey();
+  final _extendKey = GlobalKey();
+  final _pauseKey = GlobalKey();
+  final _timingKey = GlobalKey();
+  final _djMixKey = GlobalKey();
+  Animation<double>? _arrival;
+
+  void _onArrival(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _offerGuide();
+  }
+
+  /// Explains the tools on screen, the first time they are.
+  void _offerGuide() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _sheet.isAnimating) return;
+      if (!(_arrival?.isCompleted ?? true)) return;
+      if (_lyricsOpen) {
+        Guide.offer(context, 'lyrics', [
+          GuideStep(_karaokeKey, 'Karaoke',
+              'Follow each line as it is sung. Tap again to go back to plain '
+                  'lyrics.'),
+          GuideStep(_extendKey, 'Extend lyrics',
+              'Gives the lyrics the whole screen. You can also drag the top '
+                  'edge up or down.'),
+          GuideStep(_pauseKey, 'Pause scrolling',
+              'Stops the lyrics moving so you can read ahead.'),
+          GuideStep(_timingKey, 'Lyrics timing',
+              'If the words come early or late, slide this until they match.'),
+        ]);
+      } else if (_showQueue) {
+        Guide.offer(context, 'queue', [
+          GuideStep(_djMixKey, 'DJ Mix',
+              'Blends the end of each song into the start of the next.'),
+        ]);
+      } else {
+        Guide.offer(context, 'player', [
+          GuideStep(_djKey, 'Auto DJ',
+              'Picks what plays next when your queue runs out. Tap to choose '
+                  'how it picks.'),
+          GuideStep(_lyricsKey, 'Lyrics',
+              'Read along as the song plays. Karaoke is in there too.'),
+          GuideStep(_queueKey, 'Queue',
+              'See and change what plays next. DJ Mix, which blends songs '
+                  'together, is here.'),
+          GuideStep(_eqKey, 'Equalizer', 'Shape the bass, mids and treble.'),
+          GuideStep(_vocalKey, 'Vocal remover',
+              'Turn the voice down to sing over the music. Hold the icon to '
+                  'switch it off.'),
+          GuideStep(_moreKey, 'More tools', 'Playback speed, a sleep timer, and options for this song.'),
+          GuideStep(_outputKey, 'Sound output',
+              'Shows where the sound is playing. Tap to change it.'),
+        ]);
+      }
+    });
+  }
+
   void _moveSheet(double target) {
     if (!mounted) return;
     setState(() => _lyricsOpen = target > 0);
     if (target > 0) context.read<PlayerProvider>().noteLyricsShown();
     if (MediaQuery.of(context).disableAnimations) {
       _sheet.value = target;
+      _offerGuide();
     } else {
-      _sheet.animateTo(target,
-          duration: const Duration(milliseconds: 340),
-          curve: Curves.easeOutCubic);
+      _sheet
+          .animateTo(target,
+              duration: const Duration(milliseconds: 340),
+              curve: Curves.easeOutCubic)
+          .whenComplete(_offerGuide);
     }
     if (target == 0 && _lyricsSelectionMode) _cancelSelectionMode();
   }
@@ -189,6 +257,15 @@ class _PlayingScreenState extends State<PlayingScreen>
       setState(() => _lyricsScrollPaused = !_lyricsScrollPaused);
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_arrival != null) return;
+    _arrival = ModalRoute.of(context)?.animation
+      ?..addStatusListener(_onArrival);
+    _offerGuide();
+  }
+
+  @override
   void initState() {
     super.initState();
     _visibilityProvider = context.read<MiniplayerVisibilityProvider>();
@@ -215,6 +292,7 @@ class _PlayingScreenState extends State<PlayingScreen>
 
   @override
   void dispose() {
+    _arrival?.removeStatusListener(_onArrival);
     _sheet.dispose();
     _visibilityProvider?.show();
     _rotationController.dispose();
@@ -329,6 +407,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                               ),
                             ),
                             IconButton(
+                              key: _djKey,
                               icon: player.autoDJMode == AutoDJMode.off
                                   ? Icon(
                                       PhosphorIconsBold.sparkle,
@@ -964,6 +1043,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                         ),
                       ),
                       IconButton(
+                        key: _karaokeKey,
                         icon: Icon(
                           karaoke
                               ? PhosphorIconsFill.microphoneStage
@@ -976,6 +1056,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                             karaoke ? 'Turn off karaoke' : 'Turn on karaoke',
                       ),
                       IconButton(
+                        key: _extendKey,
                         icon: Icon(
                           extended
                               ? PhosphorIconsRegular.arrowsInSimple
@@ -1017,7 +1098,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                   position:
                       pos + Duration(milliseconds: player.lyricsSyncOffsetMs),
                   playing: player.isActuallyPlaying,
-                  speed: player.playbackSpeed,
+                  speed: player.heardSpeed,
                   karaokeMode: karaoke,
                   autoScroll: !_lyricsScrollPaused && !_lyricsSelectionMode,
                   bottomPadding: 160,
@@ -1045,6 +1126,7 @@ class _PlayingScreenState extends State<PlayingScreen>
               children: [
                 if (!karaoke)
                   IconButton(
+                    key: _pauseKey,
                     icon: Icon(
                       _lyricsScrollPaused
                           ? PhosphorIconsFill.play
@@ -1057,7 +1139,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                         ? 'Resume scrolling'
                         : 'Pause scrolling',
                   ),
-                const Expanded(child: LyricsTimingSlider()),
+                Expanded(child: LyricsTimingSlider(key: _timingKey)),
               ],
             ),
           ),
@@ -1292,21 +1374,25 @@ class _PlayingScreenState extends State<PlayingScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
-              IconButton(
-                key: const Key('lyrics-toggle-button'),
-                tooltip: 'Lyrics',
-                icon: Icon(
-                  PhosphorIcons.scroll,
-                  color: _lyricsOpen
-                      ? ZypColors.accent
-                      : ZypColors.text2,
-                  size: actionIconSize,
+              KeyedSubtree(
+                key: _lyricsKey,
+                child: IconButton(
+                  key: const Key('lyrics-toggle-button'),
+                  tooltip: 'Lyrics',
+                  icon: Icon(
+                    PhosphorIcons.scroll,
+                    color: _lyricsOpen
+                        ? ZypColors.accent
+                        : ZypColors.text2,
+                    size: actionIconSize,
+                  ),
+                  onPressed: () {
+                    _moveSheet(_lyricsOpen ? 0 : 1);
+                  },
                 ),
-                onPressed: () {
-                  _moveSheet(_lyricsOpen ? 0 : 1);
-                },
               ),
               IconButton(
+                key: _queueKey,
                 tooltip: 'Queue',
                 icon: Icon(
                   _showQueue ? PhosphorIconsFill.queue : PhosphorIconsRegular.queue,
@@ -1317,10 +1403,15 @@ class _PlayingScreenState extends State<PlayingScreen>
                   setState(() {
                     _showQueue = !_showQueue;
                   });
-                  if (_showQueue && _lyricsOpen) _moveSheet(0);
+                  if (_showQueue && _lyricsOpen) {
+                    _moveSheet(0);
+                  } else {
+                    _offerGuide();
+                  }
                 },
               ),
               IconButton(
+                key: _eqKey,
                 tooltip: 'Equalizer',
                 icon: Icon(
                   _showEq ? PhosphorIconsFill.sliders : PhosphorIconsRegular.sliders,
@@ -1337,6 +1428,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                 },
               ),
               GestureDetector(
+                key: _vocalKey,
                 behavior: HitTestBehavior.opaque,
                 onTapDown: (_) {
                   _longPressTimer?.cancel();
@@ -1407,6 +1499,7 @@ class _PlayingScreenState extends State<PlayingScreen>
                 ),
               ),
               IconButton(
+                key: _moreKey,
                 tooltip: 'More tools',
                 icon: Icon(
                   PhosphorIconsRegular.dotsThree,
@@ -1426,7 +1519,7 @@ class _PlayingScreenState extends State<PlayingScreen>
           _buildPlayerVocalDrawer(context),
         const SizedBox(height: 10),
         Center(
-          child: AudioOutputSelector(iconColor: ZypColors.text2),
+          child: AudioOutputSelector(key: _outputKey, iconColor: ZypColors.text2),
         ),
       ],
     );
@@ -1506,6 +1599,7 @@ class _PlayingScreenState extends State<PlayingScreen>
           const SizedBox(height: 12),
           QueueModeButtons(
             player: player,
+            djMixKey: _djMixKey,
             onQueueToggle: () {
               setState(() {
                 _showQueue = !_showQueue;
@@ -1750,11 +1844,13 @@ class QueueRow extends StatelessWidget {
 class QueueModeButtons extends StatelessWidget {
   final PlayerProvider player;
   final VoidCallback onQueueToggle;
+  final Key? djMixKey;
 
   const QueueModeButtons({
     super.key,
     required this.player,
     required this.onQueueToggle,
+    this.djMixKey,
   });
 
   @override
@@ -1788,9 +1884,10 @@ class QueueModeButtons extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Expanded(
+            key: djMixKey,
             child: _modeButton(
               // Mixes each song into the next, whoever picked them.
-              label: 'Smart DJ: mix songs together',
+              label: 'DJ Mix: mix songs together',
               text: 'DJ Mix',
               isActive: player.isSmartDjOn,
               svg: CustomIconPaths.djMix,

@@ -33,6 +33,7 @@ import 'core/services/hybrid_cache_service.dart';
 import 'core/services/connectivity_service.dart';
 import 'core/services/dj_history_ledger.dart';
 import 'core/services/queue_manager.dart';
+import 'core/services/artist_homes.dart';
 import 'core/services/artist_learner.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/genre_proximity_graph.dart';
@@ -82,6 +83,9 @@ class ZYPMusic extends StatelessWidget {
   /// Looks up artists the matrix doesn't know, in the background.
   final ArtistLearner? artistLearner;
 
+  /// Finds where the artists in the listening history come from.
+  final ArtistHomes? artistHomes;
+
   /// Spec 2H: the [PlaylistDatabase] singleton is exposed
   /// to the widget tree so the Shuffle Library filter
   /// sub-menu can query `getGenreClusterCounts()` on open.
@@ -105,6 +109,7 @@ class ZYPMusic extends StatelessWidget {
     required this.genreEnrichmentService,
     required this.genreProximityGraph,
     this.artistLearner,
+    this.artistHomes,
     required this.playlistDatabase,
     required this.homeFeedProvider,
     this.routingService,
@@ -252,6 +257,7 @@ class ZYPMusic extends StatelessWidget {
         ),
         if (artistLearner != null)
           Provider<ArtistLearner>.value(value: artistLearner!),
+        Provider<ArtistHomes?>.value(value: artistHomes),
         if (trackFeedbackService != null)
           Provider<TrackFeedbackService>.value(value: trackFeedbackService!),
         ChangeNotifierProvider(

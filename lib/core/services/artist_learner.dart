@@ -468,18 +468,23 @@ class ArtistLookup {
     final query = [
       for (final n in names) 'artist:"${_quoted(n)}" OR alias:"${_quoted(n)}"',
     ].join(' OR ');
-    final uri = Uri.parse('https://musicbrainz.org/ws/2/artist/'
-        '?query=${Uri.encodeQueryComponent(query)}&fmt=json&limit=10');
+    final body = await musicBrainzBody(Uri.parse('https://musicbrainz.org/ws/2/artist/'
+        '?query=${Uri.encodeQueryComponent(query)}&fmt=json&limit=10'));
+    return body == null ? const [] : parseMusicBrainz(body, names);
+  }
+
+  /// MusicBrainz's answer to [uri], waiting for a turn; null when it has
+  /// nothing there.
+  Future<String?> musicBrainzBody(Uri uri) async {
     for (var attempt = 1;; attempt++) {
       await _turn();
       Object problem;
       try {
         final r = await _client.get(uri, headers: {'User-Agent': userAgent})
             .timeout(const Duration(seconds: 10));
-        if (r.statusCode == 200) return parseMusicBrainz(utf8.decode(r.bodyBytes), names);
+        if (r.statusCode == 200) return utf8.decode(r.bodyBytes);
+        if (r.statusCode == 404) return null;
         problem = 'HTTP ${r.statusCode}';
-      } on FormatException {
-        rethrow;
       } catch (e) {
         problem = e;
       }

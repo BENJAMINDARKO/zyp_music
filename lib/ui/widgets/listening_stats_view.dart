@@ -1,13 +1,16 @@
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/services/artist_homes.dart';
 import '../../core/services/genre_enrichment_service.dart';
 import '../../core/services/genre_proximity_graph.dart';
 import '../../core/services/listening_event_log.dart';
 import '../../core/services/listening_story.dart';
 import '../../core/services/listening_summary.dart';
+import '../../core/services/recap_insights.dart' show PlayTidier;
 import '../../core/services/stats_data.dart';
 import '../../core/services/story_script.dart';
 import '../../core/services/year_story.dart';
@@ -39,16 +42,22 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
   StatsData? _data;
   RecapPeriod _period = RecapPeriod.month;
   ListeningStory? _story;
+  ArtistHomes? _homes;
+  Timer? _nextHour;
 
   @override
   void initState() {
     super.initState();
     ListeningEventLog.instance.revision.addListener(_changed);
+    _homes = Provider.of<ArtistHomes?>(context, listen: false);
+    _homes?.found.addListener(_homesFound);
     _load();
   }
 
   @override
   void dispose() {
+    _homes?.found.removeListener(_homesFound);
+    _nextHour?.cancel();
     ListeningEventLog.instance.revision.removeListener(_changed);
     super.dispose();
   }
@@ -58,6 +67,11 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
     super.didChangeDependencies();
     _visible = Visibility.of(context);
     if (_visible && _stale) _changed();
+  }
+
+  /// More artists have a country now.
+  void _homesFound() {
+    if (mounted && _data != null) setState(() => _story = _build());
   }
 
   /// Another song counted. Read again now, or on coming back to this tab.
@@ -75,15 +89,28 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
       if (!mounted) return;
       _data = data;
       _story = _build();
+      final tidy = PlayTidier(context.read<GenreEnrichmentService>().factsFor);
+      if (_homes case final homes?) {
+        unawaited(homes.learn(ArtistHomes.questionsFrom(tidy.rows(data.plays))));
+      }
     } catch (e) {
       debugPrint('[ListeningStatsView] Failed to load history: $e');
     } finally {
       _reading = false;
       if (mounted) {
+        _waitForHour();
         setState(() => _loading = false);
         if (_stale) _changed();
       }
     }
+  }
+
+  /// The clock shows the hour it is, so it moves on with it.
+  void _waitForHour() {
+    _nextHour?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day, now.hour + 1);
+    _nextHour = Timer(next.difference(now) + const Duration(seconds: 1), _changed);
   }
 
   ListeningStory? _build() => _data?.story(
@@ -113,13 +140,8 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
   }
 
   void _playArtist(String artist) {
-    final d = _data;
-    if (d == null) return;
-    final key = artist.toLowerCase();
-    _play(ListeningStory.topOf(
-        d.plays.where((r) =>
-            ((r['artist_name'] as String?) ?? '').toLowerCase().startsWith(key)),
-        take: 10));
+    final s = _story;
+    if (s != null) _play(s.songsBy(artist));
   }
 
   @override
@@ -182,10 +204,10 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
               GardenView(s.garden, seed: s.seed, onArtist: _playArtist)),
         if (s.passport != null)
           _card('Sound passport', PhosphorIconsRegular.airplaneTilt,
-              PassportView(s.passport!, seed: s.seed)),
+              PassportView(s.passport!, seed: s.seed, lookingUp: _homes?.left)),
         if (s.dj != null)
           _card('You and the DJ', PhosphorIconsRegular.robot, DjView(s.dj!)),
-        if (s.rituals.rituals.isNotEmpty)
+        if (s.rituals.rituals.isNotEmpty || s.rituals.busiest != null)
           _card('Your rituals', PhosphorIconsRegular.repeat,
               RitualsView(s.rituals, onPlay: _play)),
         if (s.keepers != null)
@@ -394,14 +416,13 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
       );
 
   Widget _topList(ListeningStory s) {
-    final counts = {for (final r in s.summary.topSongs) r.title: r.plays};
     return Column(
       children: [
         for (var i = 0; i < s.topSongs.length; i++)
           SongLine(
             s.topSongs[i],
-            note: '#${i + 1} · ${s.topSongs[i].artist}'
-                '${counts[s.topSongs[i].title] != null ? ' · ${counts[s.topSongs[i].title]} plays' : ''}',
+            note: '#${i + 1} · ${s.topSongs[i].artist} · '
+                '${StoryScript.count(s.topSongs[i].plays, 'play')}',
             onPlay: () => _play(s.topSongs.sublist(i)),
           ),
       ],

@@ -38,6 +38,10 @@ class ListeningEvent {
   final bool lyrics;
   final bool karaoke;
 
+  /// Who it counts for in Stats; the whole credit until worked out. Not saved.
+  final String? _act;
+  String get act => _act ?? artist ?? '';
+
   const ListeningEvent({
     required this.trackId,
     this.title,
@@ -51,7 +55,24 @@ class ListeningEvent {
     this.liveDj = false,
     this.lyrics = false,
     this.karaoke = false,
-  });
+    String? act,
+  }) : _act = act;
+
+  ListeningEvent countedFor(String act) => ListeningEvent(
+        trackId: trackId,
+        title: title,
+        artist: artist,
+        thumbnailUrl: thumbnailUrl,
+        startedAt: startedAt,
+        listenedMs: listenedMs,
+        durationMs: durationMs,
+        completed: completed,
+        source: source,
+        liveDj: liveDj,
+        lyrics: lyrics,
+        karaoke: karaoke,
+        act: act,
+      );
 
   /// Moved on before most of the song was heard.
   bool get skipped => !completed;
@@ -124,6 +145,11 @@ class OpenListen {
     required this.liveDj,
     this.durationMs = 0,
   });
+
+  /// Picked up so near the end that it was counted the time before: neither
+  /// a finished song nor a skipped one.
+  bool get countedBefore =>
+      !completed && durationMs > 0 && (_fromMs ?? 0) >= durationMs * enough;
 
   /// How far a song has to be heard to count.
   static const enough = 0.8;
@@ -252,6 +278,7 @@ class ListeningEventLog {
 
   /// Writes [listen] as it stands; saved again, it updates its own row.
   Future<void> save(OpenListen listen) {
+    if (listen.countedBefore) return _saving;
     final e = listen.close();
     return _saving = _saving.then((_) => _save(listen, e));
   }

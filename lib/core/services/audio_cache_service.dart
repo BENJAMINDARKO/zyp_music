@@ -103,6 +103,9 @@ class AudioCacheService {
     String trackId,
     String streamUrl, {
     Track? track,
+
+    /// Fetch it even when there is a copy, and keep only this one.
+    bool replace = false,
   }) async {
     try {
       final cacheDir = await _getCacheDir();
@@ -120,19 +123,23 @@ class AudioCacheService {
 
       final file = File('${cacheDir.path}/$trackId.$ext');
 
-      final existingUri = await getCachedUri(trackId);
+      final existingUri = replace ? null : await getCachedUri(trackId);
       if (existingUri != null) {
         return;
       }
 
       // The proxy is already saving this song while it plays; a second
       // download would only double the data used.
-      if (LocalHttpProxyServer.instance.isDownloading(trackId)) return;
+      if (!replace && LocalHttpProxyServer.instance.isDownloading(trackId)) {
+        return;
+      }
       if (!_streamsInFlight.add(trackId)) return;
 
       // Stream straight to a temp file so a whole song is never held in
       // memory, and give up if the server stalls.
-      final tmpFile = File('${cacheDir.path}/$trackId.tmp');
+      // The proxy may be writing <id>.tmp for the player.
+      final tmpFile =
+          File('${cacheDir.path}/$trackId.${replace ? 'new.' : ''}tmp');
       final client = http.Client();
       try {
         final request = http.Request('GET', Uri.parse(streamUrl))
@@ -170,6 +177,10 @@ class AudioCacheService {
           return;
         }
         await tmpFile.rename(file.path);
+        if (replace) {
+          await LocalHttpProxyServer.removeOtherCopies(
+              cacheDir, trackId, file.path);
+        }
         await _updateAccessTime(trackId);
         await _enforceCacheLimit();
         final hook = onCacheSuccess;
@@ -246,10 +257,9 @@ class AudioCacheService {
       return;
     }
 
-    // Spec §1: explicit Hive pre-check. The download pipeline must not
-    // start a network fetch for a track the transient cache already
-    // holds.
-    if (cache.isCached(track.id)) {
+    // A copy kept from listening is enough unless the song is to be
+    // downloaded: that has a quality of its own.
+    if (!writeToLibraryOnSuccess && cache.isCached(track.id)) {
       return;
     }
 
@@ -305,7 +315,8 @@ class AudioCacheService {
       //    must not abort the audio cache write.
       try {
         await Future.wait([
-          cacheStream(track.id, streamUrl, track: track),
+          cacheStream(track.id, streamUrl,
+              track: track, replace: writeToLibraryOnSuccess),
           repo.preloadTrackLyrics(track),
         ]);
       } catch (e) {
@@ -434,6 +445,14 @@ class AudioCacheService {
           'at $filePath, skipping migration',
           name: 'AudioCacheService',
         );
+        return false;
+      }
+
+      // Kept from listening at another quality than downloads are set to: the
+      // caller fetches it again.
+      if (!await StreamQuality.fileFits(
+          filePath, track.duration, await StreamQuality.forDownloads(),
+          exactly: true)) {
         return false;
       }
 

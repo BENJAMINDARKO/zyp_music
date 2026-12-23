@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/app_logger.dart';
 import '../../domain/entities/video.dart';
+import '../constants/stream_quality.dart';
 import '../../data/datasources/remote/youtube_audio_extractor.dart';
 import '../../domain/repositories/audio_repository.dart';
 
@@ -35,6 +36,9 @@ class _Download {
   bool failed = false;
   bool cancelled = false;
   bool promoteWhenComplete = false;
+
+  /// The quality this was asked for in.
+  String? quality;
 
   bool get ended => complete || failed || cancelled;
 
@@ -89,7 +93,7 @@ class LocalHttpProxyServer {
   AudioRepository? _audioRepository;
 
   // First bytes of an upcoming track, fetched ahead of time.
-  final Map<String, List<int>> _prefetchCache = {};
+  final Map<String, ({String url, List<int> bytes})> _prefetchCache = {};
 
   // Downloads that are running or finished but not yet promoted or discarded.
   final Map<String, _Download> _downloads = {};
@@ -110,6 +114,10 @@ class LocalHttpProxyServer {
     return '$baseUrl/stream?id=${track.id}';
   }
   int get port => _port;
+
+  /// Whether the listener has downloaded this song. That file is theirs, and
+  /// what was streamed must not take its place.
+  bool Function(String trackId)? isDownloaded;
 
   void attachRepository(AudioRepository repo) {
     _audioRepository = repo;
@@ -219,7 +227,7 @@ class LocalHttpProxyServer {
       ).timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 206) {
-        _prefetchCache[trackId] = response.bodyBytes;
+        _prefetchCache[trackId] = (url: streamUrl, bytes: response.bodyBytes);
         AppLogger.log('Prefetched ${response.bodyBytes.length} bytes for track: $trackId', name: _tag);
       }
     } catch (e) {
@@ -235,6 +243,11 @@ class LocalHttpProxyServer {
     if (d == null) return;
     if (!d.complete) {
       d.promoteWhenComplete = true;
+      return;
+    }
+
+    if (isDownloaded?.call(trackId) ?? false) {
+      await discardTempFile(trackId);
       return;
     }
 
@@ -256,11 +269,25 @@ class LocalHttpProxyServer {
 
       final finalPath = '${cacheDir.path}/$trackId.$ext';
       await file.rename(finalPath);
+      await removeOtherCopies(cacheDir, trackId, finalPath);
+      if (d.quality != null) StreamQuality.noteFetched(trackId, d.quality!);
       _downloads.remove(trackId);
 
       AppLogger.log('Successfully promoted track $trackId cache file to $finalPath', name: _tag);
     } catch (e) {
       AppLogger.log('Failed to promote temp file for $trackId: $e', name: _tag);
+    }
+  }
+
+  /// Deletes older copies of a song in another format, now that [keep] is the
+  /// one to play.
+  static Future<void> removeOtherCopies(
+      Directory dir, String trackId, String keep) async {
+    for (final f in dir.listSync().whereType<File>()) {
+      final name = f.path.split('/').last;
+      final ours = const ['webm', 'm4a', 'mp3', 'flac']
+          .any((ext) => name == '$trackId.$ext');
+      if (ours && f.path != keep) await f.delete();
     }
   }
 
@@ -301,7 +328,9 @@ class LocalHttpProxyServer {
 
     // 1. A whole file already in the cache.
     final localPath = await _resolveFullyCachedPath(trackId);
-    if (localPath != null) {
+    if (localPath != null &&
+        (await _isBeingPlayed(request, trackId, localPath) ||
+            await _goodEnough(trackId, localPath))) {
       AppLogger.log('Serving from full local cache: $localPath', name: _tag);
       await _serveLocalFile(request, File(localPath));
       return;
@@ -312,13 +341,39 @@ class LocalHttpProxyServer {
         await (_starting[trackId] ??= _startDownload(trackId).whenComplete(() {
           _starting.remove(trackId);
         }));
+    if (d == null && localPath != null) {
+      // Nothing better can be had now.
+      await _serveLocalFile(request, File(localPath));
+      return;
+    }
     if (d == null) {
       request.response.statusCode = HttpStatus.notFound;
       await request.response.close();
       return;
     }
 
-    await _serveFromDownload(request, d);
+    await _serveFromDownload(request, d,
+        otherwise: localPath == null ? null : File(localPath));
+  }
+
+  /// Size of the file each song was last played from.
+  final Map<String, int> _playedFrom = {};
+
+  /// Whether this asks for the rest of a file that is already playing. The
+  /// quality may have been changed since; it applies from the next start.
+  Future<bool> _isBeingPlayed(
+      HttpRequest request, String trackId, String path) async {
+    return !_downloads.containsKey(trackId) &&
+        _parseRange(request).start > 0 &&
+        _playedFrom[trackId] == await File(path).length();
+  }
+
+  /// Whether the saved copy is at least the quality chosen for playback.
+  Future<bool> _goodEnough(String trackId, String path) async {
+    final length = _tracks[trackId]?.duration;
+    return length == null ||
+        await StreamQuality.fileFits(
+            path, length, await StreamQuality.forPlayback());
   }
 
   Future<String?> _resolveUrl(String trackId, {String? failedUrl}) async {
@@ -347,7 +402,13 @@ class LocalHttpProxyServer {
     }
   }
 
+  static bool _isSameFile(String a, String b) {
+    final x = Uri.parse(a).queryParameters, y = Uri.parse(b).queryParameters;
+    return ['itag', 'clen'].every((k) => x[k] == y[k]);
+  }
+
   Future<_Download?> _startDownload(String trackId) async {
+    final quality = await StreamQuality.forPlayback();
     final url = await _resolveUrl(trackId);
     if (url == null || url.isEmpty || !url.startsWith('http')) return null;
 
@@ -365,6 +426,7 @@ class LocalHttpProxyServer {
       url,
       _detectContentTypeFromUrl(url, formatPref),
     );
+    d.quality = quality;
     _downloads[trackId] = d;
     unawaited(_runDownload(d));
     return d;
@@ -416,9 +478,13 @@ class LocalHttpProxyServer {
       out = await file.open(mode: FileMode.writeOnly);
 
       final prefetched = _prefetchCache.remove(d.trackId);
-      if (prefetched != null && prefetched.isNotEmpty) {
-        await out.writeFrom(prefetched);
-        d.written = prefetched.length;
+      // The quality may have been changed since: the start of one file must not
+      // be joined to the rest of another.
+      if (prefetched != null &&
+          prefetched.bytes.isNotEmpty &&
+          _isSameFile(prefetched.url, d.url)) {
+        await out.writeFrom(prefetched.bytes);
+        d.written = prefetched.bytes.length;
         d.notify();
       }
 
@@ -564,7 +630,9 @@ class LocalHttpProxyServer {
   /// Answers one request from a download's temp file, following the file as
   /// it grows. The response always declares the real length, so if the
   /// download fails the player sees a broken connection, not an early ending.
-  Future<void> _serveFromDownload(HttpRequest request, _Download d) async {
+  /// Sends [otherwise], if there is one, when not a byte could be had.
+  Future<void> _serveFromDownload(HttpRequest request, _Download d,
+      {File? otherwise}) async {
     final response = request.response;
     final range = _parseRange(request);
     final hasRange = request.headers.value(HttpHeaders.rangeHeader) != null;
@@ -575,11 +643,15 @@ class LocalHttpProxyServer {
       await d.nextChange();
     }
     final total = d.total;
+    if (total == null && otherwise != null && await otherwise.exists()) {
+      return _serveLocalFile(request, otherwise);
+    }
     if (total == null) {
       response.statusCode = HttpStatus.badGateway;
       await response.close();
       return;
     }
+    _playedFrom[d.trackId] = total;
     if (range.start >= total) {
       response.statusCode = HttpStatus.requestedRangeNotSatisfiable;
       response.headers.set(HttpHeaders.contentRangeHeader, 'bytes */$total');
@@ -652,6 +724,8 @@ class LocalHttpProxyServer {
   Future<void> _serveLocalFile(HttpRequest request, File file) async {
     final response = request.response;
     final fileLength = await file.length();
+    final id = request.uri.queryParameters['id'];
+    if (id != null) _playedFrom[id] = fileLength;
 
     response.headers.contentType = _getContentType(file.path);
     response.headers.set(HttpHeaders.acceptRangesHeader, 'bytes');

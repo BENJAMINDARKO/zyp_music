@@ -1,3 +1,24 @@
+## [2.0.0] - 2026-12-23
+
+### Your blueprint
+- **One look**: Every week, month and year is now drawn by one thread, in small variations of the same style.
+- **Shorter**: Cards that belong together share one, so the year is quicker to watch.
+- **True to the period**: Countries, hours, latest night and song counts come from that period's own plays. A card that would rest on only a few songs is left out.
+- **Where next**: The artist it points to shares the main genre of the artists you play most.
+- **Last sheet**: Your cards read left to right, fill the sheet and can be read.
+
+### Listening Stats
+- **Sound passport**: The app looks up where the artists in your history are from by itself, a few at a time.
+- **Checked against real plays**: Top songs, 24 hours, Listening weather, Your garden, Your rituals, Keepers and passers, You and the DJ, and Then and now were corrected. Two uploads of one song count as one song.
+
+### Playback
+- **Sound quality**: The streaming and download quality you choose is now the one you get.
+- **Lyrics in time**: Lyrics stay with the song when DJ Mix changes its speed.
+- **DJ Mix**: Smart DJ is called DJ Mix everywhere.
+
+### Getting started
+- **A short guide**: Shows where things are the first time you open a screen. You can skip it, and it doesn't come back.
+
 ## [1.6.9] - 2026-12-17
 
 ### DJ Mix

@@ -136,7 +136,7 @@ class ListeningSummary {
     switch (period) {
       case RecapPeriod.week:
         final today = DateTime(now.year, now.month, now.day);
-        return today.subtract(Duration(days: now.weekday - 1));
+        return DateTime(today.year, today.month, today.day - (now.weekday - 1));
       case RecapPeriod.month:
         return DateTime(now.year, now.month);
       case RecapPeriod.year:
@@ -147,6 +147,35 @@ class ListeningSummary {
   /// [rows] are listening-history rows, any order, with at least
   /// `timestamp`, `track_id` and `artist_name`; `title`, `author`,
   /// `thumbnail_url`, `primary_genre` and `durationSeconds` are used if present.
+  static final _unnamed =
+      RegExp(r'^(?:intro|outro|interlude|skit|prelude|untitled|freestyle)\b');
+
+  /// What makes two plays the same song: title and artist, since YouTube has
+  /// many songs more than once. An artist's intros are different songs, so
+  /// those, and songs without a name, go by their id.
+  static String songKey(Map<String, dynamic> r) {
+    String clean(Object? v) => ((v as String?) ?? '').trim().toLowerCase();
+    final title = clean(r['title']), artist = clean(r['artist_name']);
+    return title.isEmpty ||
+            artist.isEmpty ||
+            artist == 'unknown' ||
+            _unnamed.hasMatch(title)
+        ? clean(r['track_id']).isEmpty ? '' : r['track_id'] as String
+        : '$title|$artist';
+  }
+
+  /// The [songKey] of each track id in [rows], by the name it has most often:
+  /// one upload is one song, however a play of it was credited.
+  static Map<String, String> songKeys(Iterable<Map<String, dynamic>> rows) {
+    final names = <String, Map<String, int>>{};
+    for (final r in rows) {
+      (names[(r['track_id'] as String?) ?? ''] ??= {})
+          .update(songKey(r), (n) => n + 1, ifAbsent: () => 1);
+    }
+    return names.map((id, keys) => MapEntry(
+        id, keys.entries.reduce((a, b) => b.value > a.value ? b : a).key));
+  }
+
   static ListeningSummary compute(
     List<Map<String, dynamic>> rows,
     RecapPeriod period, {
@@ -182,12 +211,22 @@ class ListeningSummary {
     final artistPlays = <String, int>{};
     final artistDisplay = <String, String>{};
     final artistThumb = <String, String>{};
+    final songOfId = songKeys(inPeriod);
     final songPlays = <String, int>{};
+    final songLast = <String, int>{};
     final songInfo = <String, Map<String, dynamic>>{};
     final genrePlays = <String, int>{};
     final weekday = List<int>.filled(7, 0);
     final hours = List<int>.filled(24, 0);
     final days = <DateTime>{};
+
+    // A song of unknown length lasted no longer than until the next one.
+    final starts = [for (final r in inPeriod) r['timestamp'] as int]..sort();
+    final until = {
+      for (var i = 0; i + 1 < starts.length; i++)
+        if (starts[i + 1] > starts[i])
+          starts[i]: ((starts[i + 1] - starts[i]) / 1000).round(),
+    };
 
     for (final r in inPeriod) {
       final ts = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int);
@@ -196,7 +235,8 @@ class ListeningSummary {
       if (dur > 0) {
         seconds += dur;
       } else {
-        seconds += assumedSongSeconds;
+        seconds += min(
+            assumedSongSeconds, until[r['timestamp']] ?? assumedSongSeconds);
         estimated = true;
       }
       final artist = clean(r['artist_name']);
@@ -207,7 +247,8 @@ class ListeningSummary {
         final thumb = clean(r['thumbnail_url']);
         if (thumb.isNotEmpty) artistThumb.putIfAbsent(key, () => thumb);
       }
-      final id = clean(r['track_id']);
+      final id = songOfId[(r['track_id'] as String?) ?? '']!;
+      songLast[id] = max(songLast[id] ?? 0, r['timestamp'] as int);
       songPlays[id] = (songPlays[id] ?? 0) + 1;
       songInfo.putIfAbsent(id, () => r);
       final genre = clean(r['primary_genre']);
@@ -229,7 +270,12 @@ class ListeningSummary {
         ),
     ];
     final topSongs = [
-      for (final e in ranked(songPlays).take(5))
+      // Of two played as often, the one heard last comes first.
+      for (final e in (songPlays.entries.toList()
+            ..sort((a, b) => a.value != b.value
+                ? b.value.compareTo(a.value)
+                : songLast[b.key]!.compareTo(songLast[a.key]!)))
+          .take(5))
         RankedItem(
           title: clean(songInfo[e.key]!['title']).isNotEmpty
               ? clean(songInfo[e.key]!['title'])
@@ -271,8 +317,11 @@ class ListeningSummary {
       }
     }
 
-    final daysElapsed =
-        DateTime(at.year, at.month, at.day).difference(start).inDays + 1;
+    // Whole days, whatever the clocks did in between.
+    final daysElapsed = DateTime.utc(at.year, at.month, at.day)
+            .difference(DateTime.utc(start.year, start.month, start.day))
+            .inDays +
+        1;
     final plays = inPeriod.length;
     final artists = artistPlays.length;
 

@@ -8,8 +8,8 @@ import 'package:zyp_music/core/services/listening_story.dart';
 import 'package:zyp_music/core/services/listening_summary.dart';
 import 'package:zyp_music/core/services/story_script.dart';
 import 'package:zyp_music/core/services/story_wire.dart';
-import 'package:zyp_music/ui/motion/story_films.dart';
 import 'package:zyp_music/ui/motion/thread_film.dart';
+import 'package:zyp_music/ui/motion/thread_look.dart';
 
 StoryScript _script(StoryStyle style, int n) {
   const artists = ['Band A', 'Band B', 'Band C', 'Band D'];
@@ -64,7 +64,7 @@ StoryScript _script(StoryStyle style, int n) {
 }
 
 void main() {
-  test('weeks and months take turns between their three looks', () {
+  test('weeks, months and years take turns between their three looks', () {
     final weeks = {
       for (var i = 0; i < 3; i++)
         StoryStyle.of(RecapPeriod.week, DateTime(2026, 12, 7 + 7 * i)),
@@ -78,6 +78,23 @@ void main() {
         [StoryStyle.thread, StoryStyle.spotlight, StoryStyle.neon]);
   });
 
+  test('every look keeps its words and thread readable', () {
+    double contrast(Color a, Color b) {
+      final x = a.computeLuminance() + 0.05, y = b.computeLuminance() + 0.05;
+      return x > y ? x / y : y / x;
+    }
+
+    for (final style in StoryStyle.values) {
+      final look = ThreadLook.of(style);
+      for (final room in [...look.rooms, look.night]) {
+        // The lightest any pattern makes the wall behind the words.
+        final wall = Color.lerp(room, Colors.white, 0.09)!;
+        expect(contrast(const Color(0xFFFFF6E3), wall), greaterThan(4.5), reason: '$style $room');
+        expect(contrast(look.thread, wall), greaterThan(3), reason: '$style $room');
+      }
+    }
+  });
+
   test('the style and days survive the trip to the video engine', () {
     final s = StoryWire.unpack(StoryWire.pack(_script(StoryStyle.filmStrip, 31)));
     expect(s.style, StoryStyle.filmStrip);
@@ -87,6 +104,41 @@ void main() {
     expect(s.persona, 'Night Owl');
     expect(s.genres.first.label, 'Highlife');
     expect(s.days[4].artist, 'Band C');
+  });
+
+  test('the last sheet reads left to right and leaves no hole', () {
+    for (var n = 1; n <= 16; n++) {
+      final film = ThreadFilm(
+          script: StoryScript('x', [
+            for (var i = 0; i < n; i++)
+              StoryBeat(name: '$i', lead: 'a', key: 'b', tail: 'c'),
+          ], const StoryBeat(name: 'e', lead: 'a', key: 'b', tail: 'c')),
+          size: const Size(1080, 2340), top: 200, bottom: 160);
+      final at = film.places;
+      expect(at, hasLength(n));
+      for (var i = 1; i < n; i++) {
+        final sameRow = (at[i].top - at[i - 1].top).abs() < 0.01;
+        expect(sameRow ? at[i].left > at[i - 1].left : at[i].top > at[i - 1].top, isTrue);
+      }
+      final block = at.reduce((a, b) => a.expandToInclude(b));
+      final filled = at.fold<double>(0, (sum, r) => sum + r.width * r.height);
+      expect(filled, closeTo(block.width * block.height, 1), reason: '$n slides');
+    }
+  });
+
+  test('slides tapped past are drawn on the last sheet', () {
+    final c = StoryClock(5);
+    for (var i = 0; i < 5; i++) {
+      c.next();
+      c.advance(0.1);
+    }
+    for (var f = 0; f < 600; f++) {
+      c.advance(1 / 60);
+    }
+    expect(c.atEnd, isTrue);
+    for (var i = 0; i < 5; i++) {
+      expect(c.shownFor(i), greaterThan(5), reason: 'slide $i');
+    }
   });
 
   testWidgets('every look draws every slide, moving or still', (t) async {
@@ -110,7 +162,7 @@ void main() {
           Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(64, 64), const [Color(0xFF8E44AD), Color(0xFFF39C12)]));
       return rec.endRecording().toImage(64, 64);
     });
-    for (final style in StoryStyle.values.where((s) => s != StoryStyle.thread)) {
+    for (final style in StoryStyle.values) {
       final n = StoryStyle.weekly.contains(style)
           ? 7
           : StoryStyle.yearly.contains(style)
@@ -118,9 +170,8 @@ void main() {
               : 31;
       final script = _script(style, n);
       for (final size in const [Size(1080, 2340), Size(1080, 1920)]) {
-        final film = storyFilmFor(
+        final film = ThreadFilm(
             script: script, size: size, top: 200, bottom: 160, seed: 5, covers: {'cover': cover!});
-        expect(film, isA<SceneFilm>());
         final clock = StoryClock(script.beats.length);
         var shotMove = false;
         // Through the whole film, a frame every half second.
@@ -144,7 +195,7 @@ void main() {
         expect(clock.atEnd, isTrue);
         if (out != null && size.height == 1920) {
           await t.runAsync(() async {
-            final file = storyFilmForFile(
+            final file = ThreadFilm.forFile(
                 script: script, size: size, covers: const {}, seed: 5);
             final img = await file.render(StoryClock.still(script.beats.length, script.beats.length));
             final png = await img.toByteData(format: ui.ImageByteFormat.png);

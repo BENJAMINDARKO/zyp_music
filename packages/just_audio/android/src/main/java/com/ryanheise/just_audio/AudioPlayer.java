@@ -133,7 +133,7 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
             }
 
             long newBufferedPosition = player.getBufferedPosition();
-            if (newBufferedPosition != bufferedPosition) {
+            if (correctPosition() || newBufferedPosition != bufferedPosition) {
                 // This method updates bufferedPosition.
                 broadcastImmediatePlaybackEvent();
             }
@@ -270,6 +270,23 @@ public class AudioPlayer implements MethodCallHandler, Player.Listener, Metadata
         if (getCurrentPosition() == updatePosition) return false;
         updatePosition = getCurrentPosition();
         updateTime = System.currentTimeMillis();
+        return true;
+    }
+
+    /** How far the reported position may be from what is heard. */
+    private static final long POSITION_TOLERANCE_MS = 30;
+
+    /**
+     * Dart counts on from the last reported position, which is taken when
+     * play or a speed change is asked for, not when it is heard. Takes the
+     * position again when the two have come apart; true if it did.
+     */
+    private boolean correctPosition() {
+        if (!player.isPlaying() || seekPos != null || initialPos != C.TIME_UNSET) return false;
+        double speed = player.getPlaybackParameters().speed;
+        double assumed = updatePosition + (System.currentTimeMillis() - updateTime) * speed;
+        if (Math.abs(player.getCurrentPosition() - assumed) <= POSITION_TOLERANCE_MS) return false;
+        updatePosition();
         return true;
     }
 

@@ -115,6 +115,24 @@ class GenreProximityGraph {
   Set<String> get knownGenres =>
       _matrix?.keys.toSet() ?? <String>{};
 
+  late Set<String> _names;
+  Map<String, Map<String, double>>? _namesOf;
+
+  /// Whether [tag] is a genre, however it is written. Before the list is
+  /// loaded every tag passes.
+  bool isGenre(String tag) {
+    String plain(String s) => s.toLowerCase().replaceAll(RegExp(r'[\s\-_/]+'), '');
+    final matrix = _matrix;
+    if (matrix == null) return true;
+    if (!identical(_namesOf, matrix)) {
+      _namesOf = matrix;
+      _names = {
+        for (final e in matrix.entries) ...[plain(e.key), ...e.value.keys.map(plain)],
+      };
+    }
+    return _names.contains(plain(tag));
+  }
+
   Map<String, double> neighborsOf(String? genre) {
     if (genre == null) return const <String, double>{};
     final matrix = _matrix;

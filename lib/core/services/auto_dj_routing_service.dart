@@ -354,6 +354,14 @@ class AutoDjRoutingService {
   /// True when [trackId] was added by the DJ rather than chosen.
   bool isDjPick(String trackId) => _djPicked.contains(trackId);
 
+  /// The listener started these themselves, so they are no longer the DJ's,
+  /// even if it had picked them before.
+  void chosenByListener(Iterable<Track> tracks) {
+    for (final t in tracks) {
+      _djPicked.remove(t.id);
+    }
+  }
+
   /// The songs the listener put around one, nearest first; set by the player.
   List<Track> Function(Track t)? nearbySongs;
 

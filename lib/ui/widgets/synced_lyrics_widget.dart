@@ -59,6 +59,9 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget>
   late final Ticker _ticker = createTicker(_tick);
   Duration _lastTick = Duration.zero;
 
+  /// The clock got ahead of the song: it runs slower until they meet.
+  bool _ahead = false;
+
   List<LyricLine> _lyrics = [];
   Map<String, LyricSide> _sides = {};
   bool _isSynced = false;
@@ -102,6 +105,7 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget>
       // Small differences are only the updates arriving late; following them
       // would make the fill twitch backwards.
       final off = (widget.position - _clock.value).inMilliseconds;
+      _ahead = off < -40 && off >= -250;
       if (changed || !widget.playing || off.abs() > 250) {
         _clock.value = widget.position;
       } else if (off > 0) {
@@ -135,7 +139,7 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget>
     if (_clock.value - widget.position > const Duration(milliseconds: 600)) {
       return;
     }
-    _clock.value += step * widget.speed;
+    _clock.value += step * (_ahead ? widget.speed * 0.8 : widget.speed);
     if (_follow()) setState(() {});
   }
 

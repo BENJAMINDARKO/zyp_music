@@ -27,6 +27,7 @@ import 'core/services/audio_cache_service.dart';
 import 'core/services/auto_dj_routing_service.dart';
 import 'core/services/dj_rules.dart';
 import 'core/services/dj_history_ledger.dart';
+import 'core/services/artist_homes.dart';
 import 'core/services/artist_learner.dart';
 import 'core/services/genre_enrichment_service.dart';
 import 'core/services/country_bonus_service.dart';
@@ -161,6 +162,14 @@ Future<void> main() async {
     lookup: artistLookup,
   )..start();
 
+  // Countries for every artist in the listening history, imported ones too.
+  final artistHomes = ArtistHomes(
+    prefs: await SharedPreferences.getInstance(),
+    lookup: artistLookup,
+    known: genreEnrichment.sureHome,
+    use: genreEnrichment.useHomes,
+  )..start();
+
   // Fire-and-forget: pull the latest matrix from the CDN once a day and,
   // when it changed, reload it and lay the learned artists back over it.
   unawaited(DynamicMetadataSyncService().syncIfRequired().then((changed) async {
@@ -237,6 +246,8 @@ Future<void> main() async {
     audioRepository.setLyricsChainService(lyricsChain);
 
     LocalHttpProxyServer.instance.attachRepository(audioRepository);
+    LocalHttpProxyServer.instance.isDownloaded =
+        hybridCache.isDownloadedInSqlite;
     await LocalHttpProxyServer.instance.start();
 
     // Construct the global connectivity listener after every collaborator
@@ -525,6 +536,7 @@ Future<void> main() async {
       historyLedger: historyLedger,
       genreEnrichmentService: genreEnrichment,
       artistLearner: artistLearner,
+      artistHomes: artistHomes,
       playlistDatabase: localDatabase,
       homeFeedProvider: homeFeedProvider,
       routingService: routingService,

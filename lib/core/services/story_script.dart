@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'listening_story.dart';
 import 'listening_summary.dart';
+import 'recap_insights.dart';
 
 /// What the thread draws on a slide. Every shape carries real numbers.
 sealed class StoryFigure {
@@ -139,6 +140,16 @@ class StoryBeat {
     this.figure,
     this.notes = const [],
   });
+
+  /// This slide with one more note under its heading.
+  StoryBeat noted(String note) => StoryBeat(
+        name: name,
+        lead: lead,
+        key: key,
+        tail: tail,
+        figure: figure,
+        notes: [if (notes.isEmpty) 'Also', ...notes, note],
+      );
 }
 
 /// How a story is drawn. Each period takes turns between looks of its own;
@@ -249,26 +260,6 @@ class StoryScript {
       this.artists = const [],
       this.genres = const [],
       this.persona = ''});
-
-  /// Without the sentences that only make sense over the thread's figures.
-  static String _plain(String t) => t
-      .replaceAll(
-          RegExp(r'\s*One (song, and the thread|petal|turn|peak|link|ripple|'
-              r'ray|spark|loop|stem)[^.]*\.'),
-          '')
-      .replaceAll('The thread has further to go. Follow it to',
-          'There is further to go. Try')
-      .replaceAll(' The thread did.', '')
-      .trim();
-
-  static StoryBeat _plainBeat(StoryBeat b) => StoryBeat(
-        name: b.name,
-        lead: _plain(b.lead),
-        key: b.key,
-        tail: _plain(b.tail),
-        figure: b.figure,
-        notes: b.notes,
-      );
 
   /// Days of a week or month; months of a year.
   static List<StoryDay> _days(
@@ -420,8 +411,43 @@ class StoryScript {
     return best;
   }
 
-  /// The week gets the essentials, the month goes further, and the year has
-  /// everything plus slides only a year can have.
+  /// The song that closed the latest night in [rows], given in time order: of
+  /// the listening that began in the evening or the small hours and ran past
+  /// midnight, the one that went quiet latest, before noon.
+  static ({StorySong song, DateTime at})? latestNight(
+      List<Map<String, dynamic>> rows) {
+    const quiet = 60 * 60000;
+    int ms(int i) => rows[i]['timestamp'] as int? ?? 0;
+    DateTime at(int i) => DateTime.fromMillisecondsSinceEpoch(ms(i));
+    int? best;
+    var from = 0;
+    for (var i = 0; i < rows.length; i++) {
+      if (i + 1 < rows.length && ms(i + 1) - ms(i) <= quiet) continue;
+      final start = at(from), end = at(i);
+      from = i + 1;
+      final nextDay = DateTime(start.year, start.month, start.day + 1);
+      final night = start.hour < 4
+          ? DateTime(start.year, start.month, start.day)
+          : start.hour >= 18
+              ? nextDay
+              : null;
+      if (night == null ||
+          end.isBefore(night) ||
+          DateTime(end.year, end.month, end.day) != night ||
+          end.hour >= 12) {
+        continue;
+      }
+      int clock(DateTime d) => d.hour * 60 + d.minute;
+      if (best == null || clock(end) > clock(at(best))) best = i;
+    }
+    return best == null
+        ? null
+        : (song: ListeningStory.songOf(rows[best]), at: at(best));
+  }
+
+  /// The week gets the essentials, the month goes further, and the year adds
+  /// slides only a year can have. What belongs with an earlier slide is a note
+  /// on it, so a longer period doesn't mean a much longer film.
   factory StoryScript.of(ListeningStory s) {
     final sum = s.summary;
     final opening = switch (sum.period) {
@@ -435,8 +461,20 @@ class StoryScript {
       RecapPeriod.year => opening,
     };
     final beats = <StoryBeat>[];
-    void add(RecapPeriod from, StoryBeat beat) {
-      if (sum.period.index >= from.index) beats.add(beat);
+    // With [note], a month or a year puts it on the slide called [into], when
+    // that is there, instead of adding [beat].
+    void add(RecapPeriod from, StoryBeat beat, {String? into, String? note}) {
+      if (sum.period.index < from.index) return;
+      final at = note == null || sum.period == RecapPeriod.week
+          ? -1
+          : beats.indexWhere((b) => b.name == into);
+      if (at < 0) {
+        beats.add(beat);
+      } else {
+        for (final line in note!.split('\n')) {
+          beats[at] = beats[at].noted(line);
+        }
+      }
     }
 
     const week = RecapPeriod.week,
@@ -461,15 +499,18 @@ class StoryScript {
     }
 
     final top = s.topSongs.firstOrNull;
-    final topPlays = top == null
-        ? 0
-        : rows.where((r) => r['track_id'] == top.id).length;
+    final topPlays = top?.plays ?? 0;
     if (top != null && topPlays >= 2) {
       final same = first != null && first.id == top.id;
-      final others = s.topSongs.skip(1).take(3).map((x) {
-        final n = rows.where((r) => r['track_id'] == x.id).length;
-        return '${shortTitle(x.title)}, $n';
-      }).toList();
+      // The flower has room for 14 petals, so past that each stands for more.
+      final each = const [1, 2, 3, 5, 10, 20, 50, 100]
+              .where((n) => topPlays / n <= 14)
+              .firstOrNull ??
+          (topPlays / 14).ceil();
+      final others = [
+        for (final x in s.topSongs.skip(1).take(3))
+          '${shortTitle(x.title)}, ${x.plays}',
+      ];
       add(week, StoryBeat(
         name: 'Most played',
         lead: same
@@ -479,8 +520,8 @@ class StoryScript {
         tail: same
             ? 'Nothing else got played more.'
             : '${top.artist}, ${count(topPlays, 'time')}. '
-                'One petal for every return.',
-        figure: PetalsFigure(topPlays, top),
+                'One petal for every ${each == 1 ? 'play' : '$each plays'}.',
+        figure: PetalsFigure((topPlays / each).round(), top),
         notes: others.isEmpty ? const [] : ['Next in line', ...others],
       ));
     }
@@ -507,7 +548,7 @@ class StoryScript {
         .where((p) => p.plays > 0 && p.genre != null)
         .toList();
     if (parts.length >= 2 && parts.map((p) => p.genre).toSet().length >= 2) {
-      final last = parts.last;
+      final last = parts.lastWhere((p) => p.genre != parts.first.genre);
       add(month, StoryBeat(
         name: 'Parts of the day',
         lead: 'It changed clothes as the day went on. Your '
@@ -516,12 +557,13 @@ class StoryScript {
         tail: 'The ${parts.first.name.toLowerCase()} were for '
             '${parts.first.genre}.',
         figure: ArcFigure([for (final p in parts) '${p.name}\n${p.genre}']),
-      ));
+      ), into: 'Your hours', note: '${parts.first.name}: ${parts.first.genre}\n${last.name}: ${last.genre}');
     }
 
     final plays = <String, int>{};
+    final songOfId = ListeningSummary.songKeys(rows);
     for (final r in rows) {
-      final id = r['track_id'] as String? ?? '';
+      final id = songOfId[r['track_id'] as String? ?? '']!;
       plays[id] = (plays[id] ?? 0) + 1;
     }
     final once = plays.values.where((n) => n == 1).length;
@@ -529,7 +571,8 @@ class StoryScript {
     if (once >= 5 && again > 0) {
       add(month, StoryBeat(
         name: 'Once or again',
-        lead: 'Most songs get one chance with you. You played',
+        lead: '${once > again ? 'Most' : 'Some'} songs get one chance with you. '
+            'You played',
         key: count(once, 'song'),
         tail: 'just once. ${thousands(again)} earned another listen.',
         figure: LanesFigure('Once, ${thousands(once)}',
@@ -594,7 +637,7 @@ class StoryScript {
             '${ListeningSummary.weekdayNames[sitting.start.weekday - 1]} '
             '${_partOfDay(sitting.start.hour)}.',
         figure: MeanderFigure(sitting.songs),
-      ));
+      ), into: 'Loudest day', note: 'Longest sitting: ${howLong(sitting.length)}, ${count(sitting.songs, 'song')}');
     }
 
     if (sum.minutes >= 120) {
@@ -623,7 +666,7 @@ class StoryScript {
         tail: 'You pressed play on ${sum.activeDays} of '
             '${count(sum.daysElapsed, 'day')}.',
         figure: LinksFigure(sum.longestStreak),
-      ));
+      ), into: 'Added up', note: 'Longest run: ${count(sum.longestStreak, 'day')} in a row');
     }
 
     final sounds = s.insights.genres.take(4).toList();
@@ -649,11 +692,11 @@ class StoryScript {
         key: '${bpm.round()} bpm',
         tail: 'One peak for every beat. This is five seconds of it.',
         figure: HeartbeatFigure(beatsShown),
-      ));
+      ), into: 'Your sound', note: 'Average pulse: ${bpm.round()} bpm');
     }
 
     final wild = s.insights.peakSong, calm = s.insights.calmSong;
-    if (wild != null && calm != null && wild['track_id'] != calm['track_id']) {
+    if (bpm != null && wild != null && calm != null && wild['track_id'] != calm['track_id']) {
       final w = ListeningStory.songOf(wild), c = ListeningStory.songOf(calm);
       if ((w.energy ?? 0) - (c.energy ?? 0) >= 0.15) {
         add(month, StoryBeat(
@@ -663,22 +706,24 @@ class StoryScript {
           tail: 'By ${w.artist}. The calmest was ${shortTitle(c.title)}.',
           figure: CalmToWildFigure(shortTitle(c.title), shortTitle(w.title),
               c.energy!.clamp(0.0, 1.0), w.energy!.clamp(0.0, 1.0)),
-        ));
+        ), into: 'Your sound', note: 'Wildest: ${shortTitle(w.title)}\nCalmest: ${shortTitle(c.title)}');
       }
     }
 
-    final pass = s.passport;
-    if (pass != null && pass.stamps.length >= 2) {
-      String place(Stamp x) => _countries[x.code] ?? x.country;
-      final names = [for (final x in pass.stamps) place(x)];
+    // The passport holds every play on record; this is the period's own.
+    final places = s.insights.countries;
+    if (places.length >= 2) {
+      final names = [
+        for (final x in places)
+          _countries[x.key] ?? RecapInsights.countryName(x.key)!,
+      ];
       add(month, StoryBeat(
         name: 'Places',
         lead: 'You stayed put. The music did not. It came from',
         key: count(names.length, 'country', 'countries'),
         tail: names.length <= 3
             ? 'From ${_and(names)}.'
-            : '${names.first[0].toUpperCase()}${names.first.substring(1)} came first. '
-                '${names.last[0].toUpperCase()}${names.last.substring(1)} joined last.',
+            : 'Most of it from ${names.first}, then ${names[1]} and ${names[2]}.',
         figure: RouteFigure([
           for (final n in names.take(7))
             n.startsWith('the ') ? n.substring(4) : n
@@ -711,7 +756,7 @@ class StoryScript {
             '${growing.before} in the two before.',
         figure: StepFigure('Before', 'Lately', growing.before.toDouble(),
             growing.recent.toDouble(), unit: ''),
-      ));
+      ), into: 'Who stayed', note: 'Growing on you: ${growing.artist}');
     }
 
     final met = <String, int>{};
@@ -744,8 +789,12 @@ class StoryScript {
       ));
     }
 
+    // Skips and DJ picks are logged from some day on. They stand for the
+    // period only when the log holds most of it.
+    bool covers(int logged) => logged >= _enough && logged * 2 >= rows.length;
+
     final dj = s.dj;
-    if (dj != null && dj.yourPicks + dj.djPicks >= _enough) {
+    if (dj != null && covers(dj.yourPicks + dj.djPicks)) {
       final all = dj.yourPicks + dj.djPicks;
       add(month, dj.djPicks == 0
           ? StoryBeat(
@@ -773,11 +822,11 @@ class StoryScript {
         key: habit.when,
         tail: '${habit.what}, in ${count(habit.weeks, 'week')} out of the last 8.',
         figure: LoopsFigure(habit.weeks),
-      ));
+      ), into: 'Added up', note: 'A habit: ${habit.when}, ${habit.what}');
     }
 
     final keep = s.keepers;
-    if (keep != null && keep.started >= _enough) {
+    if (keep != null && covers(keep.started)) {
       add(month, StoryBeat(
         name: 'Finished',
         lead: 'Not every song made it. You heard to the end',
@@ -786,11 +835,11 @@ class StoryScript {
             ? 'The rest you let go.'
             : 'The rest you let go, usually ${keep.usualSkipSecond} seconds in.',
         figure: StrokesFigure(keep.finishRate),
-      ));
+      ), into: 'Once or again', note: 'Heard to the end: ${thousands(keep.finished)} of ${thousands(keep.started)}');
     }
 
     final passed = keep?.mostPassed;
-    if (passed != null && passed.starts >= 4) {
+    if (passed != null && passed.starts >= 4 && covers(keep!.started)) {
       add(year, StoryBeat(
         name: 'Never agreed',
         lead: 'You and one artist never quite agreed:',
@@ -798,7 +847,7 @@ class StoryScript {
         tail: 'You moved on from ${passed.skips} of '
             '${count(passed.starts, 'song')}.',
         figure: StrokesFigure(1 - passed.skips / passed.starts),
-      ));
+      ), into: 'Who stayed', note: 'Never agreed: ${passed.artist}, ${passed.skips} of ${passed.starts} skipped');
     }
 
     final waiting = keep?.leftBehind.firstOrNull;
@@ -809,7 +858,7 @@ class StoryScript {
         key: shortTitle(waiting.title),
         tail: '${waiting.artist}. You have not played it in two months.',
         figure: PluckFigure(waiting),
-      ));
+      ), into: 'Once or again', note: 'Waiting for you: ${shortTitle(waiting.title)}');
     }
 
     if (sum.period == year) _yearOnly(add, s, rows);
@@ -828,7 +877,18 @@ class StoryScript {
     }
 
     final next = s.insights.suggestions.firstOrNull;
-    if (next != null) {
+    final close = s.insights.closest;
+    if (close != null) {
+      add(month, StoryBeat(
+        name: 'Where next',
+        lead: 'The thread has further to go. Follow it to',
+        key: close.name,
+        tail: 'They make ${close.genre}, like ${close.like}, who you played '
+            '${count(close.plays, 'time')}. None of their own songs in your '
+            'plays yet.',
+        figure: RouteFigure([close.like, close.genre, close.name]),
+      ));
+    } else if (next != null) {
       final way = <String>{next.becauseGenre, next.matchedGenre, next.name};
       add(month, StoryBeat(
         name: 'Where next',
@@ -836,8 +896,8 @@ class StoryScript {
         key: next.name,
         // Their genre, then the listener's: the two are often not the same.
         tail: next.matchedGenre == next.becauseGenre
-            ? 'You have not played them yet, and they play the ${next.becauseGenre} you love.'
-            : 'You have not played them yet. They play ${next.matchedGenre}, '
+            ? 'They are not in your plays yet, and they play the ${next.becauseGenre} you love.'
+            : 'They are not in your plays yet. They play ${next.matchedGenre}, '
                 'close to the ${next.becauseGenre} you love.',
         figure: RouteFigure(way.toList()),
       ));
@@ -845,12 +905,11 @@ class StoryScript {
 
     final name = s.insights.persona.title;
     final style = StoryStyle.of(sum.period, sum.start);
-    final plain = style != StoryStyle.thread;
     return StoryScript(
       sum.period == RecapPeriod.year
           ? '${sum.start.year} blueprint'
           : sum.periodLabel,
-      plain ? [for (final b in beats) _plainBeat(b)] : beats,
+      beats,
       style: style,
       days: _days(sum.period, sum.start, rows),
       tempo: s.insights.avgBpm,
@@ -873,7 +932,8 @@ class StoryScript {
     );
   }
 
-  static void _yearOnly(void Function(RecapPeriod, StoryBeat) add,
+  static void _yearOnly(
+      void Function(RecapPeriod, StoryBeat, {String? into, String? note}) add,
       ListeningStory s, List<Map<String, dynamic>> rows) {
     const year = RecapPeriod.year;
     final byMonth = <int, List<Map<String, dynamic>>>{};
@@ -906,7 +966,7 @@ class StoryScript {
         anthems.add((
           month: m,
           song: top,
-          plays: byMonth[m]!.where((r) => r['track_id'] == top.id).length,
+          plays: top.plays,
         ));
       }
       final shown = anthems.skip(max(0, anthems.length - 7)).toList();
@@ -922,7 +982,7 @@ class StoryScript {
               plays: a.plays,
             ),
         ]),
-      ));
+      ), into: 'Month by month', note: '${_months[shown.last.month - 1]} anthem: ${shortTitle(shown.last.song.title)}');
     }
 
     final eras = s.insights.chapters;
@@ -937,7 +997,7 @@ class StoryScript {
           for (final c in eras.skip(max(0, eras.length - 5)))
             (label: '${c.label}: ${c.headline}', plays: c.plays),
         ]),
-      ));
+      ), into: 'Month by month', note: 'Biggest era: ${long.headline}, ${long.label}');
     }
 
     final weekday = s.summary.busiestWeekday;
@@ -955,28 +1015,20 @@ class StoryScript {
               plays: each[i],
             ),
         ]),
-      ));
+      ), into: 'Loudest day', note: 'Favourite weekday: $weekday, ${count(each.reduce(max), 'song')}');
     }
 
-    ({StorySong song, DateTime at})? late;
-    for (final r in rows) {
-      final at = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int? ?? 0);
-      if (at.hour >= 5) continue;
-      if (late == null ||
-          at.hour * 60 + at.minute > late.at.hour * 60 + late.at.minute) {
-        late = (song: ListeningStory.songOf(r), at: at);
-      }
-    }
+    final late = latestNight(rows);
     if (late != null) {
       final h = late.at.hour % 12 == 0 ? 12 : late.at.hour % 12;
       add(year, StoryBeat(
         name: 'Latest night',
-        lead: 'The latest you stayed up with it was',
+        lead: 'Your latest night ran on until',
         key: '$h:${late.at.minute.toString().padLeft(2, '0')} am',
         tail: '${_months[late.at.month - 1]} ${late.at.day}, with '
             '${shortTitle(late.song.title)} by ${late.song.artist}.',
         figure: PluckFigure(late.song),
-      ));
+      ), into: 'Your hours', note: 'Latest night: until $h:${late.at.minute.toString().padLeft(2, '0')} am, ${shortTitle(late.song.title)}');
     }
 
     final mark = const [10000, 5000, 2500, 1000, 500, 250, 100, 50]
@@ -990,23 +1042,7 @@ class StoryScript {
         key: shortTitle(song.title),
         tail: '${song.artist}. You probably did not notice. The thread did.',
         figure: PluckFigure(song),
-      ));
-    }
-
-    if (s.topSongs.length >= 3) {
-      add(year, StoryBeat(
-        name: 'The record',
-        lead: 'If this year were a record, side one would be',
-        key: 'these ${s.topSongs.length}',
-        tail: 'The songs this year will sound like, years from now.',
-        figure: BarsFigure([
-          for (final t in s.topSongs.take(5))
-            (
-              label: shortTitle(t.title),
-              plays: rows.where((r) => r['track_id'] == t.id).length,
-            ),
-        ]),
-      ));
+      ), into: 'First song', note: 'Song number ${thousands(mark)}: ${shortTitle(song.title)}');
     }
   }
 }

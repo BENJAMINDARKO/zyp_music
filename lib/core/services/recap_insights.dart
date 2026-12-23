@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../utils/normalise.dart' as names;
 import 'listening_summary.dart';
 
 /// What the curated artist list knows about one artist.
@@ -7,6 +8,84 @@ typedef ArtistFacts = ({String? country, List<String> genres});
 
 /// Looks an artist up in the curated list by name; null when unknown.
 typedef ArtistLookup = ArtistFacts? Function(String artist);
+
+/// Gives every act and genre one name, so that "Burna Boy" and "Burna Boy, Ed
+/// Sheeran", or "Hip-Hop" and "hip hop", are counted together.
+class PlayTidier {
+  final ArtistLookup lookup;
+
+  /// Whether a tag is a genre at all. Songs were once saved with their album's
+  /// name for a genre; such a play takes its artist's genre instead.
+  final bool Function(String tag)? isGenre;
+  PlayTidier(this.lookup, {this.isGenre});
+
+  final _acts = <String, String>{};
+  final _actNames = <String, String>{};
+  final _genreNames = <String, String>{};
+
+  /// Who [credit] counts for: the whole credit when it is one act ("Earth,
+  /// Wind & Fire"), otherwise the first artist.
+  String act(String credit) => _acts.putIfAbsent(credit, () {
+        if (names.isPlaceholderArtist(credit)) return 'Unknown';
+        final whole = names.channelArtist(credit);
+        final lead = names.leadArtist(whole);
+        final one = lead != whole && lookup(lead) == null && lookup(whole) != null;
+        final name = one ? whole : lead;
+        final key = names.artistKey(name);
+        return key.isEmpty ? name : _actNames.putIfAbsent(key, () => name);
+      });
+
+  String genre(String g) => _genreNames.putIfAbsent(
+      g.toLowerCase().replaceAll(RegExp(r'[\s\-_/]+'), ''), () => g);
+
+  bool _real(String g) =>
+      g.isNotEmpty && g.toLowerCase() != 'unknown' && (isGenre?.call(g) ?? true);
+
+  final _mainGenres = <String, String>{};
+  String _mainGenre(String artist) => _mainGenres.putIfAbsent(
+      artist, () => lookup(artist)?.genres.firstOrNull ?? 'Unknown');
+
+  bool _outdated(Map<String, dynamic> r) {
+    final now = lookup(r['artist_name'] as String)?.genres ?? const <String>[];
+    return now.isNotEmpty && !now.map(genre).contains(r['primary_genre']);
+  }
+
+  /// [tag] under one spelling, or 'Unknown' when it isn't a genre.
+  String genreIn(Object? tag) {
+    final g = ((tag as String?) ?? '').trim();
+    return _real(g) ? genre(g) : 'Unknown';
+  }
+
+  List<Map<String, dynamic>> rows(Iterable<Map<String, dynamic>> rows) {
+    final out = [
+      for (final r in rows)
+        {
+          ...r,
+          'artist_name': act((r['artist_name'] as String?) ?? ''),
+          'primary_genre': genreIn(r['primary_genre']),
+        },
+    ];
+    // A play without an artist takes it from another play of the same song.
+    final named = <Object?, String>{
+      for (final r in out)
+        if (r['artist_name'] != 'Unknown' && r['artist_name'] != '')
+          r['track_id']: r['artist_name'] as String,
+    };
+    for (final r in out) {
+      if (r['artist_name'] == 'Unknown') {
+        r['artist_name'] = named[r['track_id']] ?? 'Unknown';
+      }
+      // An imported play only has its artist's genre as it was at the import.
+      if (isGenre != null && r['imported'] == true && _outdated(r)) {
+        r['primary_genre'] = 'Unknown';
+      }
+      if (isGenre != null && r['primary_genre'] == 'Unknown') {
+        r['primary_genre'] = genre(_mainGenre(r['artist_name'] as String));
+      }
+    }
+    return out;
+  }
+}
 
 /// Direct neighbours of a genre in the genre graph, with similarity 0..1.
 typedef NeighborLookup = Map<String, double> Function(String genre);
@@ -70,6 +149,10 @@ class RecapInsights {
   final Persona persona;
   final List<ArtistSuggestion> suggestions;
 
+  /// The artist closest in genre to the ones played most, with no song of
+  /// their own played: what they share, and with whom.
+  final ({String name, String genre, String like, int plays})? closest;
+
   /// Average measured tempo and energy (0..1); null when nothing was measured.
   final double? avgBpm;
   final double? avgEnergy;
@@ -95,6 +178,7 @@ class RecapInsights {
     required this.chapters,
     required this.persona,
     required this.suggestions,
+    required this.closest,
     required this.avgBpm,
     required this.avgEnergy,
     required this.dayEnergy,
@@ -104,17 +188,62 @@ class RecapInsights {
   });
 
   static const countryNames = {
-    'GH': 'Ghana', 'NG': 'Nigeria', 'KE': 'Kenya', 'ZA': 'South Africa',
-    'TZ': 'Tanzania', 'UG': 'Uganda', 'ZM': 'Zambia', 'ZW': 'Zimbabwe',
-    'CI': "Côte d'Ivoire", 'CM': 'Cameroon', 'SN': 'Senegal', 'CD': 'DR Congo',
-    'ML': 'Mali', 'BJ': 'Benin', 'TG': 'Togo', 'ET': 'Ethiopia', 'RW': 'Rwanda',
-    'MW': 'Malawi', 'AO': 'Angola', 'MZ': 'Mozambique', 'EG': 'Egypt',
-    'MA': 'Morocco', 'US': 'the United States', 'GB': 'the United Kingdom',
-    'CA': 'Canada', 'JM': 'Jamaica', 'TT': 'Trinidad and Tobago',
-    'FR': 'France', 'DE': 'Germany', 'ES': 'Spain', 'IT': 'Italy',
-    'NL': 'the Netherlands', 'SE': 'Sweden', 'IE': 'Ireland', 'BR': 'Brazil',
-    'CO': 'Colombia', 'PR': 'Puerto Rico', 'MX': 'Mexico', 'AR': 'Argentina',
-    'IN': 'India', 'JP': 'Japan', 'KR': 'South Korea', 'AU': 'Australia',
+    'AD': 'Andorra', 'AE': 'the United Arab Emirates', 'AF': 'Afghanistan',
+    'AG': 'Antigua and Barbuda', 'AL': 'Albania', 'AM': 'Armenia',
+    'AO': 'Angola', 'AR': 'Argentina', 'AT': 'Austria', 'AU': 'Australia',
+    'AW': 'Aruba', 'AZ': 'Azerbaijan', 'BA': 'Bosnia and Herzegovina',
+    'BB': 'Barbados', 'BD': 'Bangladesh', 'BE': 'Belgium', 'BF': 'Burkina Faso',
+    'BG': 'Bulgaria', 'BH': 'Bahrain', 'BI': 'Burundi', 'BJ': 'Benin',
+    'BM': 'Bermuda', 'BN': 'Brunei', 'BO': 'Bolivia', 'BR': 'Brazil',
+    'BS': 'the Bahamas', 'BT': 'Bhutan', 'BW': 'Botswana', 'BY': 'Belarus',
+    'BZ': 'Belize', 'CA': 'Canada', 'CD': 'DR Congo',
+    'CF': 'the Central African Republic', 'CG': 'the Republic of the Congo',
+    'CH': 'Switzerland', 'CI': "Côte d'Ivoire", 'CL': 'Chile', 'CM': 'Cameroon',
+    'CN': 'China', 'CO': 'Colombia', 'CR': 'Costa Rica', 'CU': 'Cuba',
+    'CV': 'Cape Verde', 'CW': 'Curaçao', 'CY': 'Cyprus', 'CZ': 'Czechia',
+    'DE': 'Germany', 'DJ': 'Djibouti', 'DK': 'Denmark', 'DM': 'Dominica',
+    'DO': 'the Dominican Republic', 'DZ': 'Algeria', 'EC': 'Ecuador',
+    'EE': 'Estonia', 'EG': 'Egypt', 'ER': 'Eritrea', 'ES': 'Spain',
+    'ET': 'Ethiopia', 'FI': 'Finland', 'FJ': 'Fiji', 'FO': 'the Faroe Islands',
+    'FR': 'France', 'GA': 'Gabon', 'GB': 'the United Kingdom', 'GD': 'Grenada',
+    'GE': 'Georgia', 'GF': 'French Guiana', 'GH': 'Ghana', 'GL': 'Greenland',
+    'GM': 'Gambia', 'GN': 'Guinea', 'GP': 'Guadeloupe',
+    'GQ': 'Equatorial Guinea', 'GR': 'Greece', 'GT': 'Guatemala',
+    'GW': 'Guinea-Bissau', 'GY': 'Guyana', 'HK': 'Hong Kong', 'HN': 'Honduras',
+    'HR': 'Croatia', 'HT': 'Haiti', 'HU': 'Hungary', 'ID': 'Indonesia',
+    'IE': 'Ireland', 'IL': 'Israel', 'IN': 'India', 'IQ': 'Iraq', 'IR': 'Iran',
+    'IS': 'Iceland', 'IT': 'Italy', 'JM': 'Jamaica', 'JO': 'Jordan',
+    'JP': 'Japan', 'KE': 'Kenya', 'KG': 'Kyrgyzstan', 'KH': 'Cambodia',
+    'KM': 'the Comoros', 'KN': 'Saint Kitts and Nevis', 'KP': 'North Korea',
+    'KR': 'South Korea', 'KW': 'Kuwait', 'KZ': 'Kazakhstan', 'LA': 'Laos',
+    'LB': 'Lebanon', 'LC': 'Saint Lucia', 'LI': 'Liechtenstein',
+    'LK': 'Sri Lanka', 'LR': 'Liberia', 'LS': 'Lesotho', 'LT': 'Lithuania',
+    'LU': 'Luxembourg', 'LV': 'Latvia', 'LY': 'Libya', 'MA': 'Morocco',
+    'MC': 'Monaco', 'MD': 'Moldova', 'ME': 'Montenegro', 'MG': 'Madagascar',
+    'MK': 'North Macedonia', 'ML': 'Mali', 'MM': 'Myanmar', 'MN': 'Mongolia',
+    'MQ': 'Martinique', 'MR': 'Mauritania', 'MT': 'Malta', 'MU': 'Mauritius',
+    'MV': 'the Maldives', 'MW': 'Malawi', 'MX': 'Mexico', 'MY': 'Malaysia',
+    'MZ': 'Mozambique', 'NA': 'Namibia', 'NE': 'Niger', 'NG': 'Nigeria',
+    'NI': 'Nicaragua', 'NL': 'the Netherlands', 'NO': 'Norway', 'NP': 'Nepal',
+    'NZ': 'New Zealand', 'OM': 'Oman', 'PA': 'Panama', 'PE': 'Peru',
+    'PF': 'French Polynesia', 'PG': 'Papua New Guinea', 'PH': 'the Philippines',
+    'PK': 'Pakistan', 'PL': 'Poland', 'PR': 'Puerto Rico', 'PS': 'Palestine',
+    'PT': 'Portugal', 'PY': 'Paraguay', 'QA': 'Qatar', 'RE': 'Réunion',
+    'RO': 'Romania', 'RS': 'Serbia', 'RU': 'Russia', 'RW': 'Rwanda',
+    'SA': 'Saudi Arabia', 'SB': 'the Solomon Islands', 'SC': 'Seychelles',
+    'SD': 'Sudan', 'SE': 'Sweden', 'SG': 'Singapore', 'SI': 'Slovenia',
+    'SK': 'Slovakia', 'SL': 'Sierra Leone', 'SM': 'San Marino', 'SN': 'Senegal',
+    'SO': 'Somalia', 'SR': 'Suriname', 'SS': 'South Sudan',
+    'ST': 'São Tomé and Príncipe', 'SV': 'El Salvador', 'SY': 'Syria',
+    'SZ': 'Eswatini', 'TD': 'Chad', 'TG': 'Togo', 'TH': 'Thailand',
+    'TJ': 'Tajikistan', 'TL': 'Timor-Leste', 'TM': 'Turkmenistan',
+    'TN': 'Tunisia', 'TO': 'Tonga', 'TR': 'Turkey', 'TT': 'Trinidad and Tobago',
+    'TW': 'Taiwan', 'TZ': 'Tanzania', 'UA': 'Ukraine', 'UG': 'Uganda',
+    'US': 'the United States', 'UY': 'Uruguay', 'UZ': 'Uzbekistan',
+    'VC': 'Saint Vincent and the Grenadines', 'VE': 'Venezuela',
+    'VI': 'the US Virgin Islands', 'VN': 'Vietnam', 'VU': 'Vanuatu',
+    'WS': 'Samoa', 'XK': 'Kosovo', 'YE': 'Yemen', 'ZA': 'South Africa',
+    'ZM': 'Zambia', 'ZW': 'Zimbabwe',
   };
 
   /// "Ghana", or null for codes that aren't a single country.
@@ -132,6 +261,11 @@ class RecapInsights {
   static String leadArtist(String artist) =>
       artist.split(_leadSplitter).first.trim();
 
+  /// What is known about the act credited as [credit]: the whole name when it
+  /// is one act ("Earth, Wind & Fire"), otherwise the first artist.
+  static ArtistFacts? factsOf(String credit, ArtistLookup lookup) =>
+      lookup(credit) ?? lookup(names.leadArtist(credit));
+
   static RecapInsights build({
     required List<Map<String, dynamic>> rows,
     required RecapPeriod period,
@@ -139,8 +273,10 @@ class RecapInsights {
     required NeighborLookup neighbors,
     required Iterable<({String name, String? country, List<String> genres})>
         curatedArtists,
+    bool Function(String tag)? isGenre,
     DateTime? now,
   }) {
+    rows = PlayTidier(artistLookup, isGenre: isGenre).rows(rows);
     final summary = ListeningSummary.compute(rows, period, now: now);
     final startMs = summary.start.millisecondsSinceEpoch;
     final endMs = summary.end.millisecondsSinceEpoch;
@@ -194,7 +330,7 @@ class RecapInsights {
     var withCountry = 0;
     final factsCache = <String, ArtistFacts?>{};
     ArtistFacts? facts(String artist) =>
-        factsCache.putIfAbsent(artist, () => artistLookup(leadArtist(artist)));
+        factsCache.putIfAbsent(artist, () => factsOf(artist, artistLookup));
     for (final r in inPeriod) {
       final artist = clean(r['artist_name']);
       if (!known(artist)) continue;
@@ -265,6 +401,12 @@ class RecapInsights {
             period == RecapPeriod.year ? 'primary_genre' : 'artist_name';
         final head = leader(rs, field);
         if (head.isEmpty) continue;
+        // Three songs of a sound don't make a month its era.
+        if (period == RecapPeriod.year &&
+            rs.length >= 10 &&
+            rs.where((r) => clean(r[field]) == head).length < 5) {
+          continue;
+        }
         final label = period == RecapPeriod.year
             ? _months[k - 1]
             : 'Week ${k + 1}';
@@ -301,9 +443,15 @@ class RecapInsights {
     final String roleLine;
     // A first recap has only new artists, so discovery needs some depth too.
     final hasHistory = firstEver.values.any((t) => t < startMs);
-    if (families.length >= 4) {
+    // A family counts once it is a real part of the listening.
+    final knownPlays = genreCounts.values.fold<int>(0, (n, v) => n + v);
+    final crossed = families
+        .where((f) =>
+            f.fold<int>(0, (n, g) => n + genreCounts[g]!) * 20 >= knownPlays)
+        .length;
+    if (crossed >= 4) {
       role = 'Wanderer';
-      roleLine = 'You crossed ${families.length} sound families.';
+      roleLine = 'You crossed $crossed sound families.';
     } else if (hasHistory && newShare >= 0.4) {
       role = 'Explorer';
       roleLine =
@@ -352,13 +500,86 @@ class RecapInsights {
       reach[g.key] = m;
     }
     final played = <String>{
-      for (final r in rows) leadArtist(clean(r['artist_name'])).toLowerCase(),
+      for (final r in rows) ...[
+        names.artistKey(clean(r['artist_name'])),
+        // "Patapaa – One Corner", put up by someone else.
+        if (RegExp(r'^(.+?)\s+[-–—]\s+\S').firstMatch(clean(r['title']))
+            case final m?)
+          names.artistKey(names.leadArtist(m[1])),
+      ],
     };
+    // Two letters swapped is the same name: "Jay Bhad", "Jay Bahd".
+    String letters(String key) => (key.split('')..sort()).join();
+    final playedLetters = {
+      for (final k in played)
+        if (k.length >= 6) letters(k),
+    };
+    bool isPlayed(String key) =>
+        played.contains(key) ||
+        key.length >= 6 && playedLetters.contains(letters(key));
+
+    final heardAsGuest = {
+      for (final r in rows)
+        for (final g
+            in names.guestArtists(clean(r['author']), clean(r['title'])))
+          names.artistKey(g),
+    };
+
+    // ── Closest in genre to the artists played most ─────────────────────
+    final artistPlays = <String, int>{};
+    for (final r in inPeriod) {
+      final a = clean(r['artist_name']);
+      if (known(a)) artistPlays[a] = (artistPlays[a] ?? 0) + 1;
+    }
+    final favourites = [
+      for (final e in (artistPlays.entries.toList()
+            ..sort((a, b) => b.value.compareTo(a.value)))
+          .take(10))
+        (name: e.key, plays: e.value, genres: facts(e.key)?.genres ?? const <String>[]),
+    ];
+    ({String name, String genre, String like, int plays})? closest;
+    var closestScore = 0.0;
+    final topGenre = genres.firstOrNull?.key;
+    for (final a in curatedArtists) {
+      // The first genre is what an artist mainly makes.
+      if (topGenre == null || a.genres.firstOrNull != topGenre) continue;
+      final key = names.artistKey(a.name);
+      if (isPlayed(key)) continue;
+      var score = 0.0, best = 0.0;
+      ({String name, int plays, List<String> genres})? like;
+      for (final f in favourites) {
+        if (!f.genres.contains(topGenre)) continue;
+        final shared = f.genres.toSet().intersection(a.genres.toSet()).length;
+        final part = f.plays *
+            shared /
+            f.genres.toSet().union(a.genres.toSet()).length *
+            (f.genres.first == topGenre ? 1 : 0.5) *
+            // The same scene, and most likely the same language.
+            (a.country != null && a.country == facts(f.name)?.country ? 2 : 1);
+        score += part;
+        if (part > best) {
+          best = part;
+          like = f;
+        }
+      }
+      // Already heard as a guest: a small push, never the reason.
+      if (heardAsGuest.contains(key)) score *= 1.15;
+      if (like != null && score > closestScore) {
+        closestScore = score;
+        closest = (
+          name: a.name,
+          genre: topGenre,
+          like: like.name,
+          plays: like.plays,
+        );
+      }
+    }
     final countryTotal = max(1, withCountry);
     final suggestions = <ArtistSuggestion>[];
     if (totalGenrePlays > 0) {
       for (final a in curatedArtists) {
-        if (played.contains(a.name.toLowerCase())) continue;
+        final key = names.artistKey(a.name);
+        if (isPlayed(key) || heardAsGuest.contains(key)) continue;
         // Affinity: how well the artist covers each of your genres, weighted
         // by how much you play them, so artists spanning your mix rank first.
         var affinity = 0.0;
@@ -428,7 +649,10 @@ class RecapInsights {
       return h >= 18 || h < 6;
     }
 
-    final avgBpm = avg(measured.map((r) => num0(r['bpm'])!));
+    // A few measured songs can't speak for the whole period.
+    final avgBpm = measured.length * 5 < inPeriod.length
+        ? null
+        : avg(measured.map((r) => num0(r['bpm'])!));
     final avgEnergy = avg(measured.map((r) => num0(r['energy_level']) ?? 0.5));
     final dayE = avg(measured
         .where((r) => !isNight(r))
@@ -439,6 +663,7 @@ class RecapInsights {
     Map<String, dynamic>? peakSong, calmSong;
     for (final r in measured) {
       final e = num0(r['energy_level']) ?? 0.5;
+      if (e <= 0) continue; // a reading that failed
       if (peakSong == null || e > (num0(peakSong['energy_level']) ?? 0)) {
         peakSong = r;
       }
@@ -460,6 +685,7 @@ class RecapInsights {
       chapters: chapters,
       persona: persona,
       suggestions: suggestions.take(25).toList(),
+      closest: closest,
       avgBpm: avgBpm,
       avgEnergy: avgEnergy,
       dayEnergy: measured.any((r) => !isNight(r)) ? dayE : null,

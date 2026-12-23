@@ -19,6 +19,11 @@ class GenreEnrichmentService {
   /// `artists_matrix.json`. Keys are normalised artist names.
   Map<String, Map<String, dynamic>> _artistsMatrix = {};
 
+  /// Home countries by artist key, where the matrix has a region
+  /// ("FR-EU") or the wrong country. For the stats only: the Auto DJ scores
+  /// with the matrix's own codes.
+  Map<String, String> _homeCountries = {};
+
   /// Keys in [_artistsMatrix] that were learned on this device.
   final Set<String> _learnedKeys = <String>{};
 
@@ -30,6 +35,8 @@ class GenreEnrichmentService {
   /// bundled artists are never shadowed out by a stale CDN file.
   /// Dynamic entries override bundled keys for the same artist.
   Future<void> initialize() async {
+    _unspacedKeys = null;
+    await _loadHomeCountries();
     try {
       Map<String, Map<String, dynamic>> bundledMatrix = {};
       try {
@@ -91,6 +98,75 @@ class GenreEnrichmentService {
   }
 
   GenreEnrichmentService({required PlaylistDatabase db}) : _db = db;
+
+  Future<void> _loadHomeCountries() async {
+    try {
+      final raw = await rootBundle
+          .loadString('assets/data/artist_home_countries.json');
+      _homeCountries = {
+        for (final e in (jsonDecode(raw) as Map<String, dynamic>).entries)
+          if (e.value is List)
+            for (final name in e.value as List) artistKey(name as String): e.key,
+      };
+    } catch (e) {
+      AppLogger.log('artist_home_countries.json failed to load: $e',
+          name: 'GenreEnrichmentService');
+    }
+  }
+
+  /// Countries looked up for the artists in the listening history. The sure
+  /// ones belong to the very artist who was heard, so they go first.
+  Map<String, String> _sureHomes = const {};
+  Map<String, String> _likelyHomes = const {};
+
+  void useHomes(
+      {required Map<String, String> sure, required Map<String, String> likely}) {
+    _sureHomes = sure;
+    _likelyHomes = likely;
+  }
+
+  /// The country the artist filed under [key] comes from; null when only a
+  /// region, or nothing, is known.
+  String? _homeOf(String key, {bool likely = true}) {
+    final c = _sureHomes[key] ??
+        _homeCountries[key] ??
+        (_artistsMatrix[key]?['country'] as String?)?.toUpperCase();
+    return c != null && c.length == 2 ? c : (likely ? _likelyHomes[key] : null);
+  }
+
+  /// The country [name] is surely from: on the list, or found by their id.
+  String? sureHome(String name) => _homeOf(artistKey(name), likely: false);
+
+  /// Artist keys by the same key without spaces, where only one has it.
+  Map<String, String> get _unspaced => _unspacedKeys ??= () {
+        final out = <String, String>{};
+        final twice = <String>{};
+        for (final k in {..._artistsMatrix.keys, ..._homeCountries.keys}) {
+          final short = k.replaceAll(' ', '');
+          if (out.putIfAbsent(short, () => k) != k) twice.add(short);
+        }
+        return out..removeWhere((k, _) => k.length < 4 || twice.contains(k));
+      }();
+  Map<String, String>? _unspacedKeys;
+
+  /// Home country and genres of the artist credited as [author], for the
+  /// stats. Null when nothing is known.
+  ({String? country, List<String> genres})? factsFor(String author) {
+    var key = _keyFor(Track(id: '', title: '', author: author));
+    if (key == null) return null;
+    if (!_artistsMatrix.containsKey(key) && !_homeCountries.containsKey(key)) {
+      // "JAY-Z" is filed as "Jay Z".
+      key = _unspaced[key.replaceAll(' ', '')] ?? key;
+    }
+    final country = _homeOf(key);
+    final genres = [
+      for (final g in (_artistsMatrix[key]?['genres'] as List?) ?? const [])
+        if ('$g'.isNotEmpty) '$g',
+    ];
+    return country == null && genres.isEmpty
+        ? null
+        : (country: country, genres: genres);
+  }
 
   /// Synchronous path used by the Auto DJ routing layer when the
   /// seed track has no genre tag on the wire. Returns the cached
@@ -190,6 +266,7 @@ class GenreEnrichmentService {
   /// Adds artists learned on this device. The built-in and synced lists
   /// always win; a newer answer replaces one learned before.
   void addLearned(Iterable<LearnedArtist> artists) {
+    _unspacedKeys = null;
     for (final a in artists) {
       final key = artistKey(a.name);
       if (key.isEmpty || isCurated(key)) continue;
@@ -209,7 +286,7 @@ class GenreEnrichmentService {
   /// specific key (CDN file out of sync).
   int get matrixSize => _artistsMatrix.length;
 
-  /// Every curated artist as (display name, country code, genres).
+  /// Every curated artist as (display name, home country, genres).
   Iterable<({String name, String? country, List<String> genres})>
       get curatedArtists sync* {
     for (final e in _artistsMatrix.entries) {
@@ -221,7 +298,7 @@ class GenreEnrichmentService {
       if (genres.isEmpty) continue;
       yield (
         name: (e.value['display_name'] as String?) ?? e.key,
-        country: (e.value['country'] as String?)?.toUpperCase(),
+        country: _homeOf(e.key),
         genres: genres,
       );
     }
@@ -351,7 +428,9 @@ class GenreEnrichmentService {
   String? _keyFor(Track t) {
     final whole = artistKey(t.author);
     if (whole.isEmpty) return null;
-    if (_artistsMatrix.containsKey(whole)) return whole;
+    if (_artistsMatrix.containsKey(whole) || _homeCountries.containsKey(whole)) {
+      return whole;
+    }
     final lead = artistKey(leadArtist(t.author));
     return lead.isEmpty ? whole : lead;
   }

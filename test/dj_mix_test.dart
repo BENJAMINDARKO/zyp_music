@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zyp_music/core/audio/beat_grid.dart';
 import 'package:zyp_music/core/audio/dj_effects.dart';
 import 'package:zyp_music/core/audio/drop_synth.dart';
@@ -390,6 +391,7 @@ void main() {
     var served = 0;
 
     setUp(() async {
+      SharedPreferences.setMockInitialValues({});
       served = 0;
       dir = await Directory.systemTemp.createTemp('zyp_measure');
       upstream = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

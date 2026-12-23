@@ -13,6 +13,7 @@ import '../screens/search_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/library_screen.dart';
 import '../widgets/bottom_player.dart';
+import '../widgets/guide_tour.dart';
 import '../widgets/measure_height.dart';
 
 class MainLayout extends StatefulWidget {
@@ -54,6 +55,34 @@ class _MainLayoutState extends State<MainLayout> {
         UpdateService.checkForUpdates(context);
         UpdateService.startPeriodicCheck(context);
       }
+    });
+  }
+
+  final _tabKeys = List.generate(4, (_) => GlobalKey());
+  final _settingsKey = GlobalKey();
+  bool _guideOffered = false;
+
+  /// Explains the tabs the first time they are on screen with nothing over
+  /// them.
+  void _offerGuide() {
+    if (_guideOffered) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_guideOffered || !mounted) return;
+      if (_settingsKey.currentContext == null) return;
+      _guideOffered = true;
+      Guide.offer(context, 'tabs', [
+        GuideStep(_tabKeys[0], 'Home',
+            'Songs, artists and charts picked from what you play and follow.'),
+        GuideStep(_tabKeys[1], 'Search',
+            'Find any song, album, artist or playlist.'),
+        GuideStep(_tabKeys[2], 'Music',
+            'New music and mixes to explore, sorted for you.'),
+        GuideStep(_tabKeys[3], 'Library',
+            'Your liked songs, playlists, downloads and listening stats.'),
+        GuideStep(_settingsKey, 'Settings',
+            'Set the sound quality for playing and for downloads, the '
+                'equalizer, and what shows on Home.'),
+      ]);
     });
   }
 
@@ -103,6 +132,10 @@ class _MainLayoutState extends State<MainLayout> {
     final isDesktop = MediaQuery.of(context).size.width >= 800;
     final bool hasPushedRoute = _navigatorKeys[_selectedIndex].currentState?.canPop() ?? false;
 
+    if (!isDesktop && (ModalRoute.of(context)?.isCurrent ?? false)) {
+      _offerGuide();
+    }
+
     return WillPopScope(
       onWillPop: () async {
         final navigator = _navigatorKeys[_selectedIndex].currentState;
@@ -143,6 +176,7 @@ class _MainLayoutState extends State<MainLayout> {
           ),
           actions: [
             IconButton(
+              key: _settingsKey,
               tooltip: 'Settings',
               icon: const Icon(PhosphorIconsRegular.gear),
               onPressed: () {
@@ -261,6 +295,7 @@ class _MainLayoutState extends State<MainLayout> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         AnimatedContainer(
+                          key: _tabKeys[index],
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOutCubic,
                           width: 56,

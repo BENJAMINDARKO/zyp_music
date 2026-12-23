@@ -462,8 +462,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     final listen = _openListen;
     if (listen == null) return;
     if (_duration > Duration.zero) listen.durationMs = _duration.inMilliseconds;
-    final counts =
-        listen.heardTo(pos, DateTime.now(), playing: _isPlaying);
+    final counts = listen.heardTo(pos, DateTime.now(),
+        playing: _isPlaying);
     // Saved now, so it is there even if the app is closed on this song.
     if (counts) unawaited(ListeningEventLog.instance.save(listen));
   }
@@ -1084,6 +1084,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _recentlyPlayed.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentlyPlayedKey);
+    _routingService?.chosenByListener([track]);
     setQueue([track]);
     await playTrack(track);
   }
@@ -1092,6 +1093,7 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     _recentlyPlayed.clear();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_recentlyPlayedKey);
+    _routingService?.chosenByListener(tracks);
     setQueue(tracks, startIndex: startIndex, playlistId: playlistId);
     if (tracks.isNotEmpty && startIndex >= 0 && startIndex < tracks.length) {
       await playTrack(tracks[startIndex]);
@@ -1157,7 +1159,8 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
     } else if (!_smartDj) {
       return;
     }
-    AppLogger.log('Restored Auto DJ ${_autoDJMode.label}, Smart DJ $_smartDj',
+    AppLogger.log(
+        'Restored Auto DJ ${_autoDJMode.label}, Smart DJ $_smartDj',
         name: 'PlayerProvider');
     notifyListeners();
   }
@@ -1391,6 +1394,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   double get playbackSpeed => _playbackSpeed;
+
+  /// The speed the song is really playing at. A DJ mix changes it to match
+  /// the beat, whatever the listener's own setting is.
+  double get heardSpeed => _mixer?.player.speed ?? _playbackSpeed;
 
   Future<void> setPlaybackSpeed(double speed) async {
     _playbackSpeed = speed.clamp(0.5, 2.0);
@@ -1723,10 +1730,10 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Backwards compatibility getters for older UI components
   AutoDJMode get autoDJMode => activeAutoDJMode;
 
-  /// What the player shows under its title, such as "Deep Cuts · Smart DJ".
+  /// What the player shows under its title, such as "Deep Cuts · DJ Mix".
   String get djLabel => [
         if (_autoDJMode != AutoDJMode.off) _autoDJMode.label,
-        if (_smartDj) 'Smart DJ',
+        if (_smartDj) 'DJ Mix',
       ].join(' \u00b7 ');
 
   /// Chooses what Auto DJ plays. With nothing loaded, a mode starts playing
@@ -2593,12 +2600,9 @@ class PlayerProvider extends ChangeNotifier with WidgetsBindingObserver {
         final normalized = await enrichment.readNormalized(track);
         if (normalized.isNotEmpty) {
           primaryGenre = normalized.first;
-        } else if (track.genre != null && track.genre!.isNotEmpty) {
-          // Secondary fallback: use the track's existing genre
-          // field if it happens to be populated (rare but
-          // possible — e.g. a track that arrived pre-tagged).
-          primaryGenre = track.genre!;
         }
+        // Never track.genre: on songs from YouTube's queue it is the album's
+        // name, or the genre of the song the queue grew from.
       } catch (e) {
         // Enrichment read failed; fall through to 'Unknown'.
         // Do not block ledger write on enrichment errors.

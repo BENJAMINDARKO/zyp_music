@@ -148,7 +148,7 @@ void main() {
     await settings.setStringSetting(StreamQuality.downloadKey, StreamQuality.low);
     await service.exportTracks([two]);
     await service.downloadTrack(one, 'list');
-    expect(repo.asked, [StreamQuality.asSet, StreamQuality.low, StreamQuality.low]);
+    expect(repo.asked, [StreamQuality.best, StreamQuality.low, StreamQuality.low]);
   });
 
   test('quality picks the closest stream', () {
