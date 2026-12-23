@@ -200,9 +200,12 @@ class YoutubeMusicWebResolver {
     return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
   }
 
+  static Future<bool> get isSignedIn async =>
+      (await _signInHeaders()).isNotEmpty;
+
   /// Cookie and authorization headers for the signed-in user, or nothing
   /// when no one is signed in.
-  Future<Map<String, String>> _signInHeaders() async {
+  static Future<Map<String, String>> _signInHeaders() async {
     try {
       final cookies = await AuthService().getStoredCookies();
       if (cookies.isEmpty) return const {};

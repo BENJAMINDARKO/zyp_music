@@ -111,7 +111,7 @@ class _MockDownloadProvider extends ChangeNotifier implements DownloadProvider {
 void main() {
   setUp(() {
     Hive.init('/tmp/zyp_test_hive_ps');
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({'guideOff': true});
   });
 
   tearDown(() {
@@ -194,6 +194,43 @@ void main() {
     await settle(tester);
     expect(sheet, findsNothing);
     expect(find.byKey(const Key('album-art')), findsOneWidget);
+  });
+
+  testWidgets('explains the player, and the lyrics once they are opened',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pumpWithTrack(tester, lyrics: '[00:00.00]One\n[00:05.00]Two');
+    expect(find.text('Auto DJ'), findsOneWidget);
+    expect(find.text('Karaoke'), findsNothing);
+    for (final next in [
+      'Lyrics', 'Queue', 'Equalizer', 'Vocal remover', 'More tools',
+      'Sound output',
+    ]) {
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text(next), findsOneWidget);
+    }
+    await tester.tap(find.text('Got it'));
+    await settle(tester);
+
+    await tapLyricsToggle(tester);
+    await settle(tester);
+    expect(find.text('Karaoke'), findsOneWidget);
+    for (final next in ['Extend lyrics', 'Pause scrolling', 'Lyrics timing']) {
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text(next), findsOneWidget);
+    }
+    await tester.tap(find.text('Got it'));
+    await settle(tester);
+
+    await tester.tap(find.byTooltip('Queue'));
+    await settle(tester);
+    await settle(tester);
+    expect(find.text('1 of 1'), findsOneWidget);
+    await tester.tap(find.text('Got it'));
+    await settle(tester);
+    expect(find.text('1 of 1'), findsNothing);
   });
 
   testWidgets('back closes the lyrics before the player', (tester) async {

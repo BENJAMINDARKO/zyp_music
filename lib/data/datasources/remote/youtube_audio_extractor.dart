@@ -263,6 +263,24 @@ class YoutubeAudioExtractor {
     }
   }
 
+  /// How many songs have been asked for in 256 kbps. Not every song has it, so
+  /// one without doesn't settle the matter.
+  int _premiumChecks = 0;
+
+  /// Only the signed-in client is offered 256 kbps, and only with Premium. The
+  /// guests are quicker, so it goes first only once that is known to be so.
+  Future<void> _checkPremium(String videoId, _CachedConfig config) async {
+    try {
+      if (!await YoutubeMusicWebResolver.isSignedIn) return;
+      final url =
+          await _tryMusicWeb(videoId, config, 'Any', StreamQuality.best);
+      final itag = url == null ? null : Uri.parse(url).queryParameters['itag'];
+      if (itag == '141' || itag == '774') StreamQuality.premium = true;
+    } catch (e) {
+      _log('could not check for 256 kbps: $e');
+    }
+  }
+
   /// Headers to send with every request to a stream URL from [source].
   /// The stream host checks them against the client that asked for the URL.
   Map<String, String> _streamHeaders(String? source) {
@@ -398,6 +416,16 @@ class YoutubeAudioExtractor {
     if (cached != null && !cached.isExpired) return cached.url;
 
     final config = await _ensureConfig();
+    if (qualityPref == StreamQuality.best) {
+      if (StreamQuality.premium) {
+        final url = await _tryMusicWeb(videoId, config, formatPref, qualityPref);
+        if (url != null) return url;
+      } else if (_premiumChecks < 3) {
+        _premiumChecks++;
+        // In the background: this song shouldn't wait for the answer.
+        unawaited(_checkPremium(videoId, config));
+      }
+    }
     for (final client in _clients) {
       if (client.key == _firstOlderClient) {
         final webUrl =

@@ -475,9 +475,6 @@ class DownloadService {
     int totalTracks, {
     bool isExport = false,
   }) async {
-    final file = File(savePath);
-    if (file.existsSync()) return; // Already exists
-
     final tmpPath = '$savePath.tmp';
     final tmpFile = File(tmpPath);
     if (tmpFile.existsSync()) tmpFile.deleteSync();

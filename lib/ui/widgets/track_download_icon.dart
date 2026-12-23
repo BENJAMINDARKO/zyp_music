@@ -19,14 +19,13 @@ import '../../presentation/providers/download_provider.dart';
 /// 3. If not cached, fire `downloadProvider.downloadTrack(...)` which
 ///    commits both the audio stream and the timed lyrics to the cache and
 ///    flips the cache state to `caching` in the same frame.
-/// 4. If already cached, the tap is ignored (per the spec's "you may choose
-///    to ignore the tap" allowance).
+/// 4. If already downloaded, there is nothing to tap.
 ///
 /// State machine (spec §2):
-/// - idle    -> not in Hive, not in SQLite, no active stream
+/// - idle    -> not in SQLite, no active stream
 ///              -> download outline icon
 /// - caching -> transient `_activeCaching` set -> CircularProgressIndicator
-/// - success -> in Hive AND `File.exists()`, **or** already in SQLite
+/// - success -> in SQLite
 ///              -> static checkmark
 ///
 /// The widget rebuilds on three signals:
@@ -88,24 +87,10 @@ class _TrackDownloadIconState extends State<TrackDownloadIcon> {
     super.dispose();
   }
 
-  /// Spec §5 dual-source check: a track is considered "already
-  /// satisfied" if it is in the Hive transient box OR in the SQLite
-  /// permanent library. The tap is a no-op in either case.
-  bool _isAlreadyDownloaded(HybridCacheService cache) {
-    if (cache.isCached(widget.track.id)) return true;
-    if (cache.isDownloadedInSqlite(widget.track.id)) return true;
-    return false;
-  }
-
   void _onTap() {
-    final cache = context.read<HybridCacheService>();
+    // A song that is only kept from listening can still be downloaded: that
+    // copy may be cleared, and downloads have a quality of their own.
     final downloadProvider = context.read<DownloadProvider>();
-
-    // Spec §1 + §5: bail out if the track is already in the Hive
-    // transient box or the SQLite permanent library.
-    if (_isAlreadyDownloaded(cache)) {
-      return;
-    }
     final playlistId = widget.playlistId ?? widget.track.id;
     downloadProvider.downloadTrack(widget.track, playlistId);
   }

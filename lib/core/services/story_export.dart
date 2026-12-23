@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../ui/motion/story_films.dart';
 import '../../ui/motion/thread_film.dart';
 // Only the second engine calls this, but it has to be in the app.
 // ignore: unused_import
@@ -126,7 +125,7 @@ class StoryExport {
 
   /// The slides at [which] as pictures; the ending is the last index.
   Future<List<String>> pictures(Iterable<int> which) async {
-    final film = storyFilmForFile(
+    final film = ThreadFilm.forFile(
         script: script, size: pictureSize, covers: covers, seed: seed);
     final dir = await _folder();
     final paths = <String>[];

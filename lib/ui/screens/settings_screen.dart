@@ -393,7 +393,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   static const _qualities = {
-    StreamQuality.best: 'Best (up to 256 kbps)',
+    StreamQuality.best: 'Best (256 kbps with YouTube Premium, else 130)',
     StreamQuality.normal: 'Normal (about 128 kbps)',
     StreamQuality.low: 'Low (about 48 kbps)',
   };
@@ -421,8 +421,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             children: [
               SettingRow(
                 title: 'Audio quality',
-                subtitle: 'For songs you play from now on. Higher uses more '
-                    'data. Songs already loaded stay as they are.',
+                subtitle: 'From the next song you start. Higher uses more '
+                    'data. Songs saved at a lower quality are fetched again.',
                 right: SettingSelectPill(
                   value: _shortQualities[provider.playbackQuality]!,
                   onTap: () => _pick(
@@ -497,7 +497,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           title: 'Downloads',
           child: SettingRow(
             title: 'Download quality',
-            subtitle: 'For songs you download or export from now on.',
+            subtitle: 'For songs you download or export from now on. '
+                'Songs you already downloaded stay as they are.',
             right: SettingSelectPill(
               value: _shortQualities[provider.downloadQuality]!,
               onTap: () => _pick(

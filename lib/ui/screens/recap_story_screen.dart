@@ -69,15 +69,10 @@ class _RecapStoryScreenState extends State<RecapStoryScreen> {
     _r = RecapInsights.build(
       rows: widget.rows,
       period: widget.period,
-      artistLookup: (artist) {
-        final m = enrichment
-            .readMatrixFor(Track(id: '', title: '', author: artist));
-        return m == null
-            ? null
-            : (country: m.country?.toUpperCase(), genres: m.allGenres);
-      },
+      artistLookup: enrichment.factsFor,
       neighbors: (g) => graph.neighborsOf(g),
       curatedArtists: enrichment.curatedArtists,
+      isGenre: graph.isGenre,
     );
     _pages = _buildPages();
   }

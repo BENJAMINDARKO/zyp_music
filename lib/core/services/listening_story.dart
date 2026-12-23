@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'listening_event_log.dart';
 import 'listening_summary.dart';
+import 'genre_families.dart';
 import 'recap_insights.dart';
 
 /// A song the story can show and play.
@@ -14,6 +15,9 @@ class StorySong {
   final String? genre;
   final double? bpm;
   final double? energy;
+
+  /// Times played among the songs it was picked from; 0 when not counted.
+  final int plays;
   const StorySong({
     required this.id,
     required this.title,
@@ -23,6 +27,7 @@ class StorySong {
     this.genre,
     this.bpm,
     this.energy,
+    this.plays = 0,
   });
 }
 
@@ -70,6 +75,10 @@ class SkyDay {
   final String? heatwaveArtist;
   const SkyDay(this.day, this.sky, this.plays, this.energy, this.bpm,
       this.artists, this.heatwaveArtist);
+
+  /// Songs were played, but none has had its sound measured.
+  bool get unmeasured =>
+      plays > 0 && sky == Sky.mild && energy == null && bpm == null;
 }
 
 class WeatherChapter {
@@ -110,7 +119,7 @@ class ClockChapter {
 
 // ── Garden ───────────────────────────────────────────────────────────────
 
-enum Growth { sprout, growing, steady, wilting }
+enum Growth { sprout, growing, steady, fading, wilting }
 
 class Plant {
   final String artist;
@@ -150,21 +159,28 @@ class GardenChapter {
 class Stamp {
   final String code;
   final String country;
-  final String? genre;
   final String firstArtist;
+  final String topArtist; // most played
   final DateTime firstHeard;
   final int plays;
   final bool isNew; // first heard in the period
-  const Stamp(this.code, this.country, this.genre, this.firstArtist,
+  const Stamp(this.code, this.country, this.firstArtist, this.topArtist,
       this.firstHeard, this.plays, this.isNew);
 }
 
 class PassportChapter {
-  final List<Stamp> stamps; // in the order they were first heard
-  final int genres;
+  final List<Stamp> stamps; // everything on record, by when first heard
+  final int unplaced; // plays by artists whose country isn't known
   final ArtistSuggestion? nextBorder;
   final StorySong? song;
-  const PassportChapter(this.stamps, this.genres, this.nextBorder, this.song);
+  const PassportChapter(
+      this.stamps, this.unplaced, this.nextBorder, this.song);
+
+  /// The same stamps, most played first.
+  List<Stamp> get byPlays =>
+      [...stamps]..sort((a, b) => b.plays.compareTo(a.plays));
+
+  int get placed => stamps.fold(0, (n, s) => n + s.plays);
 }
 
 // ── You and the DJ ───────────────────────────────────────────────────────
@@ -180,7 +196,11 @@ class DjChapter {
   final List<({String artist, String outcome})> introductions;
   final String? lesson;
   final StorySong? song;
+
+  /// When the counting began, if that was after the period did.
+  final DateTime? since;
   const DjChapter({
+    this.since,
     required this.yourPicks,
     required this.autoPicks,
     required this.smartPicks,
@@ -214,7 +234,11 @@ class Ritual {
 
 class RitualsChapter {
   final List<Ritual> rituals;
-  const RitualsChapter(this.rituals);
+
+  /// When most of the last eight weeks' plays were ("weekday afternoons"),
+  /// said when no sound has a time of its own.
+  final ({String when, int plays, int of})? busiest;
+  const RitualsChapter(this.rituals, {this.busiest});
 }
 
 // ── Keepers and passers ─────────────────────────────────────────────────
@@ -244,11 +268,15 @@ class Shift {
   final double then;
   final double now;
   final String unit; // '%', 'bpm', '/wk'
-  const Shift(this.label, this.then, this.now, this.unit);
+
+  /// What it compares, when not the chapter's own two dates.
+  final String? note;
+  const Shift(this.label, this.then, this.now, this.unit, {this.note});
   double get change => now - then;
 }
 
 class ThenNowChapter {
+  final int days; // how long each side is
   final String thenLabel; // "Sep"
   final String nowLabel; // "this month"
   final List<Shift> genres; // shares of the genres that moved most
@@ -259,6 +287,7 @@ class ThenNowChapter {
   final String headline;
   final StorySong? song;
   const ThenNowChapter({
+    required this.days,
     required this.thenLabel,
     required this.nowLabel,
     required this.genres,
@@ -291,7 +320,11 @@ class ListeningStory {
   /// from one person to the next.
   final int seed;
 
+  /// Every play on record, oldest first, each under the act it counts for.
+  final List<Map<String, dynamic>> plays;
+
   const ListeningStory._({
+    required this.plays,
     required this.summary,
     required this.insights,
     required this.mood,
@@ -306,6 +339,10 @@ class ListeningStory {
     required this.thenNow,
     required this.seed,
   });
+
+  /// The most played songs of [artist], as named in the garden.
+  List<StorySong> songsBy(String artist, {int take = 10}) =>
+      topOf(plays.where((r) => _clean(r['artist_name']) == artist), take: take);
 
   static const _dayMs = 86400000;
   static const _months = [
@@ -324,6 +361,12 @@ class ListeningStory {
   static double? _energy(Map<String, dynamic> r) =>
       _bpm(r) == null ? null : (r['energy_level'] as num?)?.toDouble();
 
+  /// Average tempo of [rs], when enough of them were measured to say.
+  static double? _tempo(List<Map<String, dynamic>> rs) =>
+      rs.where((r) => _bpm(r) != null).length * 5 < rs.length
+          ? null
+          : _avg(rs.map(_bpm));
+
   static double? _avg(Iterable<double?> xs) {
     final v = xs.whereType<double>().toList();
     return v.isEmpty ? null : v.reduce((a, b) => a + b) / v.length;
@@ -340,7 +383,20 @@ class ListeningStory {
         .key;
   }
 
-  static StorySong songOf(Map<String, dynamic> r) {
+  /// The genre that stands for [xs]: the most common one of the biggest
+  /// family, so Ghanaian and Nigerian Afrobeats don't lose to a smaller genre
+  /// for being counted apart.
+  static String? _sound(Iterable<String> xs) {
+    final families = <Object, List<String>>{};
+    for (final x in xs.where(_known)) {
+      (families[familiesOf([x]).firstOrNull ?? x] ??= []).add(x);
+    }
+    if (families.isEmpty) return null;
+    return _leader(
+        families.values.reduce((a, b) => b.length > a.length ? b : a));
+  }
+
+  static StorySong songOf(Map<String, dynamic> r, {int plays = 0}) {
     final title = _clean(r['title']);
     final author = _clean(r['author']);
     return StorySong(
@@ -353,6 +409,7 @@ class ListeningStory {
       genre: _known(_clean(r['primary_genre'])) ? _clean(r['primary_genre']) : null,
       bpm: _bpm(r),
       energy: _energy(r),
+      plays: plays,
     );
   }
 
@@ -360,23 +417,39 @@ class ListeningStory {
   static List<StorySong> topOf(Iterable<Map<String, dynamic>> rows,
       {int take = 5}) {
     final count = <String, int>{};
+    final last = <String, int>{};
+    final uploads = <String, Map<String, int>>{};
     final first = <String, Map<String, dynamic>>{};
+    final songOfId = ListeningSummary.songKeys(rows);
     for (final r in rows) {
       final id = _clean(r['track_id']);
       if (id.isEmpty) continue;
-      count[id] = (count[id] ?? 0) + 1;
+      final song = songOfId[r['track_id']]!;
+      count[song] = (count[song] ?? 0) + 1;
+      last[song] = max(last[song] ?? 0, r['timestamp'] as int? ?? 0);
+      (uploads[song] ??= {}).update(id, (n) => n + 1, ifAbsent: () => 1);
       // Keep the row that knows the most about the song.
       final had = first[id];
       if (had == null || (_bpm(had) == null && _bpm(r) != null)) first[id] = r;
     }
-    final ids = count.keys.toList()
-      ..sort((a, b) => count[b]!.compareTo(count[a]!));
-    return [for (final id in ids.take(take)) songOf(first[id]!)];
+    // Of two played as often, the one heard last comes first.
+    final songs = count.keys.toList()
+      ..sort((a, b) => count[a] != count[b]
+          ? count[b]!.compareTo(count[a]!)
+          : last[b]!.compareTo(last[a]!));
+    // Shown and played as the upload heard most.
+    Map<String, dynamic> best(String song) => first[uploads[song]!
+        .entries
+        .reduce((a, b) => b.value > a.value ? b : a)
+        .key]!;
+    return [
+      for (final s in songs.take(take)) songOf(best(s), plays: count[s]!),
+    ];
   }
 
   /// Joins the Smart DJ history with the newer, fuller listening log: plays
-  /// from before the log began come from the history, later ones from the
-  /// log's finished songs. [trackInfo] fills in genre, tempo and energy by
+  /// the log doesn't have come from the history, the others from the log's
+  /// finished songs. [trackInfo] fills in genre, tempo and energy by
   /// track id.
   static List<Map<String, dynamic>> mergePlays(
     List<Map<String, dynamic>> history,
@@ -385,9 +458,22 @@ class ListeningStory {
   ) {
     if (events.isEmpty) return history;
     final logStart = events.map((e) => e.startedAt).reduce(min);
+    final logged = <String, List<int>>{};
+    for (final e in events) {
+      (logged[e.trackId] ??= []).add(e.startedAt);
+    }
+    // A log restored from another phone can begin before this phone's did, so
+    // a later history row goes only when the log has that song around then.
+    bool inLog(Map<String, dynamic> r) {
+      final ts = r['timestamp'] as int? ?? 0;
+      return ts >= logStart &&
+          (logged[r['track_id']] ?? const [])
+              .any((t) => (t - ts).abs() <= _dayMs);
+    }
+
     return [
       for (final r in history)
-        if ((r['timestamp'] as int? ?? 0) < logStart) r,
+        if (!inLog(r)) r,
       for (final e in events)
         if (e.completed)
           {
@@ -408,6 +494,44 @@ class ListeningStory {
     ];
   }
 
+  /// [events] with a song that was left and picked up again as one listen: the
+  /// app logs it anew after a restart or when it is resumed, and the first part
+  /// would look like a skip.
+  static List<ListeningEvent> joinResumed(List<ListeningEvent> events) {
+    final out = <ListeningEvent>[];
+    for (final e in [...events]..sort((a, b) => a.startedAt.compareTo(b.startedAt))) {
+      final last = out.lastOrNull;
+      if (last == null ||
+          last.completed ||
+          last.trackId != e.trackId ||
+          e.startedAt - last.startedAt > _dayMs ~/ 2) {
+        out.add(e);
+        continue;
+      }
+      // Older versions logged how far into the song it was, not what was heard
+      // since, so a bigger number already holds the first part.
+      final heard = e.listenedMs >= last.listenedMs
+          ? e.listenedMs
+          : e.listenedMs + last.listenedMs;
+      final length = max(e.durationMs, last.durationMs);
+      out.last = ListeningEvent(
+        trackId: last.trackId,
+        title: last.title,
+        artist: last.artist,
+        thumbnailUrl: last.thumbnailUrl,
+        startedAt: last.startedAt,
+        listenedMs: length > 0 ? min(heard, length) : heard,
+        durationMs: length,
+        completed: e.completed,
+        source: last.source,
+        liveDj: last.liveDj,
+        lyrics: last.lyrics || e.lyrics,
+        karaoke: last.karaoke || e.karaoke,
+      );
+    }
+    return out;
+  }
+
   static ListeningStory build({
     required List<Map<String, dynamic>> plays,
     required List<ListeningEvent> events,
@@ -421,9 +545,28 @@ class ListeningStory {
     Set<String> likedArtists = const {},
     List<Map<String, dynamic>> downloads = const [],
     List<int> dislikedAt = const [],
+    bool Function(String tag)? isGenre,
     DateTime? now,
   }) {
     final at = now ?? DateTime.now();
+    final tidy = PlayTidier(artistLookup, isGenre: isGenre);
+    plays = tidy.rows(plays);
+    events = [
+      for (final e in joinResumed(events)) e.countedFor(tidy.act(e.artist ?? '')),
+    ];
+    List<Map<String, dynamic>> credited(List<Map<String, dynamic>> songs) => [
+          for (final s in songs) {...s, 'act': tidy.act(_clean(s['author']))},
+        ];
+    likedSongs = credited(likedSongs);
+    downloads = credited(downloads);
+    likedArtists = {for (final a in likedArtists) tidy.act(a)};
+    trackInfo = {
+      for (final e in trackInfo.entries)
+        e.key: {
+          ...e.value,
+          'primary_genre': tidy.genreIn(e.value['primary_genre']),
+        },
+    };
     final insights = RecapInsights.build(
       rows: plays,
       period: period,
@@ -460,6 +603,7 @@ class ListeningStory {
     ].join('|').codeUnits.fold<int>(17, (h, c) => (h * 31 + c) & 0x3fffffff);
 
     return ListeningStory._(
+      plays: sorted,
       summary: summary,
       insights: insights,
       mood: mood,
@@ -469,7 +613,8 @@ class ListeningStory {
       garden: _garden(sorted, at, likedSongs, likedArtists, downloads,
           dislikedAt.where((t) => t >= startMs).length),
       passport: _passport(sorted, insights, artistLookup, startMs),
-      dj: _dj(periodEvents, events, trackInfo, likedSongs, downloads),
+      dj: _dj(periodEvents, events, sorted, trackInfo, likedSongs, downloads,
+          startMs),
       rituals: _rituals(sorted, events, at),
       keepers: _keepers(periodEvents, events, sorted, likedSongs, at),
       thenNow: _thenNow(sorted, events, at),
@@ -486,11 +631,23 @@ class ListeningStory {
       final d = DateTime.fromMillisecondsSinceEpoch(r['timestamp'] as int);
       byDay.putIfAbsent(DateTime(d.year, d.month, d.day), () => []).add(r);
     }
+    final measured = rows.where((r) => _bpm(r) != null).toList();
+    final usualEnergy = measured.length < 30 ? null : _avg(measured.map(_energy));
+    final usualBpm = measured.length < 30 ? null : _avg(measured.map(_bpm));
     SkyDay dayOf(DateTime day) {
       final rs = byDay[day] ?? const [];
       if (rs.isEmpty) return SkyDay(day, Sky.quiet, 0, null, null, 0, null);
-      final energy = _avg(rs.map(_energy));
-      final bpm = _avg(rs.map(_bpm));
+      // A song or two can't speak for a whole day.
+      final read = rs.where((r) => _bpm(r) != null).length;
+      final enough = read >= min(3, rs.length) && read * 4 >= rs.length;
+      final energy = enough ? _avg(rs.map(_energy)) : null;
+      final bpm = enough ? _avg(rs.map(_bpm)) : null;
+      // How far from the listener's usual sound. A day of many songs averages
+      // out near the middle, so against fixed marks every day would be mild.
+      final lift = read >= 5 && usualEnergy != null && energy != null
+          ? energy - usualEnergy
+          : 0.0;
+      final pace = read >= 5 && usualBpm != null && bpm != null ? bpm - usualBpm : 0.0;
       final artists = <String, int>{};
       for (final r in rs) {
         final a = _clean(r['artist_name']);
@@ -502,14 +659,17 @@ class ListeningStory {
       final Sky sky;
       if (top != null && top.value >= 6 && top.value / rs.length >= 0.5) {
         sky = Sky.heatwave;
-      } else if ((energy ?? 0) >= 0.7 && (bpm ?? 0) >= 120) {
+      } else if ((energy ?? 0) >= 0.7 && (bpm ?? 0) >= 120 ||
+          lift >= 0.06 && pace >= 6) {
         sky = Sky.storm;
-      } else if ((energy ?? 0) >= 0.6) {
+      } else if ((energy ?? 0) >= 0.6 || lift >= 0.06) {
         sky = Sky.sunny;
-      } else if ((bpm ?? 0) >= 118) {
+      } else if ((bpm ?? 0) >= 118 || pace >= 6) {
         sky = Sky.windy;
       } else if ((energy != null && energy < 0.4) ||
-          (bpm != null && bpm < 95)) {
+          (bpm != null && bpm < 95) ||
+          lift <= -0.06 ||
+          pace <= -6) {
         sky = Sky.cloudy;
       } else {
         sky = Sky.mild;
@@ -524,23 +684,41 @@ class ListeningStory {
     ];
 
     // Forecast: how tomorrow's weekday has sounded before.
-    final tomorrow = today.add(const Duration(days: 1));
-    final same = [
-      for (final e in byDay.entries)
-        if (e.key.weekday == tomorrow.weekday) dayOf(e.key),
-    ];
+    // The last eight of them since the record began, silent ones too.
+    final tomorrow = DateTime(today.year, today.month, today.day + 1);
+    final firstDay = byDay.isEmpty
+        ? today
+        : byDay.keys.reduce((a, b) => b.isBefore(a) ? b : a);
+    final same = <SkyDay>[];
+    for (var w = 1; w <= 8; w++) {
+      final d = DateTime(tomorrow.year, tomorrow.month, tomorrow.day - 7 * w);
+      if (d.isBefore(firstDay)) break;
+      same.add(dayOf(d));
+    }
     final weekday = ListeningSummary.weekdayNames[tomorrow.weekday - 1];
     String forecast;
     if (same.isEmpty) {
       forecast = 'No ${weekday}s on record yet, so tomorrow is open sky.';
     } else {
-      final sky = _leaderSky(same.map((d) => d.sky));
-      final plays = same.map((d) => d.plays).reduce((a, b) => a + b) ~/
-          same.length;
-      forecast = sky == Sky.quiet
-          ? '${weekday}s are usually quiet for you.'
-          : 'Tomorrow is $weekday: usually ${sky.word.toLowerCase()} '
-              '(${sky.meaning}), around $plays songs.';
+      final heard = same.where((d) => d.plays > 0).toList();
+      if (heard.length * 2 <= same.length) {
+        forecast = '${weekday}s are usually quiet for you.';
+      } else {
+        // The middle one, which a single huge day can't pull up.
+        final counts = [for (final d in heard) d.plays]..sort();
+        final plays = counts[counts.length ~/ 2];
+        final songs = 'around $plays song${plays == 1 ? '' : 's'}';
+        // "Usually" takes a few days that agree.
+        final read = heard.where((d) => !d.unmeasured).map((d) => d.sky).toList();
+        final sky = read.isEmpty ? null : _leaderSky(read);
+        if (sky == null || read.length < 3 ||
+            read.where((s) => s == sky).length * 2 <= read.length) {
+          forecast = 'Tomorrow is $weekday: usually $songs.';
+        } else {
+          forecast = 'Tomorrow is $weekday: usually ${sky.word.toLowerCase()} '
+              '(${sky.meaning}), $songs.';
+        }
+      }
     }
 
     // The song of the brightest recent day.
@@ -575,16 +753,16 @@ class ListeningStory {
         HourSlot(
           h,
           byHour[h].length,
-          _leader(byHour[h].map((r) => _clean(r['primary_genre']))),
-          _avg(byHour[h].map(_bpm)),
+          _sound(byHour[h].map((r) => _clean(r['primary_genre']))),
+          _tempo(byHour[h]),
         ),
     ];
     DayPart part(String name, List<int> hs) {
       final rs = [for (final h in hs) ...byHour[h]];
       return DayPart(
         name,
-        _leader(rs.map((r) => _clean(r['primary_genre']))),
-        _avg(rs.map(_bpm)),
+        _sound(rs.map((r) => _clean(r['primary_genre']))),
+        _tempo(rs),
         rs.length,
       );
     }
@@ -616,19 +794,20 @@ class ListeningStory {
     final liked = {
       ...likedArtists.map((a) => a.toLowerCase()),
       for (final s in likedSongs)
-        RecapInsights.leadArtist(_clean(s['author'])).toLowerCase(),
+        _clean(s['act']).toLowerCase(),
     };
     final rooted = {
       for (final d in downloads)
-        RecapInsights.leadArtist(_clean(d['author'])).toLowerCase(),
+        _clean(d['act']).toLowerCase(),
     };
-    final stats = <String, ({List<int> ts, Map<String, dynamic> row})>{};
+    final stats = <String, ({List<int> ts, List<Map<String, dynamic>> rows})>{};
     for (final r in rows) {
-      final a = RecapInsights.leadArtist(_clean(r['artist_name']));
+      final a = _clean(r['artist_name']);
       if (!_known(a)) continue;
       final k = a.toLowerCase();
-      final s = stats[k] ??= (ts: <int>[], row: r);
+      final s = stats[k] ??= (ts: <int>[], rows: []);
       s.ts.add(r['timestamp'] as int);
+      s.rows.add(r);
     }
     final plants = <Plant>[];
     for (final e in stats.entries) {
@@ -645,14 +824,21 @@ class ListeningStory {
         g = Growth.sprout;
       } else if (since >= 10) {
         g = Growth.wilting;
-      } else if (recent > before) {
+      } else if (recent >= 3 && recent - before >= 2 && recent >= before * 1.25) {
+        // A play more or less than last time is still steady.
         g = Growth.growing;
+      } else if (before - recent >= 2 && recent <= before * 0.6) {
+        g = Growth.fading;
       } else {
         g = Growth.steady;
       }
-      final row = e.value.row;
+      final row = e.value.rows.first;
+      final thumb = e.value.rows
+          .map((r) => _clean(r['thumbnail_url']))
+          .where((t) => t.isNotEmpty)
+          .firstOrNull;
       plants.add(Plant(
-        artist: RecapInsights.leadArtist(_clean(row['artist_name'])),
+        artist: _clean(row['artist_name']),
         plays: ts.length,
         recent: recent,
         before: before,
@@ -660,20 +846,26 @@ class ListeningStory {
         growth: g,
         flowering: liked.contains(e.key),
         rooted: rooted.contains(e.key),
-        thumbnailUrl: _clean(row['thumbnail_url']).isEmpty
-            ? null
-            : _clean(row['thumbnail_url']),
-        genre: _known(_clean(row['primary_genre']))
-            ? _clean(row['primary_genre'])
-            : null,
+        thumbnailUrl: thumb,
+        genre: _leader(e.value.rows.map((r) => _clean(r['primary_genre']))),
       ));
     }
     // What's alive now first, then the ones fading that once mattered.
     double weight(Plant p) =>
         p.recent * 2.0 + p.plays + (p.growth == Growth.wilting ? -1 : 0);
     plants.sort((a, b) => weight(b).compareTo(weight(a)));
+    final alive = plants.where((p) => p.growth != Growth.wilting).toList();
+    // Someone new can't have as many plays as the old favourites, so the
+    // most played newcomer has a place of their own.
+    final sprout = alive
+        .skip(7)
+        .where((p) => p.growth == Growth.sprout && p.plays >= 3)
+        .firstOrNull;
+    final hasSprout = alive.take(7).any((p) => p.growth == Growth.sprout);
     final shown = [
-      ...plants.where((p) => p.growth != Growth.wilting).take(7),
+      if (sprout == null || hasSprout)
+        ...alive.take(7)
+      else ...[...alive.take(6), sprout],
       ...plants.where((p) => p.growth == Growth.wilting && p.plays >= 3).take(2),
     ];
     final grower = shown.where((p) => p.growth == Growth.growing).firstOrNull ??
@@ -681,7 +873,7 @@ class ListeningStory {
     final song = grower == null
         ? null
         : topOf(rows.where((r) =>
-                RecapInsights.leadArtist(_clean(r['artist_name']))
+                _clean(r['artist_name'])
                     .toLowerCase() ==
                 grower.artist.toLowerCase()), take: 1)
             .firstOrNull;
@@ -696,50 +888,54 @@ class ListeningStory {
     ArtistLookup lookup,
     int startMs,
   ) {
-    final stamps = <String, Stamp>{};
-    final plays = <String, int>{};
+    final first = <String, ({String artist, int at})>{};
+    final plays = <String, Map<String, int>>{};
     final cache = <String, ArtistFacts?>{};
-    final firstRow = <String, Map<String, dynamic>>{};
+    var unplaced = 0;
+    ArtistFacts? facts(String credit) => cache.putIfAbsent(
+        credit.toLowerCase(), () => RecapInsights.factsOf(credit, lookup));
     for (final r in rows) {
-      final artist = RecapInsights.leadArtist(_clean(r['artist_name']));
-      if (!_known(artist)) continue;
-      final f = cache.putIfAbsent(artist.toLowerCase(), () => lookup(artist));
+      final credit = _clean(r['artist_name']);
+      final f = _known(credit) ? facts(credit) : null;
       final code = f?.country;
-      if (code == null || RecapInsights.countryName(code) == null) continue;
-      plays[code] = (plays[code] ?? 0) + 1;
-      if (stamps.containsKey(code)) continue;
-      final ts = r['timestamp'] as int;
-      final g = _clean(r['primary_genre']);
-      firstRow[code] = r;
-      stamps[code] = Stamp(
-        code,
-        RecapInsights.countryName(code)!,
-        _known(g) ? g : (f!.genres.isEmpty ? null : f.genres.first),
-        artist,
-        DateTime.fromMillisecondsSinceEpoch(ts),
-        0,
-        ts >= startMs,
-      );
+      if (code == null || RecapInsights.countryName(code) == null) {
+        unplaced++;
+        continue;
+      }
+      final by = plays.putIfAbsent(code, () => {});
+      by[credit] = (by[credit] ?? 0) + 1;
+      first.putIfAbsent(code, () => (artist: credit, at: r['timestamp'] as int));
     }
-    if (stamps.isEmpty) return null;
+    if (first.isEmpty) return null;
     final list = [
-      for (final s in stamps.values)
-        Stamp(s.code, s.country, s.genre, s.firstArtist, s.firstHeard,
-            plays[s.code]!, s.isNew),
+      for (final MapEntry(key: code, value: f) in first.entries)
+        Stamp(
+          code,
+          RecapInsights.countryName(code)!,
+          f.artist,
+          plays[code]!
+              .entries
+              .reduce((a, b) => b.value > a.value ? b : a)
+              .key,
+          DateTime.fromMillisecondsSinceEpoch(f.at),
+          plays[code]!.values.fold(0, (a, b) => a + b),
+          f.at >= startMs,
+        ),
     ];
-    final genres = rows
-        .map((r) => _clean(r['primary_genre']))
-        .where(_known)
-        .toSet()
-        .length;
     final newest = list.lastWhere((s) => s.isNew, orElse: () => list.last);
     final song = topOf(rows.where((r) {
-      final a = RecapInsights.leadArtist(_clean(r['artist_name']));
-      return cache[a.toLowerCase()]?.country == newest.code;
+      return cache[_clean(r['artist_name']).toLowerCase()]?.country ==
+          newest.code;
     }), take: 1)
         .firstOrNull;
-    return PassportChapter(
-        list, genres, insights.suggestions.firstOrNull, song);
+    // Somewhere new, or it is no border.
+    final next = insights.suggestions
+        .where((a) =>
+            a.country != null &&
+            RecapInsights.countryName(a.country!) != null &&
+            !first.containsKey(a.country))
+        .firstOrNull;
+    return PassportChapter(list, unplaced, next, song);
   }
 
   // ── You and the DJ ─────────────────────────────────────────────────────
@@ -747,9 +943,11 @@ class ListeningStory {
   static DjChapter? _dj(
     List<ListeningEvent> period,
     List<ListeningEvent> all,
+    List<Map<String, dynamic>> rows,
     Map<String, Map<String, dynamic>> info,
     List<Map<String, dynamic>> likedSongs,
     List<Map<String, dynamic>> downloads,
+    int startMs,
   ) {
     if (period.isEmpty) return null;
     var you = 0, auto = 0, smart = 0, djKept = 0, djSkip = 0;
@@ -773,33 +971,38 @@ class ListeningStory {
     }
     if (auto + smart == 0 && you < 5) return null;
 
-    // Artists the DJ brought first, and what the listener did with them.
+    // Artists the DJ brought first in the period, and what the listener did
+    // with them since. Anyone played before that was no introduction.
+    final firstRow = <String, int>{};
+    for (final r in rows) {
+      firstRow.putIfAbsent(
+          _clean(r['artist_name']).toLowerCase(), () => r['timestamp'] as int);
+    }
+    final periodStart = period.first.startedAt;
     final firstBy = <String, ListeningEvent>{};
     for (final e in all) {
-      final a = RecapInsights.leadArtist(e.artist ?? '').toLowerCase();
+      final a = e.act.toLowerCase();
       if (!_known(a)) continue;
       firstBy.putIfAbsent(a, () => e);
     }
-    final likedBy = {
-      for (final s in likedSongs)
-        RecapInsights.leadArtist(_clean(s['author'])).toLowerCase(),
-    };
-    final downloadedBy = {
-      for (final d in downloads)
-        RecapInsights.leadArtist(_clean(d['author'])).toLowerCase(),
-    };
+    bool since(List<Map<String, dynamic>> songs, String time, String act, int from) =>
+        songs.any((s) =>
+            _clean(s['act']).toLowerCase() == act &&
+            (s[time] as int? ?? from) >= from);
     final intros = <({String artist, String outcome})>[];
     for (final e in firstBy.entries) {
       if (e.value.source == PlaySource.you) continue;
       final a = e.key;
+      final met = e.value.startedAt;
+      if (met < periodStart || (firstRow[a] ?? met) < met) continue;
       final later = all.where((x) =>
           x.startedAt > e.value.startedAt &&
-          RecapInsights.leadArtist(x.artist ?? '').toLowerCase() == a);
+          x.act.toLowerCase() == a);
       final yourself = later.where((x) => x.source == PlaySource.you).length;
-      final name = RecapInsights.leadArtist(e.value.artist ?? '');
-      if (downloadedBy.contains(a)) {
+      final name = e.value.act;
+      if (since(downloads, 'downloadedAt', a, met)) {
         intros.add((artist: name, outcome: 'you downloaded them'));
-      } else if (likedBy.contains(a)) {
+      } else if (since(likedSongs, 'favoritedAt', a, met)) {
         intros.add((artist: name, outcome: 'you liked them'));
       } else if (yourself > 0) {
         intros.add((
@@ -811,16 +1014,30 @@ class ListeningStory {
 
     String? lesson;
     final worst = skippedGenres.entries
-        .where((e) => e.value >= 3 && e.value / djGenres[e.key]! >= 0.5)
+        .where((e) => e.value >= 3 && e.value / djGenres[e.key]! > 0.5)
         .fold<MapEntry<String, int>?>(
             null, (b, e) => b == null || e.value > b.value ? e : b);
     if (worst != null) {
       lesson = 'You pass on most ${worst.key} it picks for you.';
     } else if (djKept + djSkip >= 5) {
+      double kept(MapEntry<String, int> e) =>
+          1 - (skippedGenres[e.key] ?? 0) / e.value;
+      final picks = djGenres.values.fold(0, (n, v) => n + v);
+      final skips = skippedGenres.values.fold(0, (n, v) => n + v);
+      // "Best" has to beat everything else it picked.
+      bool beatsRest(MapEntry<String, int> e) {
+        final others = picks - e.value;
+        if (others < 3) return false;
+        return kept(e) > 1 - (skips - (skippedGenres[e.key] ?? 0)) / others;
+      }
+
       final best = djGenres.entries
+          .where((e) => e.value >= 3 && kept(e) > 0.5 && beatsRest(e))
           .fold<MapEntry<String, int>?>(
-              null, (b, e) => b == null || e.value > b.value ? e : b);
-      if (best != null) lesson = 'Its ${best.key} picks land best with you.';
+              null, (b, e) => b == null || kept(e) > kept(b) ? e : b);
+      if (best != null) {
+        lesson = 'Its ${best.key} picks land best with you.';
+      }
     }
 
     final introEvent = intros.isEmpty
@@ -836,7 +1053,9 @@ class ListeningStory {
             durationSeconds: (introEvent.durationMs / 1000).round(),
             bpm: (info[introEvent.trackId]?['bpm'] as num?)?.toDouble(),
           );
+    final began = all.first.startedAt;
     return DjChapter(
+      since: began > startMs ? DateTime.fromMillisecondsSinceEpoch(began) : null,
       yourPicks: you,
       autoPicks: auto,
       smartPicks: smart,
@@ -871,13 +1090,22 @@ class ListeningStory {
     List<ListeningEvent> events,
     DateTime at,
   ) {
-    final fromMs = at.millisecondsSinceEpoch - 56 * _dayMs;
-    final thisWeek = _week(at);
+    // This week and the seven before it.
+    final fromMs = DateTime(at.year, at.month, at.day - (at.weekday - 1) - 49)
+        .millisecondsSinceEpoch;
+    // The small hours belong to the night before: 1 AM on Sunday is
+    // Saturday night.
+    DateTime nightOf(int ts) {
+      final d = DateTime.fromMillisecondsSinceEpoch(ts);
+      return d.hour < 5 ? DateTime(d.year, d.month, d.day - 1, 23) : d;
+    }
+
+    final thisWeek = _week(nightOf(at.millisecondsSinceEpoch));
     final slots = <String, List<Map<String, dynamic>>>{};
     for (final r in rows) {
       final ts = r['timestamp'] as int;
       if (ts < fromMs) continue;
-      final d = DateTime.fromMillisecondsSinceEpoch(ts);
+      final d = nightOf(ts);
       final part = _partOf(d.hour);
       final weekend = d.weekday >= 6;
       final day = ListeningSummary.weekdayNames[d.weekday - 1];
@@ -887,7 +1115,7 @@ class ListeningStory {
 
     ({int weeks, int streak, bool isNew}) spread(Iterable<int> ts) {
       final weeks = ts
-          .map((t) => _week(DateTime.fromMillisecondsSinceEpoch(t)))
+          .map((t) => _week(nightOf(t)))
           .toSet();
       var streak = 0;
       var w = weeks.contains(thisWeek) ? thisWeek : thisWeek - 1;
@@ -918,21 +1146,28 @@ class ListeningStory {
       // What holds the slot: a genre, else an artist.
       String? what;
       List<Map<String, dynamic>> core = const [];
-      final genre = _leader(rs.map((r) => _clean(r['primary_genre'])));
+      final genre = _sound(rs.map((r) => _clean(r['primary_genre'])));
+      Object kind(String g) => familiesOf([g]).firstOrNull ?? g;
       final gRows = genre == null
           ? const <Map<String, dynamic>>[]
-          : rs.where((r) => _clean(r['primary_genre']) == genre).toList();
+          : rs
+              .where((r) => kind(_clean(r['primary_genre'])) == kind(genre))
+              .toList();
       if (genre != null && gRows.length / rs.length >= 0.4) {
-        what = genre;
+        final exact =
+            gRows.where((r) => _clean(r['primary_genre']) == genre).length;
+        what = exact >= gRows.length * 0.8
+            ? genre
+            : familiesOf([genre]).firstOrNull?.label ?? genre;
         core = gRows;
       } else {
         final artist = _leader(rs.map(
-            (r) => RecapInsights.leadArtist(_clean(r['artist_name']))));
+            (r) => _clean(r['artist_name'])));
         final aRows = artist == null
             ? const <Map<String, dynamic>>[]
             : rs
                 .where((r) =>
-                    RecapInsights.leadArtist(_clean(r['artist_name'])) ==
+                    _clean(r['artist_name']) ==
                     artist)
                 .toList();
         if (artist != null && aRows.length / rs.length >= 0.35) {
@@ -941,8 +1176,26 @@ class ListeningStory {
         }
       }
       if (what == null) continue;
+      // A week counts when this led it, not for one such song among many.
+      int weekOf(Map<String, dynamic> r) => _week(nightOf(r['timestamp'] as int));
+      final inWeek = <int, int>{}, ofWeek = <int, int>{};
+      for (final r in rs) {
+        ofWeek.update(weekOf(r), (n) => n + 1, ifAbsent: () => 1);
+      }
+      for (final r in core) {
+        inWeek.update(weekOf(r), (n) => n + 1, ifAbsent: () => 1);
+      }
+      core = [
+        for (final r in core)
+          if (inWeek[weekOf(r)]! >= ofWeek[weekOf(r)]! * 0.4) r,
+      ];
+      if (core.isEmpty) continue;
       final s = spread(core.map((r) => r['timestamp'] as int));
-      if (s.weeks < 3 && !(s.isNew && s.weeks >= 2)) continue;
+      // Two weeks are only a new ritual when both had a few such songs.
+      final fresh = s.isNew &&
+          s.weeks >= 2 &&
+          core.every((r) => inWeek[weekOf(r)]! >= 3);
+      if (s.weeks < 3 && !fresh) continue;
       final when = key.split(' ');
       final whenLabel = when[0] == 'Weekend' || when[0] == 'Weekday'
           ? '${when[0]} ${when[1]}'
@@ -970,7 +1223,10 @@ class ListeningStory {
         final part = _leaderOf(sung.map((e) =>
             _partOf(DateTime.fromMillisecondsSinceEpoch(e.startedAt).hour)));
         final artist = _leaderOf(
-            sung.map((e) => RecapInsights.leadArtist(e.artist ?? '')));
+            sung.map((e) => e.act));
+        // Named only when they really are what gets sung.
+        final often = artist != null &&
+            sung.where((e) => e.act == artist).length / sung.length >= 0.35;
         final ids = <String, ListeningEvent>{};
         for (final e in sung) {
           ids.putIfAbsent(e.trackId, () => e);
@@ -979,7 +1235,7 @@ class ListeningStory {
           s.weeks + 1.0,
           Ritual(
             'Karaoke ${part ?? 'nights'}',
-            artist == null ? 'singing along' : 'singing along with $artist',
+            often ? 'singing along with $artist' : 'singing along',
             s.weeks,
             s.streak,
             s.isNew,
@@ -998,7 +1254,19 @@ class ListeningStory {
       }
     }
     found.sort((a, b) => b.$1.compareTo(a.$1));
-    return RitualsChapter([for (final f in found.take(4)) f.$2]);
+    final wide = {
+      for (final e in slots.entries)
+        if (e.key.startsWith('Week')) e.key: e.value.length,
+    };
+    final total = wide.values.fold(0, (n, v) => n + v);
+    final top = wide.entries
+        .fold<MapEntry<String, int>?>(null, (b, e) => b == null || e.value > b.value ? e : b);
+    return RitualsChapter(
+      [for (final f in found.take(4)) f.$2],
+      busiest: found.isEmpty && top != null && total >= 20
+          ? (when: top.key.toLowerCase(), plays: top.value, of: total)
+          : null,
+    );
   }
 
   static String? _leaderOf(Iterable<String> xs) => _leader(xs);
@@ -1024,10 +1292,15 @@ class ListeningStory {
         lastPlayed[e.trackId] = e.startedAt;
       }
     }
+    // A liked song never seen played may just be older than the record.
+    final recordStart = [
+      if (plays.isNotEmpty) plays.first['timestamp'] as int,
+      if (all.isNotEmpty) all.first.startedAt,
+    ].fold<int>(nowMs, min);
     final leftBehind = [
       for (final s in likedSongs)
         if (nowMs - (s['favoritedAt'] as int? ?? nowMs) > 60 * _dayMs &&
-            nowMs - (lastPlayed[_clean(s['id'])] ?? 0) > 60 * _dayMs)
+            nowMs - (lastPlayed[_clean(s['id'])] ?? recordStart) > 60 * _dayMs)
           StorySong(
             id: _clean(s['id']),
             title: _clean(s['title']),
@@ -1041,6 +1314,10 @@ class ListeningStory {
     if (period.isEmpty && leftBehind.isEmpty) return null;
 
     final liked = {for (final s in likedSongs) _clean(s['id'])};
+    // The same song liked as another upload is liked too.
+    String nameOf(Object? title, Object? act) =>
+        '${_clean(title)}|${_clean(act)}'.toLowerCase();
+    final likedNames = {for (final s in likedSongs) nameOf(s['title'], s['act'])};
     final byTrack = <String, List<ListeningEvent>>{};
     for (final e in all) {
       byTrack.putIfAbsent(e.trackId, () => []).add(e);
@@ -1048,7 +1325,9 @@ class ListeningStory {
     final quiet = <({StorySong song, int times})>[];
     for (final e in byTrack.entries) {
       final done = e.value.where((x) => x.completed).length;
-      if (liked.contains(e.key) || done < 3 || done < e.value.length) continue;
+      if (liked.contains(e.key) ||
+          likedNames.contains(nameOf(e.value.last.title, e.value.last.act)) ||
+          done < 3 || done < e.value.length) continue;
       final x = e.value.last;
       quiet.add((
         song: StorySong(
@@ -1067,7 +1346,7 @@ class ListeningStory {
     final skips = <String, int>{};
     final skipAt = <int>[];
     for (final e in period) {
-      final a = RecapInsights.leadArtist(e.artist ?? '');
+      final a = e.act;
       if (!_known(a)) continue;
       starts[a] = (starts[a] ?? 0) + 1;
       if (e.skipped) {
@@ -1077,7 +1356,8 @@ class ListeningStory {
     }
     ({String artist, int skips, int starts})? passed;
     for (final e in skips.entries) {
-      if (e.value < 3) continue;
+      // Passing on someone means leaving their songs more often than not.
+      if (e.value < 3 || e.value * 2 <= starts[e.key]!) continue;
       if (passed == null || e.value > passed.skips) {
         passed = (artist: e.key, skips: e.value, starts: starts[e.key]!);
       }
@@ -1114,11 +1394,13 @@ class ListeningStory {
         rows.where((r) => (r['timestamp'] as int) < firstMs + window).toList();
     if (nowRows.length < 5 || thenRows.length < 5) return null;
 
+    // Ghanaian and Nigerian Afrobeats are one sound here.
+    String kind(String g) => familiesOf([g]).firstOrNull?.label ?? g;
     Map<String, double> shares(List<Map<String, dynamic>> rs) {
       final c = <String, int>{};
       var n = 0;
       for (final r in rs) {
-        final g = _clean(r['primary_genre']);
+        final g = kind(_clean(r['primary_genre']));
         if (!_known(g)) continue;
         c[g] = (c[g] ?? 0) + 1;
         n++;
@@ -1131,14 +1413,51 @@ class ListeningStory {
       for (final g in {...a.keys, ...b.keys}) Shift(g, a[g] ?? 0, b[g] ?? 0, '%'),
     ]..sort((x, y) => y.change.abs().compareTo(x.change.abs()));
 
+    // The sound moved only if it did without its biggest artist too: weeks of
+    // one act are about them, not about the genre.
+    double without(List<Map<String, dynamic>> rs, String genre) {
+      final top = _leader(rs
+          .where((r) => kind(_clean(r['primary_genre'])) == genre)
+          .map((r) => _clean(r['artist_name'])));
+      return shares(rs.where((r) => _clean(r['artist_name']) != top).toList())[genre] ?? 0;
+    }
+
+    bool holds(Shift s) {
+      if (s.change.abs() < 5) return false;
+      final rest = without(nowRows, s.label) - without(thenRows, s.label);
+      return rest.sign == s.change.sign && rest.abs() >= s.change.abs() * 0.5;
+    }
+
+    genreShifts.retainWhere(holds);
+
     Shift? measured(String label, double? Function(Map<String, dynamic>) f,
         String unit, double scale) {
+      // A few measured songs say nothing about a month.
+      bool enough(List<Map<String, dynamic>> rs) {
+        final read = rs.where((r) => f(r) != null);
+        return read.length * 5 >= rs.length &&
+            read.map((r) => r['track_id']).toSet().length >= 10;
+      }
+
       final x = _avg(thenRows.map(f)), y = _avg(nowRows.map(f));
-      return x == null || y == null ? null : Shift(label, x * scale, y * scale, unit);
+      return x == null || y == null || !enough(thenRows) || !enough(nowRows)
+          ? null : Shift(label, x * scale, y * scale, unit);
     }
 
     final tempo = measured('Tempo', _bpm, 'bpm', 1);
     final energy = measured('Energy', _energy, '%', 100);
+
+    String dated(int ms) {
+      final d = DateTime.fromMillisecondsSinceEpoch(ms);
+      return '${_months[d.month - 1]} ${d.day}'
+          '${d.year == at.year ? '' : ' ${d.year}'}';
+    }
+
+    // Skips, DJ picks and karaoke are only known since the log began, which
+    // is later than the plays: its first half against its second.
+    final logNote = events.isEmpty
+        ? null
+        : 'since ${dated(events.first.startedAt)}: first half, second half';
 
     Shift? perWeek(String label, bool Function(ListeningEvent) f) {
       if (events.isEmpty) return null;
@@ -1148,7 +1467,7 @@ class ListeningStory {
       final weeks = max(1, (half - logStart) / (7 * _dayMs));
       final x = events.where((e) => e.startedAt < half && f(e)).length / weeks;
       final y = events.where((e) => e.startedAt >= half && f(e)).length / weeks;
-      return Shift(label, x, y, '/wk');
+      return Shift(label, x, y, '/wk', note: logNote);
     }
 
     final karaoke = perWeek('Karaoke', (e) => e.karaoke);
@@ -1168,8 +1487,11 @@ class ListeningStory {
           'DJ picks',
           share(events.where((e) => e.startedAt < half)),
           share(events.where((e) => e.startedAt >= half)),
-          '%');
+          '%',
+          note: logNote);
     }
+
+    if ((a.isEmpty || b.isEmpty) && tempo == null && energy == null) return null;
 
     final moves = <String>[];
     final up = genreShifts.where((s) => s.change >= 10).firstOrNull;
@@ -1191,9 +1513,9 @@ class ListeningStory {
     final headline = moves.isEmpty
         ? 'Your sound has held steady.'
         : 'You ${_joinWords(moves)}.';
-    final thenDate = DateTime.fromMillisecondsSinceEpoch(firstMs);
     return ThenNowChapter(
-      thenLabel: '${_months[thenDate.month - 1]} ${thenDate.day}',
+      days: window ~/ _dayMs,
+      thenLabel: dated(firstMs),
       nowLabel: 'Now',
       genres: genreShifts.take(3).toList(),
       tempo: tempo,

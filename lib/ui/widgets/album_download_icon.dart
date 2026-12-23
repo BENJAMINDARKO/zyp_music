@@ -76,15 +76,6 @@ class _AlbumDownloadIconState extends State<AlbumDownloadIcon> {
     super.dispose();
   }
 
-  /// Spec §5: a single track is "satisfied" if it is in the Hive
-  /// transient box OR in the SQLite permanent library. Used by the
-  /// aggregate success check below.
-  bool _isTrackSatisfied(Track t, HybridCacheService hybridCache) {
-    if (hybridCache.isCached(t.id)) return true;
-    if (hybridCache.isDownloadedInSqlite(t.id)) return true;
-    return false;
-  }
-
   CachedState _aggregateState(
     BuildContext context,
     DownloadProvider downloadProvider,
@@ -94,7 +85,9 @@ class _AlbumDownloadIconState extends State<AlbumDownloadIcon> {
       return CachedState.caching;
     }
     if (widget.album.tracks.isNotEmpty &&
-        widget.album.tracks.every((Track t) => _isTrackSatisfied(t, hybridCache))) {
+        widget.album.tracks.every((Track t) => 
+            downloadProvider.downloadedTrackIds.contains(t.id) ||
+            hybridCache.isDownloadedInSqlite(t.id))) {
       return CachedState.success;
     }
     if (widget.album.tracks

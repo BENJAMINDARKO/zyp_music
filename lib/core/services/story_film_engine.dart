@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
-import '../../ui/motion/story_films.dart';
 import '../../ui/motion/thread_film.dart';
 import 'story_wire.dart';
 
@@ -29,7 +28,7 @@ Future<void> storyFilmMain() async {
   final size = ui.Size(
       (data['width'] as int).toDouble(), (data['height'] as int).toDouble());
   final script = StoryWire.unpack(data['script'] as Map);
-  final film = storyFilmForFile(
+  final film = ThreadFilm.forFile(
       script: script, size: size, covers: covers, seed: data['seed'] as int);
   final clock = StoryClock(script.beats.length,
       dwell: data['dwell'] as double, beat: data['beat'] as double);

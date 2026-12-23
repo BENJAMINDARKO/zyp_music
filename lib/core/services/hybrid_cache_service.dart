@@ -194,17 +194,17 @@ class HybridCacheService extends ChangeNotifier {
 
   /// Resolves the public state used by the download icon state machine.
   ///
-  /// Per spec §5, the checkmark state is derived from BOTH the Hive
-  /// transient cache box AND the SQLite permanent library. A track
-  /// that was migrated from Hive to SQLite (or downloaded directly
-  /// into the library) still renders the success checkmark even
-  /// though the Hive entry was gently evicted.
+  /// The checkmark means the listener downloaded the song. One that is only
+  /// kept from listening ([isCached]) isn't marked: it goes when space is
+  /// needed, and it was fetched at the playback quality.
   CachedState getCachedState(String trackId) {
     if (isActivelyCaching(trackId)) return CachedState.caching;
-    if (isCached(trackId)) return CachedState.success;
     if (_sqliteDownloadedIds.contains(trackId)) return CachedState.success;
     return CachedState.idle;
   }
+
+  /// Tells the mirror behind [isDownloadedInSqlite] of a finished download.
+  void noteDownloaded(String trackId) => _sqliteDownloadedIds.add(trackId);
 
   /// Synchronous mirror of `libraryDatabase.isTrackDownloaded(trackId)`.
   /// Backed by [_sqliteDownloadedIds] so the UI build can check the
@@ -585,8 +585,6 @@ class HybridCacheService extends ChangeNotifier {
             track.copyWith(isFavorite: true),
           );
         }
-        // Keep the sync SQLite mirror in sync with the library.
-        _sqliteDownloadedIds.add(track.trackId);
         guarded++;
       }
     }

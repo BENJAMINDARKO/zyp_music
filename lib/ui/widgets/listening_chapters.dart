@@ -1,9 +1,11 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../core/services/listening_story.dart';
+import '../../core/services/recap_insights.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../motion/genre_color.dart';
@@ -138,15 +140,22 @@ class WeatherView extends StatelessWidget {
   final bool large;
   const WeatherView(this.c, {super.key, this.large = false});
 
+  // A day whose songs have no measured sound has no weather to claim.
+  static IconData _icon(SkyDay d) =>
+      d.unmeasured ? PhosphorIconsRegular.musicNote : skyIcon(d.sky);
+  static Color _color(SkyDay d) =>
+      d.unmeasured ? ZypColors.text3 : skyColor(d.sky);
+  static String _word(SkyDay d) => d.unmeasured ? 'Not measured yet' : d.sky.word;
+
   @override
   Widget build(BuildContext context) {
     final t = ChapterText(large);
     final today = c.today;
     final facts = [
-      if (today.plays > 0) '${today.plays} songs',
+      if (today.plays > 0) '${today.plays} ${today.plays == 1 ? 'song' : 'songs'}',
       if (today.bpm != null) '${today.bpm!.round()} bpm',
       if (today.energy != null) 'energy ${(today.energy! * 100).round()}%',
-      if (today.artists > 0) '${today.artists} artists',
+      if (today.artists > 0) '${today.artists} ${today.artists == 1 ? 'artist' : 'artists'}',
     ];
     const letters = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
     return Column(
@@ -154,13 +163,13 @@ class WeatherView extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(skyIcon(today.sky), size: large ? 56 : 40, color: skyColor(today.sky)),
+            Icon(_icon(today), size: large ? 56 : 40, color: _color(today)),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Today: ${today.sky.word.toLowerCase()}', style: t.headline),
+                  Text('Today: ${_word(today).toLowerCase()}', style: t.headline),
                   Text(
                       today.heatwaveArtist != null
                           ? 'A heatwave of ${today.heatwaveArtist}'
@@ -179,15 +188,13 @@ class WeatherView extends StatelessWidget {
             for (final d in c.days)
               Expanded(
                 child: Semantics(
-                  label: '${d.day.day}/${d.day.month}: ${d.sky.word}, ${d.plays} songs',
+                  label: '${d.day.day}/${d.day.month}: ${_word(d)}, ${d.plays} songs',
                   excludeSemantics: true,
                   child: Column(
                     children: [
-                      Icon(skyIcon(d.sky),
+                      Icon(_icon(d),
                           size: large ? 22 : 18,
-                          color: d.plays == 0
-                              ? ZypColors.lineStrong
-                              : skyColor(d.sky)),
+                          color: d.plays == 0 ? ZypColors.lineStrong : _color(d)),
                       const SizedBox(height: 4),
                       Text(letters[d.day.weekday - 1],
                           style: t.small.copyWith(
@@ -203,7 +210,8 @@ class WeatherView extends StatelessWidget {
         const SizedBox(height: 14),
         Text(c.forecast, style: t.body),
         const SizedBox(height: 4),
-        Text('Sun is energy, wind is tempo, clouds are calm, fire is one artist on repeat.',
+        Text('Sun is energy and wind is tempo, against your usual. Clouds are calm, '
+            'fire is one artist on repeat.',
             style: t.small),
       ],
     );
@@ -243,7 +251,7 @@ class ClockView extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(_hour(c.nowHour), style: t.strong),
-                      Text(now.genre ?? (now.plays == 0 ? 'quiet hour' : 'mixed'),
+                      Text(now.genre ?? (now.plays == 0 ? 'quiet hour' : 'genre unknown'),
                           style: t.small, textAlign: TextAlign.center),
                       if (now.bpm != null)
                         Text('${now.bpm!.round()} bpm', style: t.small),
@@ -255,6 +263,11 @@ class ClockView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 16),
+        Text(
+            'Busiest around ${_hour(c.busiestHour)}: '
+            '${c.hours[c.busiestHour].plays} of ${c.hours.fold<int>(0, (n, h) => n + h.plays)} plays.',
+            style: t.body),
+        const SizedBox(height: 10),
         for (final p in c.parts)
           if (p.plays > 0)
             Padding(
@@ -272,7 +285,7 @@ class ClockView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       [
-                        p.genre ?? 'a mix',
+                        p.genre ?? 'genre unknown',
                         if (p.bpm != null) '${p.bpm!.round()} bpm',
                       ].join(' · '),
                       style: t.body,
@@ -344,6 +357,7 @@ String growthWord(Plant p) => switch (p.growth) {
       Growth.sprout => 'new',
       Growth.growing => 'growing',
       Growth.steady => 'steady',
+      Growth.fading => 'fading',
       Growth.wilting => '${p.daysSinceLast} days dry',
     };
 
@@ -387,13 +401,15 @@ class _GardenViewState extends State<GardenView>
     final plants = c.plants;
     final growing = c.of(Growth.growing).map((p) => p.artist).take(2).toList();
     final sprouts = c.of(Growth.sprout).map((p) => p.artist).take(2).toList();
+    final fading = c.of(Growth.fading).map((p) => p.artist).take(2).toList();
     final wilting = c.of(Growth.wilting).map((p) => p.artist).take(2).toList();
     final lines = [
       if (growing.isNotEmpty) '${growing.join(' and ')} ${growing.length == 1 ? 'is' : 'are'} growing.',
       if (sprouts.isNotEmpty) 'New sprouts: ${sprouts.join(', ')}.',
+      if (fading.isNotEmpty) 'Fading: ${fading.join(', ')}.',
       if (wilting.isNotEmpty) 'Drying out: ${wilting.join(', ')}. Water them?',
       if (c.weedsPulled > 0)
-        'You pulled ${c.weedsPulled} weed${c.weedsPulled == 1 ? '' : 's'} (songs disliked).',
+        'You pulled ${c.weedsPulled} weed${c.weedsPulled == 1 ? '' : 's'} (songs disliked or artists blocked).',
     ];
     final height = widget.large ? 210.0 : 170.0;
     return Column(
@@ -456,7 +472,9 @@ class _GardenViewState extends State<GardenView>
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(l, style: t.body),
           ),
-        Text('Plays grow a plant, a like makes it flower, a download gives it roots.',
+        Text(
+            'Plays grow a plant, a like makes it flower, a download gives it roots. '
+            'Growing and fading compare the last 2 weeks with the 2 before.',
             style: t.small),
       ],
     );
@@ -555,21 +573,37 @@ class PassportView extends StatelessWidget {
   final PassportChapter c;
   final int seed;
   final bool large;
-  const PassportView(this.c, {super.key, required this.seed, this.large = false});
+
+  /// How many artists are still being looked up.
+  final ValueListenable<int>? lookingUp;
+  const PassportView(this.c,
+      {super.key, required this.seed, this.large = false, this.lookingUp});
 
   @override
   Widget build(BuildContext context) {
     final t = ChapterText(large);
-    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    final fresh = c.stamps.where((s) => s.isNew).length;
-    final stamps = c.stamps.length > 6 ? c.stamps.sublist(c.stamps.length - 6) : c.stamps;
+    const months = _monthNames;
+    final all = c.byPlays;
+    final stamps = all.take(6).toList();
+    // Ones first heard in this period that aren't among the biggest.
+    final fresh = [
+      for (final s in all.skip(6))
+        if (s.isNew) s
+    ];
+    final top = all.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-            '${c.stamps.length} ${c.stamps.length == 1 ? 'country' : 'countries'} · ${c.genres} genres',
+            '${c.stamps.length} ${c.stamps.length == 1 ? 'country' : 'countries'}',
             style: t.headline),
-        if (fresh > 0) Text('$fresh new stamp${fresh == 1 ? '' : 's'} this time.', style: t.body),
+        Text(
+            [
+              'Everything on record. ${(top.plays * 100 / c.placed).round()}% '
+                  'of it comes from ${top.country}.',
+              if (stamps.length < all.length) 'These are your biggest ${stamps.length}.',
+            ].join(' '),
+            style: t.body),
         const SizedBox(height: 14),
         for (var i = 0; i < stamps.length; i++)
           IntrinsicHeight(
@@ -587,7 +621,7 @@ class PassportView extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: stamps[i].isNew ? ZypColors.accent : ZypColors.raised2,
-                          border: Border.all(color: genreColor(stamps[i].genre, seed), width: 2),
+                          border: Border.all(color: genreColor(stamps[i].topArtist, seed), width: 2),
                         ),
                       ),
                       if (i < stamps.length - 1)
@@ -606,9 +640,9 @@ class PassportView extends StatelessWidget {
                         Text('${flagOf(stamps[i].code)}  ${stamps[i].country}', style: t.strong),
                         Text(
                           [
-                            if (stamps[i].genre != null) stamps[i].genre!,
-                            'via ${stamps[i].firstArtist}',
-                            '${stamps[i].firstHeard.day} ${months[stamps[i].firstHeard.month - 1]}',
+                            'Mostly ${stamps[i].topArtist}',
+                            '${stamps[i].isNew ? 'new' : 'since'} ${stamps[i].firstHeard.day} ${months[stamps[i].firstHeard.month - 1]}'
+                                '${stamps[i].firstHeard.year == DateTime.now().year ? '' : ' ${stamps[i].firstHeard.year}'}',
                           ].join(' · '),
                           style: t.small,
                         ),
@@ -616,17 +650,49 @@ class PassportView extends StatelessWidget {
                     ),
                   ),
                 ),
-                Text('${stamps[i].plays}', style: t.small.copyWith(fontFeatures: _tabular)),
+                Text('${stamps[i].plays} ${stamps[i].plays == 1 ? 'play' : 'plays'}',
+                    style: t.small.copyWith(fontFeatures: _tabular)),
               ],
             ),
+          ),
+        if (fresh.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+                'New this time: ${[
+                  for (final s in fresh.take(4))
+                    '${flagOf(s.code)} ${s.country} (${s.firstArtist})'
+                ].join(', ')}${fresh.length > 4 ? ' and ${fresh.length - 4} more' : ''}.',
+                style: t.body),
+          ),
+        if (c.unplaced > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+                '${c.unplaced} ${c.unplaced == 1 ? 'play has' : 'plays have'} no known country, '
+                'so no stamp.',
+                style: t.small),
+          ),
+        if (lookingUp case final left?)
+          ValueListenableBuilder<int>(
+            valueListenable: left,
+            builder: (_, n, _) => n == 0
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                        'Checking where $n more ${n == 1 ? 'artist is' : 'artists are'} from. '
+                        'This list updates by itself.',
+                        style: t.small),
+                  ),
           ),
         if (c.nextBorder != null) ...[
           const SizedBox(height: 4),
           Text('Next border', style: t.strong),
           Text(
-            '${c.nextBorder!.name}'
-            '${c.nextBorder!.country != null ? ' ${flagOf(c.nextBorder!.country!)}' : ''}'
-            ' plays ${c.nextBorder!.matchedGenre}, close to your ${c.nextBorder!.becauseGenre}.',
+            '${flagOf(c.nextBorder!.country!)} ${RecapInsights.countryName(c.nextBorder!.country!)}, '
+            'with ${c.nextBorder!.name}. '
+            '${c.nextBorder!.matchedGenre == c.nextBorder!.becauseGenre ? 'They play ${c.nextBorder!.matchedGenre}, like much of what you hear.' : 'Their ${c.nextBorder!.matchedGenre} is close to your ${c.nextBorder!.becauseGenre}.'}',
             style: t.body,
           ),
         ],
@@ -634,6 +700,8 @@ class PassportView extends StatelessWidget {
     );
   }
 }
+
+const _monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 // ── You and the DJ ───────────────────────────────────────────────────────
 
@@ -646,7 +714,11 @@ class DjView extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = ChapterText(large);
     final total = max(1, c.yourPicks + c.djPicks);
-    final driver = c.djPicks > c.yourPicks ? 'The DJ drove more' : 'You drove more';
+    final driver = c.djPicks == c.yourPicks
+        ? 'You and the DJ, evenly'
+        : c.djPicks > c.yourPicks
+            ? 'The DJ drove more'
+            : 'You drove more';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -659,7 +731,7 @@ class DjView extends StatelessWidget {
             Text(
                 [
                   if (c.autoPicks > 0) 'Auto DJ ${c.autoPicks}',
-                  if (c.smartPicks > 0) 'Smart DJ ${c.smartPicks}',
+                  if (c.smartPicks > 0) 'DJ Mix ${c.smartPicks}',
                   if (c.djPicks == 0) 'DJ 0',
                 ].join(' · '),
                 style: t.strong),
@@ -672,7 +744,8 @@ class DjView extends StatelessWidget {
             height: 10,
             child: Row(
               children: [
-                Expanded(flex: max(1, c.yourPicks * 100 ~/ total), child: Container(color: ZypColors.accent)),
+                if (c.yourPicks > 0)
+                  Expanded(flex: max(1, c.yourPicks * 100 ~/ total), child: Container(color: ZypColors.accent)),
                 if (c.autoPicks > 0)
                   Expanded(flex: max(1, c.autoPicks * 100 ~/ total), child: Container(color: ZypColors.ok)),
                 if (c.smartPicks > 0)
@@ -685,10 +758,11 @@ class DjView extends StatelessWidget {
         if (c.djPicks > 0)
           Text(
               'You kept ${c.djKept} of the DJ\'s ${c.djKept + c.djSkipped} picks '
-              '(${(c.djHitRate * 100).round()}%), and ${(c.yourHitRate * 100).round()}% of your own.',
+              '(${(c.djHitRate * 100).round()}%)'
+              '${c.yourPicks > 0 ? ', and ${(c.yourHitRate * 100).round()}% of your own' : ''}.',
               style: t.body)
         else
-          Text('Turn on Auto DJ or Smart DJ and see how well it knows you.', style: t.body),
+          Text('Turn on Auto DJ or DJ Mix and see how well it knows you.', style: t.body),
         if (c.introductions.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text('It introduced you to', style: t.strong),
@@ -701,6 +775,13 @@ class DjView extends StatelessWidget {
         if (c.lesson != null) ...[
           const SizedBox(height: 12),
           Text('What it is learning: ${c.lesson}', style: t.body),
+        ],
+        if (c.since case final since?) ...[
+          const SizedBox(height: 8),
+          Text(
+              'Counted in this app since ${since.day} ${_monthNames[since.month - 1]}. '
+              'A song is kept once most of it has played.',
+              style: t.small),
         ],
       ],
     );
@@ -721,6 +802,12 @@ class RitualsView extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (c.busiest case final b?)
+          Text(
+              'No sound has a time of its own yet. In the last 8 weeks you '
+              'listened most on ${b.when}: ${b.plays} of ${b.of} plays. A sound '
+              'that leads the same time of the week for 3 weeks shows up here.',
+              style: t.body),
         for (final r in c.rituals)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -870,8 +957,11 @@ class ThenNowView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(c.headline, style: t.headline),
+        const SizedBox(height: 4),
+        Text('The first ${c.days} days on record against the last ${c.days}.',
+            style: t.small),
         const SizedBox(height: 12),
-        Row(
+        if (rows.isNotEmpty) Row(
           children: [
             const Expanded(child: SizedBox()),
             SizedBox(width: 80, child: Text(c.thenLabel, style: t.small, textAlign: TextAlign.right)),
@@ -891,7 +981,15 @@ class ThenNowView extends StatelessWidget {
                     margin: const EdgeInsets.only(right: 8),
                     decoration: BoxDecoration(color: genreColor(s.label, seed), shape: BoxShape.circle),
                   ),
-                Expanded(child: Text(s.label, style: t.strong, overflow: TextOverflow.ellipsis)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.label, style: t.strong, overflow: TextOverflow.ellipsis),
+                      if (s.note != null) Text(s.note!, style: t.small),
+                    ],
+                  ),
+                ),
                 SizedBox(
                     width: 80,
                     child: Text(_v(s, s.then),

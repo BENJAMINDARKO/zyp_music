@@ -180,11 +180,11 @@ void main() {
     FlutterError.onError = FlutterError.presentError;
   });
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(WidgetTester tester, {bool guide = false}) async {
     tester.view.physicalSize = const Size(480, 844);
     tester.view.devicePixelRatio = 1.0;
     Hive.init('/tmp/zyp_test_hive');
-    SharedPreferences.setMockInitialValues({'preferredGl': 'GH'});
+    SharedPreferences.setMockInitialValues({'preferredGl': 'GH', 'guideOff': !guide});
     final settings = SettingsProvider();
     await settings.load();
     await tester.pumpWidget(
@@ -245,6 +245,26 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
   }
+
+  testWidgets('explains the tabs the first time', (tester) async {
+    await pumpApp(tester, guide: true);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('1 of 5'), findsOneWidget);
+    for (var i = 2; i <= 5; i++) {
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text('$i of 5'), findsOneWidget);
+    }
+    await tester.tap(find.text('Got it'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('5 of 5'), findsNothing);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('guideDone'), ['tabs']);
+  });
 
   testWidgets('starts on Home, with four tabs', (tester) async {
     await pumpApp(tester);

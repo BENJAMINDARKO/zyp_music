@@ -82,4 +82,41 @@ void main() {
     await show(tester, 0, lyrics: 'one\ntwo');
     expect(find.textContaining('two'), findsOneWidget);
   });
+
+  // A DJ mix plays songs a little faster or slower than usual.
+  for (final (told, name) in [(1.08, 'follows'), (1.0, 'recovers when told the wrong speed for')]) {
+    testWidgets('$name a song sped up or slowed down', (tester) async {
+      for (final real in [1.08, 0.92]) {
+        // One line every 100 ms: the lit line says where the clock is.
+        final lines = [
+          for (var i = 0; i < 400; i++)
+            '[00:${(i ~/ 10).toString().padLeft(2, '0')}.${i % 10}0]L$i',
+        ].join('\n');
+        final position = ValueNotifier(Duration.zero);
+        await tester.pumpWidget(MaterialApp(
+          home: ValueListenableBuilder(
+            valueListenable: position,
+            builder: (_, pos, __) => SyncedLyricsWidget(
+              key: ValueKey(real),
+              lyricsText: lines,
+              position: pos,
+              playing: true,
+              karaokeMode: true,
+              speed: told == 1.0 ? 1.0 : real,
+            ),
+          ),
+        ));
+        for (var ms = 0; ms <= 20000; ms += 20) {
+          if (ms % 200 == 0) position.value = Duration(milliseconds: (ms * real).round());
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        final at = (20000 * real / 100).round();
+        final near = [
+          for (var i = at - 1; i <= at + 1; i++) ...find.text('L$i').evaluate(),
+        ];
+        expect(near, isNotEmpty, reason: '$real at line $at');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
 }

@@ -80,6 +80,7 @@ class DownloadProvider extends ChangeNotifier {
 
     _downloadService.completedStream.listen((trackId) async {
       _downloadedTrackIds.add(trackId);
+      _hybridCache.noteDownloaded(trackId);
       _activeDownloads.remove(trackId);
       final localPath = await _downloadService.getLocalFilePath(trackId);
       if (localPath != null) {
@@ -465,6 +466,7 @@ class DownloadProvider extends ChangeNotifier {
 
   Future<void> _refreshDownloadedIds() async {
     _downloadedTrackIds = await _downloadService.getAllDownloadedIds();
+    await _hybridCache.refreshSqliteDownloadedCache();
   }
 
   @override

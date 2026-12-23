@@ -2,6 +2,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zyp_music/core/constants/stream_quality.dart';
+import 'package:zyp_music/domain/entities/video.dart';
 import 'package:zyp_music/core/services/local_http_proxy_server.dart';
 
 /// A stand-in for the stream host. Serves [data] by byte range under any
@@ -86,6 +89,7 @@ void main() {
   const segment = 16 * 1024;
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     upstream = _Upstream(data);
     await upstream.start();
     cacheDir = await Directory.systemTemp.createTemp('zyp_proxy_test');
@@ -208,5 +212,55 @@ void main() {
     expect(r.body, data);
     expect(upstream.requests.length, before);
     expect(File('${cacheDir.path}/t1.tmp').existsSync(), isFalse);
+  });
+
+  group('when a saved copy is below the chosen quality', () {
+    // 100 KB of new data against a 10 KB copy of a 10 s song: 80 and 8 kbps.
+    final old = _bytes(10 * 1024, 3);
+    const track = Track(id: 'q1', title: 'Song', duration: Duration(seconds: 10));
+    late File saved;
+
+    Future<String> setUpSong(StreamUrlResolver resolver, String quality) async {
+      SharedPreferences.setMockInitialValues(
+          {StreamQuality.playbackKey: quality});
+      await startProxy(resolver);
+      saved = File('${cacheDir.path}/q1.webm')..writeAsBytesSync(old);
+      return proxy.streamUrlFor(track);
+    }
+
+    test('it is fetched anew and the old copy goes', () async {
+      final url = await setUpSong(
+          (id, {failedUrl}) async => upstream.url('a'), StreamQuality.best);
+
+      expect((await _get(url)).body, data);
+      await proxy.promoteTempFile('q1');
+      expect(saved.existsSync(), isFalse);
+      expect((await _get(url)).body, data);
+      expect(upstream.requests.where((q) => q == 'a@0').length, 1);
+    });
+
+    test('the old copy plays when nothing can be fetched', () async {
+      final url =
+          await setUpSong((id, {failedUrl}) async => null, StreamQuality.best);
+      expect((await _get(url)).body, old);
+    });
+
+    test('the old copy plays when the stream is refused', () async {
+      upstream.cutOffAt['a'] = 0;
+      final url = await setUpSong(
+          (id, {failedUrl}) async => upstream.url('a'), StreamQuality.best);
+      expect((await _get(url)).body, old);
+    });
+
+    test('raising the quality mid-song leaves the playing file alone',
+        () async {
+      final url = await setUpSong(
+          (id, {failedUrl}) async => upstream.url('a'), StreamQuality.low);
+      expect((await _get(url)).body, old);
+      SharedPreferences.setMockInitialValues(
+          {StreamQuality.playbackKey: StreamQuality.best});
+      final rest = await _get(url, range: 'bytes=5000-');
+      expect(rest.body, old.sublist(5000));
+    });
   });
 }

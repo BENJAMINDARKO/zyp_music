@@ -166,7 +166,12 @@ class AudioRepositoryImpl implements AudioRepository {
       // A copy on the phone in another format; used if nothing better loads.
       String? otherCopy;
       if (localPath != null && File(localPath).existsSync()) {
-        if (await _isInFormat(localPath, format)) {
+        // Playback uses a download whatever its quality; an export asks for
+        // the quality that is set now.
+        if (await _isInFormat(localPath, format) &&
+            (!StreamQuality.isOverride(quality) ||
+                await StreamQuality.fileFits(localPath, track.duration, quality,
+                    exactly: true))) {
           return (url: localPath, fromCache: true);
         }
         otherCopy = localPath;
@@ -177,12 +182,12 @@ class AudioRepositoryImpl implements AudioRepository {
       if (cachedUri != null) {
         if (cachedUri.endsWith('/.mp3') || cachedUri == '.mp3') {
           AppLogger.log('Invalid cache path detected: $cachedUri. Skipping.', name: 'AudioRepository');
-        } else if (!StreamQuality.isOverride(quality) &&
-            await _isInFormat(cachedUri, format)) {
+        } else if (await _isInFormat(cachedUri, format) &&
+            await _copyFits(cachedUri, track.duration, quality)) {
           AppLogger.log('Playing from cache: $cachedUri', name: 'AudioRepository');
           return (url: cachedUri, fromCache: true);
         } else {
-          // Loaded for playback, at the playback quality.
+          // Kept from listening, at some other quality.
           otherCopy ??= cachedUri;
         }
       }
@@ -198,6 +203,20 @@ class AudioRepositoryImpl implements AudioRepository {
     } catch (e) {
       throw Exception('YouTube stream failed: $e');
     }
+  }
+
+  /// Whether the copy kept from listening will do. Playing needs one at least
+  /// as good as asked for, and takes any when offline; a download needs the
+  /// very quality.
+  Future<bool> _copyFits(String path, Duration? length, String quality) async {
+    final exactly = StreamQuality.isOverride(quality);
+    if (!exactly && _isOffline) return true;
+    return StreamQuality.fileFits(
+      path.startsWith('file:') ? Uri.parse(path).toFilePath() : path,
+      length,
+      exactly ? quality : await StreamQuality.forPlayback(),
+      exactly: exactly,
+    );
   }
 
   static Future<bool> _isInFormat(String path, String? format) async {
@@ -740,7 +759,9 @@ class AudioRepositoryImpl implements AudioRepository {
     }
 
     final localPath = await _resolveFullyCachedPath(track.id);
-    if (localPath != null) {
+    if (localPath != null &&
+        await _copyFits(
+            localPath, effectiveTrack.duration, StreamQuality.asSet)) {
       AppLogger.log('Using fully cached local file for buildAudioSource: $localPath', name: 'AudioRepository');
       final uri = Uri.file(localPath);
       final item = MediaItem(
@@ -758,7 +779,10 @@ class AudioRepositoryImpl implements AudioRepository {
       return AudioSource.uri(uri, tag: item);
     }
 
-    final proxyUrl = LocalHttpProxyServer.instance.streamUrlFor(track);
+    final proxyUrl = LocalHttpProxyServer.instance.streamUrlFor(
+        track.duration == null
+            ? track.copyWith(duration: effectiveTrack.duration)
+            : track);
     final uri = Uri.parse(proxyUrl);
     final headers = await _handler.getHeaders();
     final item = MediaItem(

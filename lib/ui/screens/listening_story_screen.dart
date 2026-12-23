@@ -16,7 +16,6 @@ import '../../core/utils/app_logger.dart';
 import '../../core/utils/thumbnail_url.dart';
 import '../../domain/entities/video.dart';
 import '../../presentation/providers/player_provider.dart';
-import '../motion/story_films.dart';
 import '../motion/thread_film.dart';
 import '../widgets/story_video_sheet.dart';
 
@@ -401,7 +400,7 @@ class _ListeningStoryScreenState extends State<ListeningStoryScreen>
         final size = box.biggest;
         final pad = MediaQuery.paddingOf(context);
         if (_film?.size != size) {
-          _film = storyFilmFor(
+          _film = ThreadFilm(
             script: _script,
             size: size,
             top: pad.top + 72,
