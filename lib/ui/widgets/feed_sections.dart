@@ -139,8 +139,11 @@ class PlayAllButton extends StatelessWidget {
 /// Tracks laid out three to a column, scrolling sideways: for one section
 /// among others, never for a page of its own.
 class TrackColumns extends StatelessWidget {
-  const TrackColumns({super.key, required this.tracks});
+  const TrackColumns({super.key, required this.tracks, this.onNearEnd});
   final List<Track> tracks;
+
+  /// Called when the last songs are about to come into view.
+  final VoidCallback? onNearEnd;
 
   @override
   Widget build(BuildContext context) {
@@ -156,7 +159,13 @@ class TrackColumns extends StatelessWidget {
           mainAxisExtent: columnWidth,
         ),
         itemCount: tracks.length,
-        itemBuilder: (_, index) => TrackRow(track: tracks[index]),
+        itemBuilder: (_, index) {
+          final more = onNearEnd;
+          if (more != null && index == tracks.length - 1) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => more());
+          }
+          return TrackRow(track: tracks[index]);
+        },
       ),
     );
   }

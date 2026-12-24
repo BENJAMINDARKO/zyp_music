@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
+import '../../core/services/search_gate.dart';
 import '../../core/theme/app_theme.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../../presentation/providers/player_provider.dart';
@@ -174,6 +175,12 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
       }
 
       setState(() {
+        _isLoading = false;
+      });
+    } on SearchLimited catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$e';
         _isLoading = false;
       });
     } catch (e) {
@@ -568,7 +575,26 @@ class _SearchScreenState extends State<SearchScreen> with SingleTickerProviderSt
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator(color: ZypColors.accent))
                   : _error != null
-                      ? Center(child: Text(_error!, style: const TextStyle(color: ZypColors.liveText)))
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  _error!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 15, color: ZypColors.text2),
+                                ),
+                                const SizedBox(height: 12),
+                                TextButton(
+                                  onPressed: _fetchResultsForCurrentTab,
+                                  child: const Text('Try again'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        )
                       : TabBarView(
                           controller: _tabController,
                           children: [

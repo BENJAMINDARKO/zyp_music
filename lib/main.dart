@@ -42,6 +42,7 @@ import 'core/services/lyrics_chain_service.dart';
 import 'core/services/local_http_proxy_server.dart';
 import 'core/services/dynamic_metadata_sync_service.dart';
 import 'core/services/queue_manager.dart';
+import 'core/services/search_gate.dart';
 import 'core/services/track_harvest_service.dart';
 import 'core/services/track_feedback_service.dart';
 import 'core/services/content_report_service.dart';
@@ -406,13 +407,8 @@ Future<void> main() async {
     // _similarSongs so the routing service never blocks on a live
     // network search at track-transition time.
     final harvestService = TrackHarvestService(
-      searchTracksByGenre: (genre) async {
-        try {
-          return await playlistRepository.searchTracks(genre);
-        } catch (_) {
-          return [];
-        }
-      },
+      searchTracksByGenre: (genre) =>
+          SearchGate.asApp(() => playlistRepository.searchTracks(genre)),
     );
 
     // Suggest Less feedback + content moderation wiring.

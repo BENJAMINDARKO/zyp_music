@@ -11,6 +11,7 @@ import '../datasources/remote/youtube_remote_datasource.dart';
 import '../models/playlist_model.dart';
 import '../models/video_model.dart';
 import '../../core/services/audio_cache_service.dart';
+import '../../core/services/search_gate.dart';
 import '../../core/services/song_lists.dart';
 import '../../core/utils/normalise.dart';
 import '../../core/utils/app_logger.dart';
@@ -482,11 +483,14 @@ class PlaylistRepositoryImpl implements PlaylistRepository {
   @override
   Future<List<Track>> searchTracks(String query) async {
     try {
-      final models = await remoteDataSource.searchTracks(query);
+      final models = await SearchGate.asListenerUnlessApp(
+          () => remoteDataSource.searchTracks(query));
       return models
           .map((m) => m.toEntity().copyWith(source: TrackSource.youtube_music))
           .where((t) => !_isOfficialVideoOrSimilar(t))
           .toList();
+    } on SearchLimited {
+      rethrow; // Not the same as finding nothing.
     } catch (e) {
       AppLogger.log('YouTube searchTracks failed for "$query": $e', name: 'PlaylistRepository');
       return <Track>[];

@@ -1,5 +1,6 @@
 import '../../../core/constants/stream_quality.dart';
 import '../../../core/services/artist_learner.dart';
+import '../../../core/services/search_gate.dart';
 import '../../../core/utils/normalise.dart';
 
 import 'dart:async';
@@ -58,19 +59,27 @@ class YoutubeRemoteDataSource {
     _instance = this;
   }
 
+  /// The package makes its web client the first time this runs, and has no
+  /// other way to be given one.
+  static ytm.YTMusic _gatedYtMusic() {
+    final inner = http.Client();
+    return http.runWithClient(ytm.YTMusic.new, () => SearchGateClient(inner));
+  }
+
   Future<void> init() async {
+    await SearchGate.instance.load();
     final cookieHeader = await _authService.getCookieHeader();
     _cookies = cookieHeader == null || cookieHeader.isEmpty ? null : cookieHeader;
     if (cookieHeader != null && cookieHeader.isNotEmpty) {
       final inner = AuthenticatedClient(cookieHeader: cookieHeader);
       final ytHttp = YoutubeHttpClient(inner);
       _yt = YoutubeExplode(httpClient: ytHttp);
-      _ytMusic = ytm.YTMusic();
+      _ytMusic = _gatedYtMusic();
     } else {
       final inner = http.Client();
       final ytHttp = YoutubeHttpClient(inner);
       _yt = YoutubeExplode(httpClient: ytHttp);
-      _ytMusic = ytm.YTMusic();
+      _ytMusic = _gatedYtMusic();
     }
     // In the background: nothing waits for it but the calls that need it.
     unawaited(ytMusic.then((_) {}, onError: (Object e) {

@@ -31,15 +31,13 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
           thumbnailUrl: 'http://example.com/t1.jpg',
         ),
       ];
-  @override List<Track> get globalTopSongs => [];
   @override List<Album> get featuredAlbums => [];
   @override List<String> get regionTopArtists => [];
   @override bool get isLoadingRegion => false;
-  @override bool get isLoadingGlobal => false;
   @override bool get isLoadingAlbums => false;
   @override Future<String?> searchArtistId(String artistName) async => null;
+  @override Future<void> showMoreOfChart() async {}
   @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
-  @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }
 
@@ -182,15 +180,13 @@ class _EmptyChartsProvider extends ChangeNotifier implements ChartsProvider {
   void setTaste({required Future<List<String>> Function() artists, required Future<List<Track>> Function(List<Track> songs) order, Future<List<Album>> Function()? albums}) {}
   @override void picksChanged() {}
   @override List<Track> get regionTopSongs => [];
-  @override List<Track> get globalTopSongs => [];
   @override List<Album> get featuredAlbums => [];
   @override List<String> get regionTopArtists => [];
   @override bool get isLoadingRegion => false;
-  @override bool get isLoadingGlobal => false;
   @override bool get isLoadingAlbums => false;
   @override Future<String?> searchArtistId(String artistName) async => null;
+  @override Future<void> showMoreOfChart() async {}
   @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
-  @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
 }
 

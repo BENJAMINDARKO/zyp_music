@@ -4,33 +4,44 @@ import 'dart:math';
 
 import '../../domain/entities/video.dart';
 
+/// Keeps a few songs of the genre being played at hand for Auto DJ.
+///
+/// It searches when a song starts or songs are taken and few are left, and at
+/// no other time: YouTube refuses everyone's searches once there are too many.
 class TrackHarvestService {
   TrackHarvestService({
     required this.searchTracksByGenre,
-    this.maxConcurrentRequests = 2,
     this.minJitterMs = 2000,
     this.maxJitterMs = 4500,
-    this.targetPoolSize = 12,
     this.poolRefillThreshold = 4,
     this.cacheTtl = const Duration(minutes: 20),
+    this.retryAfter = const Duration(minutes: 2),
     Random? random,
-  }) : _random = random ?? Random();
+    DateTime Function()? clock,
+  })  : _random = random ?? Random(),
+        _now = clock ?? DateTime.now;
 
   final Future<List<Track>> Function(String genre) searchTracksByGenre;
-  final int maxConcurrentRequests;
   final int minJitterMs;
   final int maxJitterMs;
-  final int targetPoolSize;
   final int poolRefillThreshold;
-  final Duration cacheTtl;
-  final Random _random;
 
-  int _inFlight = 0;
+  /// How long a search that found nothing new isn't repeated.
+  final Duration cacheTtl;
+
+  /// How long to leave a genre alone after a search that failed.
+  final Duration retryAfter;
+  final Random _random;
+  final DateTime Function() _now;
+
+  bool _filling = false;
   bool _stopped = false;
-  Timer? _loopTimer;
+  Timer? _fillSoon;
 
   final Map<String, Queue<Track>> _pools = {};
-  final Map<String, DateTime> _poolLastFilledAt = {};
+
+  /// Until when not to search, by query.
+  final Map<String, DateTime> _notBefore = {};
   final Set<String> _seenIdsThisSession = {};
 
   String? _activeGenre;
@@ -41,37 +52,17 @@ class TrackHarvestService {
     _activeGenre = genre;
     _activeCountry = country;
     _pools.putIfAbsent(genre, () => Queue<Track>());
-    _scheduleNextTick();
+    _scheduleFill();
   }
 
   /// Eager warm-up: immediately fetches tracks for the given
-  /// genre+country WITHOUT the normal jitter delay. Used by
-  /// the routing service's [AutoDjRoutingService.lockSessionAnchor]
-  /// to pre-populate the pool at AutoDJ-arm time so the first
-  /// [resolveNext] call has a real candidate pool instead of
-  /// falling through to inline search (which historically leaked
-  /// junk YouTube results).
+  /// genre+country WITHOUT the normal jitter delay, for when the
+  /// next pick needs them now.
   Future<void> forceWarmUp(String genre, {String? country}) async {
     if (genre.isEmpty) return;
     _activeGenre = genre;
     _activeCountry = country;
-    _pools.putIfAbsent(genre, () => Queue<Track>());
-    // Fire an immediate inline fetch (no jitter) to seed the pool
-    try {
-      final query = country != null ? '$genre $country' : genre;
-      final tracks = await searchNow(query);
-      for (final t in tracks) {
-        if (!_seenIdsThisSession.contains(t.id)) {
-          _pools[genre]!.add(t);
-          _seenIdsThisSession.add(t.id);
-        }
-      }
-      _poolLastFilledAt[genre] = DateTime.now();
-    } catch (_) {
-      // Silent fail — normal tick will retry
-    }
-    // Also kick the regular tick for ongoing background fills
-    _scheduleNextTick();
+    await _search(genre, country != null ? '$genre $country' : genre);
   }
 
   List<Track> drain(String genre, {int count = 6}) {
@@ -81,21 +72,12 @@ class TrackHarvestService {
     while (pool.isNotEmpty && result.length < count) {
       result.add(pool.removeFirst());
     }
+    if (genre == _activeGenre) _scheduleFill();
     return result;
   }
 
   /// Pre-populates the pool for [genre] with the given [tracks].
-  /// Useful for tests and for seeding the pool synchronously when
-  /// the background loop hasn't had time to fire yet.
-  void fillNow(String genre, List<Track> tracks) {
-    final pool = _pools.putIfAbsent(genre, () => Queue<Track>());
-    for (final t in tracks) {
-      if (_seenIdsThisSession.contains(t.id)) continue;
-      _seenIdsThisSession.add(t.id);
-      pool.add(t);
-    }
-    _poolLastFilledAt[genre] = DateTime.now();
-  }
+  void fillNow(String genre, List<Track> tracks) => _add(genre, tracks);
 
   /// One-shot inline fetch. Used by the routing layer when the
   /// background pool is empty and results are needed immediately
@@ -106,15 +88,9 @@ class TrackHarvestService {
   /// `"Afrobeats GH"` while still maintaining a pool under the
   /// plain genre key.
   Future<List<Track>> inlineFetch(String genre, {String? queryOverride}) async {
-    try {
-      final query = queryOverride ?? genre;
-      final results = await searchTracksByGenre(query)
-          .timeout(const Duration(seconds: 8));
-      fillNow(genre, results);
-      return results;
-    } catch (_) {
-      return [];
-    }
+    final results = await searchNow(queryOverride ?? genre);
+    fillNow(genre, results);
+    return results;
   }
 
   /// One-shot search without pool interaction. Used for the
@@ -130,64 +106,70 @@ class TrackHarvestService {
     }
   }
 
-  bool hasFreshPool(String genre) {
-    final last = _poolLastFilledAt[genre];
-    if (last == null) return false;
-    return DateTime.now().difference(last) < cacheTtl;
+  /// Auto DJ was turned off: nothing is needed until it is on again.
+  void stop() {
+    _activeGenre = null;
+    _activeCountry = null;
+    _fillSoon?.cancel();
   }
 
   void dispose() {
     _stopped = true;
-    _loopTimer?.cancel();
+    stop();
   }
 
-  void _scheduleNextTick() {
-    if (_stopped) return;
-    _loopTimer?.cancel();
+  bool _isLow(String genre) =>
+      (_pools[genre]?.length ?? 0) <= poolRefillThreshold;
+
+  bool _maySearch(String query) {
+    final until = _notBefore[query];
+    return until == null || !_now().isBefore(until);
+  }
+
+  void _scheduleFill() {
+    final genre = _activeGenre;
+    if (_stopped || genre == null || !_isLow(genre)) return;
+    _fillSoon?.cancel();
     final range = maxJitterMs - minJitterMs;
     final jitter = range > 0 ? minJitterMs + _random.nextInt(range) : minJitterMs;
-    _loopTimer = Timer(Duration(milliseconds: jitter), _tick);
+    _fillSoon = Timer(Duration(milliseconds: jitter), _fill);
   }
 
-  Future<void> _tick() async {
-    if (_stopped) return;
+  Future<void> _fill() async {
     final genre = _activeGenre;
-    if (genre == null) return;
+    if (_stopped || _filling || genre == null || !_isLow(genre)) return;
+    // Songs from their own country first, then the genre at large.
+    final country = _activeCountry;
+    final query = [if (country != null) '$genre $country', genre]
+        .where(_maySearch)
+        .firstOrNull;
+    if (query == null) return;
+    _filling = true;
+    try {
+      await _search(genre, query);
+    } finally {
+      _filling = false;
+    }
+  }
 
+  Future<void> _search(String genre, String query) async {
+    if (!_isLow(genre) || !_maySearch(query)) return;
+    final results = await searchNow(query);
+    // YouTube always finds something for a genre, so nothing means it failed.
+    if (results.isEmpty) {
+      _notBefore[query] = _now().add(retryAfter);
+    } else {
+      // It gives the same songs each time.
+      _add(genre, results);
+      _notBefore[query] = _now().add(cacheTtl);
+    }
+  }
+
+  void _add(String genre, List<Track> tracks) {
+    if (_seenIdsThisSession.length > 2000) _seenIdsThisSession.clear();
     final pool = _pools.putIfAbsent(genre, () => Queue<Track>());
-
-    final needsFill = pool.length < targetPoolSize &&
-        (pool.length <= poolRefillThreshold || !hasFreshPool(genre));
-
-    if (needsFill && _inFlight < maxConcurrentRequests) {
-      _inFlight++;
-      try {
-        // Build query: 60% genre+country, 10% genre only, 30% genre only
-        // (artist pivot is handled by the routing layer, not the tick).
-        final String query;
-        if (_activeCountry != null && _random.nextDouble() < 0.60) {
-          query = '$genre $_activeCountry';
-        } else {
-          query = genre;
-        }
-        final results = await searchTracksByGenre(query)
-            .timeout(const Duration(seconds: 8));
-        for (final t in results) {
-          if (_seenIdsThisSession.contains(t.id)) continue;
-          _seenIdsThisSession.add(t.id);
-          pool.add(t);
-        }
-        _poolLastFilledAt[genre] = DateTime.now();
-      } catch (_) {
-      } finally {
-        _inFlight--;
-      }
+    for (final t in tracks) {
+      if (_seenIdsThisSession.add(t.id)) pool.add(t);
     }
-
-    if (_seenIdsThisSession.length > 2000) {
-      _seenIdsThisSession.clear();
-    }
-
-    _scheduleNextTick();
   }
 }

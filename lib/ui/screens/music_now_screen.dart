@@ -129,7 +129,7 @@ class _MusicNowScreenState extends State<MusicNowScreen> {
             if (songs.isEmpty)
               const FeedLoading()
             else
-              TrackColumns(tracks: songs),
+              TrackColumns(tracks: songs, onNearEnd: charts.showMoreOfChart),
           ],
         );
       },

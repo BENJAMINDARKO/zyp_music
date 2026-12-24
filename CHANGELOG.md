@@ -1,3 +1,17 @@
+## [2.0.2] - 2026-12-25
+
+### Search
+- **Fewer blocks**: YouTube refuses searches from a connection that sends too many, and yours failed with the app's. The app now sends far fewer of its own, at a steady pace, and stops for a while when one is refused.
+- **Yours go first**: What you type is searched right away, even while the app's own searches wait.
+- **Says what's wrong**: When YouTube refuses a search, the app says so and lets you try again, instead of showing nothing found.
+
+### Charts
+- **Loads as you scroll**: The chart looks up a few songs at a time and remembers them, so it still shows when searches are refused.
+- **The right songs**: A song has to match the chart's title, artist and length. Names with accents, such as Beyoncé and Abɔnefoɔ, are read correctly.
+
+### Auto DJ
+- **Searches when it needs to**: It looks for songs only when it is running low, and not at all when it is off.
+
 ## [2.0.1] - 2026-12-24
 
 ### Christmas

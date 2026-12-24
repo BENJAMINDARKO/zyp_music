@@ -1088,6 +1088,7 @@ void lockSessionAnchor(
   /// Disarms the session anchor and clears all session-scoped
   /// rotation counters. Called when AutoDJ is toggled off.
   void clearSessionAnchor() {
+    _harvestService?.stop();
     _sessionAnchorArtist = null;
     _sessionAnchorGenre = null;
     _sessionAnchorCountry = null;

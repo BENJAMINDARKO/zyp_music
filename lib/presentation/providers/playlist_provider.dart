@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import '../../core/constants/playlist_sort_mode.dart';
 import '../../core/services/auto_dj_routing_service.dart';
+import '../../core/services/search_gate.dart';
 import '../../domain/entities/playlist.dart';
 import '../../domain/entities/video.dart';
 import '../../domain/entities/album.dart';
@@ -772,7 +773,9 @@ class PlaylistProvider extends ChangeNotifier {
 
   Future<List<Track>> searchTracks(String query) async {
     try {
-      return await _repository.searchTracks(query);
+      return await SearchGate.asListener(() => _repository.searchTracks(query));
+    } on SearchLimited {
+      rethrow; // For the screen to say so.
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -782,7 +785,9 @@ class PlaylistProvider extends ChangeNotifier {
 
   Future<List<Album>> searchAlbums(String query) async {
     try {
-      return await _repository.searchAlbums(query);
+      return await SearchGate.asListener(() => _repository.searchAlbums(query));
+    } on SearchLimited {
+      rethrow; // For the screen to say so.
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -792,7 +797,9 @@ class PlaylistProvider extends ChangeNotifier {
 
   Future<List<Artist>> searchArtists(String query) async {
     try {
-      return await _repository.searchArtists(query);
+      return await SearchGate.asListener(() => _repository.searchArtists(query));
+    } on SearchLimited {
+      rethrow; // For the screen to say so.
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -802,7 +809,9 @@ class PlaylistProvider extends ChangeNotifier {
 
   Future<List<Playlist>> searchPlaylists(String query) async {
     try {
-      return await _repository.searchPlaylists(query);
+      return await SearchGate.asListener(() => _repository.searchPlaylists(query));
+    } on SearchLimited {
+      rethrow; // For the screen to say so.
     } catch (e) {
       _error = e.toString();
       notifyListeners();
@@ -814,7 +823,8 @@ class PlaylistProvider extends ChangeNotifier {
     return await _repository.getAlbum(albumId);
   }
 
-  Future<String?> findAlbumId(Track track) => _repository.findAlbumId(track);
+  Future<String?> findAlbumId(Track track) =>
+      SearchGate.asListener(() => _repository.findAlbumId(track));
 
   Future<Artist> getArtist(String artistId) async {
     return await _repository.getArtist(artistId);
@@ -833,9 +843,11 @@ class PlaylistProvider extends ChangeNotifier {
   Future<Artist?> findCorrectArtist(String artistName, String? albumName) async {
     try {
       final query = albumName != null ? "$artistName $albumName" : artistName;
-      final results = await _repository.searchArtists(query);
+      final results =
+          await SearchGate.asListener(() => _repository.searchArtists(query));
       if (results.isEmpty) {
-        final fallbackResults = await _repository.searchArtists(artistName);
+        final fallbackResults = await SearchGate.asListener(
+            () => _repository.searchArtists(artistName));
         if (fallbackResults.isEmpty) return null;
         return await getArtist(fallbackResults.first.id);
       }
