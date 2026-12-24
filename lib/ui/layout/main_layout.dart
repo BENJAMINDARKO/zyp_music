@@ -2,7 +2,6 @@ import '../../presentation/providers/player_provider.dart';
 import 'package:provider/provider.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/services/update_service.dart';
@@ -15,6 +14,7 @@ import '../screens/library_screen.dart';
 import '../widgets/bottom_player.dart';
 import '../widgets/guide_tour.dart';
 import '../widgets/measure_height.dart';
+import 'package:zyp_music/ui/widgets/zyp_logo.dart';
 
 class MainLayout extends StatefulWidget {
   const MainLayout({super.key});
@@ -154,11 +154,7 @@ class _MainLayoutState extends State<MainLayout> {
           titleSpacing: 16,
           title: Row(
             children: [
-              SvgPicture.asset(
-                'assets/branding/zyp-music-mark.svg',
-                height: 20,
-                semanticsLabel: 'ZYP Music',
-              ),
+              const ZypMark(height: 20, semanticsLabel: 'ZYP Music'),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(

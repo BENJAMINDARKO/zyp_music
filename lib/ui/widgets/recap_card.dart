@@ -1,12 +1,12 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/services/listening_summary.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/thumbnail_url.dart';
 import 'network_cover.dart';
+import 'package:zyp_music/ui/widgets/zyp_logo.dart';
 
 /// A 9:16 story card summing up a week, month or year of listening, drawn in
 /// ZYP's flat style. The play triangle from the ZYP mark marks the headline
@@ -63,8 +63,7 @@ class RecapCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      SvgPicture.asset('assets/branding/zyp-music-mark.svg',
-                          height: 18),
+                      const ZypMark(height: 18),
                       const Spacer(),
                       const Text('Recap',
                           style: TextStyle(

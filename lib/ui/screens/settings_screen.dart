@@ -1,4 +1,3 @@
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -22,6 +21,7 @@ import 'equalizer_screen.dart';
 import 'walkthrough_screen.dart';
 import 'settings_accounts.dart';
 import '../../core/theme/app_theme.dart';
+import 'package:zyp_music/ui/widgets/zyp_logo.dart';
 
 enum SettingsCategory {
   look('Look'),
@@ -710,12 +710,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       children: [
         const SizedBox(height: 24),
-        SvgPicture.asset(
-          'assets/branding/zyp-music-icon.svg',
-          width: 88,
-          height: 88,
-          semanticsLabel: 'ZYP Music logo',
-        ),
+        const ZypIcon(size: 88, semanticsLabel: 'ZYP Music logo'),
         const SizedBox(height: 12),
         const Text(
           'ZYP Music',

@@ -1,9 +1,9 @@
 import 'package:zyp_music/core/theme/app_theme.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../screens/settings_screen.dart';
+import 'package:zyp_music/ui/widgets/zyp_logo.dart';
 
 class GlassSidebar extends StatelessWidget {
   final int selectedIndex;
@@ -36,11 +36,7 @@ class GlassSidebar extends StatelessWidget {
                 padding: const EdgeInsets.all(24.0),
                 child: Row(
                   children: [
-                    SvgPicture.asset(
-                      'assets/branding/zyp-music-mark.svg',
-                      height: 20,
-                      semanticsLabel: 'ZYP Music',
-                    ),
+                    const ZypMark(height: 20, semanticsLabel: 'ZYP Music'),
                     const SizedBox(width: 12),
                     Text(
                       'ZYP Music',
