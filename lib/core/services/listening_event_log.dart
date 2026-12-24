@@ -208,9 +208,9 @@ class OpenListen {
 /// DJ behaves.
 class ListeningEventLog {
   static const table = 'listening_events';
-  /// Room for a year of heavy listening, which the year's story needs.
+  /// Stats reads the past year; older plays bring back forgotten favourites.
   static const maxRows = 60000;
-  static const maxAgeDays = 400;
+  static const maxAgeDays = 3650;
 
   /// Shorter than this is a stray tap or a load that failed, not a listen.
   static const minListenMs = 1500;

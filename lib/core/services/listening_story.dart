@@ -123,7 +123,7 @@ enum Growth { sprout, growing, steady, fading, wilting }
 
 class Plant {
   final String artist;
-  final int plays; // all time on record
+  final int plays; // in the past year
   final int recent; // last 14 days
   final int before; // the 14 days before that
   final int daysSinceLast;
@@ -164,12 +164,14 @@ class Stamp {
   final DateTime firstHeard;
   final int plays;
   final bool isNew; // first heard in the period
+  final bool older; // also heard more than a year ago
   const Stamp(this.code, this.country, this.firstArtist, this.topArtist,
-      this.firstHeard, this.plays, this.isNew);
+      this.firstHeard, this.plays, this.isNew,
+      {this.older = false});
 }
 
 class PassportChapter {
-  final List<Stamp> stamps; // everything on record, by when first heard
+  final List<Stamp> stamps; // the past year, by when first heard
   final int unplaced; // plays by artists whose country isn't known
   final ArtistSuggestion? nextBorder;
   final StorySong? song;
@@ -320,7 +322,7 @@ class ListeningStory {
   /// from one person to the next.
   final int seed;
 
-  /// Every play on record, oldest first, each under the act it counts for.
+  /// The past year's plays, oldest first, each under the act it counts for.
   final List<Map<String, dynamic>> plays;
 
   const ListeningStory._({
@@ -578,8 +580,23 @@ class ListeningStory {
     final summary = insights.summary;
     final startMs = summary.start.millisecondsSinceEpoch;
     final nowMs = at.millisecondsSinceEpoch;
-    final sorted = [...plays]..sort((a, b) =>
+    // Every section reads the past year. Older plays only keep an artist or
+    // a country known from before from being called new.
+    final yearMs = ListeningSummary.yearBefore(at).millisecondsSinceEpoch;
+    final sorted = [
+      for (final r in plays)
+        if ((r['timestamp'] as int? ?? 0) >= yearMs) r,
+    ]..sort((a, b) =>
         (a['timestamp'] as int? ?? 0).compareTo(b['timestamp'] as int? ?? 0));
+    final older = {
+      for (final r in plays)
+        if ((r['timestamp'] as int? ?? 0) < yearMs)
+          _clean(r['artist_name']).toLowerCase(),
+    };
+    events = [
+      for (final e in events)
+        if (e.startedAt >= yearMs) e,
+    ];
     final inPeriod = [
       for (final r in sorted)
         if ((r['timestamp'] as int? ?? 0) >= startMs &&
@@ -610,10 +627,10 @@ class ListeningStory {
       topSongs: topSongs,
       weather: _weather(sorted, at),
       clock: _clock(inPeriod.isEmpty ? sorted : inPeriod, at),
-      garden: _garden(sorted, at, likedSongs, likedArtists, downloads,
+      garden: _garden(sorted, older, at, likedSongs, likedArtists, downloads,
           dislikedAt.where((t) => t >= startMs).length),
-      passport: _passport(sorted, insights, artistLookup, startMs),
-      dj: _dj(periodEvents, events, sorted, trackInfo, likedSongs, downloads,
+      passport: _passport(sorted, older, insights, artistLookup, startMs),
+      dj: _dj(periodEvents, events, sorted, older, trackInfo, likedSongs, downloads,
           startMs),
       rituals: _rituals(sorted, events, at),
       keepers: _keepers(periodEvents, events, sorted, likedSongs, at),
@@ -784,6 +801,7 @@ class ListeningStory {
 
   static GardenChapter _garden(
     List<Map<String, dynamic>> rows,
+    Set<String> older,
     DateTime at,
     List<Map<String, dynamic>> likedSongs,
     Set<String> likedArtists,
@@ -820,7 +838,7 @@ class ListeningStory {
       final last = ts.reduce(max);
       final since = (nowMs - last) ~/ _dayMs;
       final Growth g;
-      if (nowMs - first <= 14 * _dayMs) {
+      if (nowMs - first <= 14 * _dayMs && !older.contains(e.key)) {
         g = Growth.sprout;
       } else if (since >= 10) {
         g = Growth.wilting;
@@ -884,6 +902,7 @@ class ListeningStory {
 
   static PassportChapter? _passport(
     List<Map<String, dynamic>> rows,
+    Set<String> older,
     RecapInsights insights,
     ArtistLookup lookup,
     int startMs,
@@ -907,6 +926,10 @@ class ListeningStory {
       first.putIfAbsent(code, () => (artist: credit, at: r['timestamp'] as int));
     }
     if (first.isEmpty) return null;
+    final before = {
+      for (final a in older)
+        if (_known(a)) ?facts(a)?.country,
+    };
     final list = [
       for (final MapEntry(key: code, value: f) in first.entries)
         Stamp(
@@ -919,7 +942,8 @@ class ListeningStory {
               .key,
           DateTime.fromMillisecondsSinceEpoch(f.at),
           plays[code]!.values.fold(0, (a, b) => a + b),
-          f.at >= startMs,
+          f.at >= startMs && !before.contains(code),
+          older: before.contains(code),
         ),
     ];
     final newest = list.lastWhere((s) => s.isNew, orElse: () => list.last);
@@ -944,6 +968,7 @@ class ListeningStory {
     List<ListeningEvent> period,
     List<ListeningEvent> all,
     List<Map<String, dynamic>> rows,
+    Set<String> older,
     Map<String, Map<String, dynamic>> info,
     List<Map<String, dynamic>> likedSongs,
     List<Map<String, dynamic>> downloads,
@@ -994,7 +1019,11 @@ class ListeningStory {
       if (e.value.source == PlaySource.you) continue;
       final a = e.key;
       final met = e.value.startedAt;
-      if (met < periodStart || (firstRow[a] ?? met) < met) continue;
+      if (met < periodStart ||
+          older.contains(a) ||
+          (firstRow[a] ?? met) < met) {
+        continue;
+      }
       final later = all.where((x) =>
           x.startedAt > e.value.startedAt &&
           x.act.toLowerCase() == a);

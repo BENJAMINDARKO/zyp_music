@@ -90,8 +90,13 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
       _data = data;
       _story = _build();
       final tidy = PlayTidier(context.read<GenreEnrichmentService>().factsFor);
+      final from =
+          ListeningSummary.yearBefore(DateTime.now()).millisecondsSinceEpoch;
       if (_homes case final homes?) {
-        unawaited(homes.learn(ArtistHomes.questionsFrom(tidy.rows(data.plays))));
+        unawaited(homes.learn(ArtistHomes.questionsFrom(tidy.rows([
+          for (final r in data.plays)
+            if ((r['timestamp'] as int) >= from) r,
+        ]))));
       }
     } catch (e) {
       debugPrint('[ListeningStatsView] Failed to load history: $e');
@@ -189,7 +194,7 @@ class _ListeningStatsViewState extends State<ListeningStatsView> {
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
             child: Text('No songs finished in this period yet. '
-                'The views below use everything on record.',
+                'The views below use the past year.',
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 15, color: ZypColors.text2)),
           ),

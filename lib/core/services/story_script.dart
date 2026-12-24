@@ -710,7 +710,7 @@ class StoryScript {
       }
     }
 
-    // The passport holds every play on record; this is the period's own.
+    // The passport holds the whole past year; this is the period's own.
     final places = s.insights.countries;
     if (places.length >= 2) {
       final names = [

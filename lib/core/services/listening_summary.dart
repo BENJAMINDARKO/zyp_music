@@ -132,6 +132,11 @@ class ListeningSummary {
     return '$twelve ${h < 12 ? 'AM' : 'PM'}';
   }
 
+  /// As far back as Listening Stats looks: 365 days before [now]. Older plays
+  /// only tell whether something is really new.
+  static DateTime yearBefore(DateTime now) =>
+      DateTime(now.year, now.month, now.day - 365);
+
   static DateTime periodStart(RecapPeriod period, DateTime now) {
     switch (period) {
       case RecapPeriod.week:

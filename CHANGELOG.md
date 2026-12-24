@@ -1,3 +1,14 @@
+## [2.0.3] - 2026-12-25
+
+### Home
+- **Forgotten favourites**: A new shelf with songs you once played a lot and haven't heard for six months. It changes every day, and looks through all your history, YouTube Music plays you brought in included.
+- **Covers**: Video covers no longer have black bars above and below them.
+
+### Listening Stats
+- **The past year**: Every view now looks at the past 365 days, so it shows what you listen to these days.
+- **Really new**: An artist or country you already played before that is no longer called new.
+- **Longer memory**: Your listening history is kept for up to ten years.
+
 ## [2.0.2] - 2026-12-25
 
 ### Search
