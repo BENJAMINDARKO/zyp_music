@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
@@ -21,6 +20,7 @@ import '../../presentation/providers/player_provider.dart';
 import '../../presentation/providers/playlist_provider.dart';
 import '../widgets/recap_card.dart';
 import '../widgets/network_cover.dart';
+import 'package:zyp_music/ui/widgets/zyp_logo.dart';
 
 /// A week, month or year told as a run of story pages: who you were as a
 /// listener, your sound and its neighbours in the genre graph, its tempo and
@@ -934,8 +934,7 @@ class _Frame extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SvgPicture.asset('assets/branding/zyp-music-mark.svg',
-                      height: 18),
+                  const ZypMark(height: 18),
                   const SizedBox(height: 22),
                   Expanded(
                     child: Column(

@@ -1,3 +1,8 @@
+## [2.0.1] - 2026-12-24
+
+### Christmas
+- **Santa hat**: The ZYP Music logo wears a red Santa hat from 1 to 31 December every year, the same one as ZYP TV. The usual logo is back on 1 January.
+
 ## [2.0.0] - 2026-12-23
 
 ### Your blueprint
