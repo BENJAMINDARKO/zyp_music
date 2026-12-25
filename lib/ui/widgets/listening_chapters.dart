@@ -599,7 +599,7 @@ class PassportView extends StatelessWidget {
             style: t.headline),
         Text(
             [
-              'Everything on record. ${(top.plays * 100 / c.placed).round()}% '
+              'From the past year. ${(top.plays * 100 / c.placed).round()}% '
                   'of it comes from ${top.country}.',
               if (stamps.length < all.length) 'These are your biggest ${stamps.length}.',
             ].join(' '),
@@ -641,7 +641,8 @@ class PassportView extends StatelessWidget {
                         Text(
                           [
                             'Mostly ${stamps[i].topArtist}',
-                            '${stamps[i].isNew ? 'new' : 'since'} ${stamps[i].firstHeard.day} ${months[stamps[i].firstHeard.month - 1]}'
+                            if (!stamps[i].older)
+                              '${stamps[i].isNew ? 'new' : 'since'} ${stamps[i].firstHeard.day} ${months[stamps[i].firstHeard.month - 1]}'
                                 '${stamps[i].firstHeard.year == DateTime.now().year ? '' : ' ${stamps[i].firstHeard.year}'}',
                           ].join(' · '),
                           style: t.small,
@@ -958,7 +959,7 @@ class ThenNowView extends StatelessWidget {
       children: [
         Text(c.headline, style: t.headline),
         const SizedBox(height: 4),
-        Text('The first ${c.days} days on record against the last ${c.days}.',
+        Text('The earliest ${c.days} days of the past year against the latest ${c.days}.',
             style: t.small),
         const SizedBox(height: 12),
         if (rows.isNotEmpty) Row(

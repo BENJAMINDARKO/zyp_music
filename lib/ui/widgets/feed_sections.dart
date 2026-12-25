@@ -254,13 +254,18 @@ class MediaRow extends StatelessWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(ZypRadius.control),
                   child: (imageUrl?.isNotEmpty ?? false)
-                      ? NetworkCover(
-                          imageUrl: rewriteThumbnailSize(imageUrl, 120),
-                          width: 48,
-                          height: 48,
-                          fit: BoxFit.cover,
-                          placeholder: (_, _) => fallback,
-                          errorWidget: (_, _, _) => fallback,
+                      ? Transform.scale(
+                          // YouTube puts black bars above and below its video
+                          // covers: an eighth of the height each.
+                          scale: imageUrl!.contains('i.ytimg.com') ? 4 / 3 : 1,
+                          child: NetworkCover(
+                            imageUrl: rewriteThumbnailSize(imageUrl, 120),
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => fallback,
+                            errorWidget: (_, _, _) => fallback,
+                          ),
                         )
                       : fallback,
                 ),

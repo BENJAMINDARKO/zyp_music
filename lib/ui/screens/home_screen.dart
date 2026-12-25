@@ -8,6 +8,7 @@ import '../../core/services/jump_back_in_service.dart';
 import '../../presentation/providers/charts_provider.dart';
 import '../../presentation/providers/daily_prism_provider.dart';
 import '../../presentation/providers/discovery_provider.dart';
+import '../../presentation/providers/forgotten_favourites_provider.dart';
 import '../../presentation/providers/home_feed_provider.dart';
 import '../../presentation/providers/jump_back_in_provider.dart';
 import '../../presentation/providers/player_provider.dart';
@@ -201,6 +202,7 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               _buildDailyPrism(),
               _buildJumpBackIn(),
+              _buildForgottenFavourites(),
               _buildSuggestedSongsSection(),
               _buildFeaturedAlbumsSection(),
               _buildPlaylistsForYou(),
@@ -321,6 +323,20 @@ class _HomeScreenState extends State<HomeScreen> {
           onMore: () => JumpBackInSheet.show(context, onPlay: play),
         );
       },
+    );
+  }
+
+  /// Songs played a lot once and not for months, from every year on record.
+  Widget _buildForgottenFavourites() {
+    final songs = context.watch<ForgottenFavouritesProvider?>()?.songs ??
+        const <Track>[];
+    if (songs.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const FeedHeader('Forgotten favourites'),
+        TrackColumns(tracks: songs),
+      ],
     );
   }
 

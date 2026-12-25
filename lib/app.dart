@@ -14,6 +14,7 @@ import 'presentation/providers/home_feed_provider.dart';
 import 'presentation/providers/settings_provider.dart';
 import 'presentation/providers/miniplayer_visibility_provider.dart';
 import 'presentation/providers/equalizer_provider.dart';
+import 'presentation/providers/forgotten_favourites_provider.dart';
 import 'presentation/providers/jump_back_in_provider.dart';
 import 'presentation/providers/charts_provider.dart';
 import 'presentation/providers/discovery_provider.dart';
@@ -276,6 +277,14 @@ class ZYPMusic extends StatelessWidget {
           create: (context) => DailyPrismProvider(
             database: context.read<PlaylistDatabase>(),
           )..load(),
+        ),
+        ChangeNotifierProvider<ForgottenFavouritesProvider?>(
+          create: (context) {
+            final playlists = context.read<PlaylistDatabase>();
+            return ForgottenFavouritesProvider(
+                database: () => playlists.database)
+              ..load();
+          },
         ),
         ChangeNotifierProvider(
           create: (context) => JumpBackInProvider(

@@ -235,10 +235,10 @@ void main() {
     };
     final p = ListeningStory.build(
       plays: [
-        play('s', 'Sarkodie', DateTime(2025, 1, 1), genre: 'Hip-Hop'),
-        play('j', 'J. Cole', DateTime(2025, 2, 1), genre: 'Hip-Hop'),
+        play('s', 'Sarkodie', DateTime(2026, 1, 1), genre: 'Hip-Hop'),
+        play('j', 'J. Cole', DateTime(2026, 2, 1), genre: 'Hip-Hop'),
         for (var i = 1; i < 4; i++)
-          play('k$i', 'KendrickLamarVEVO', DateTime(2025, 3, i), genre: 'Hip-Hop'),
+          play('k$i', 'KendrickLamarVEVO', DateTime(2026, 3, i), genre: 'Hip-Hop'),
         play('l', 'LISA', DateTime(2026, 12, 2), genre: 'K-Pop'),
         play('x', 'Release', DateTime(2026, 12, 3)),
         play('k1', 'Release', DateTime(2026, 12, 4)),
@@ -258,6 +258,47 @@ void main() {
     // A play filed under "Release" counts for the song's real artist.
     expect(p.unplaced, 1);
     expect(p.nextBorder?.country, 'KR');
+  });
+
+  test('nothing older than 365 days reaches any section', () {
+    final old = [
+      for (var i = 0; i < 60; i++)
+        play('t$i', 'Tyla', DateTime(2024, 6, 1 + i, 9), genre: 'Amapiano', bpm: 180, energy: 1),
+      play('r', 'Rema', DateTime(2024, 6, 1)),
+    ];
+    final recent = [
+      for (var i = 0; i < 90; i++)
+        play('f$i', 'Fameye', DateTime(2026, 9, 14 + i, 20), genre: 'Highlife', bpm: 90, energy: 0.3),
+      for (var i = 0; i < 3; i++) play('r$i', 'Rema', DateTime(2026, 12, 10 + i)),
+    ];
+    final events = [
+      ev('t', 'Tyla', DateTime(2024, 6, 1)),
+      for (var i = 0; i < 6; i++) ev('f$i', 'Fameye', DateTime(2026, 12, 1 + i)),
+    ];
+    for (final period in RecapPeriod.values) {
+      final a = build([...old, ...recent], now, events: events, period: period);
+      final b = build(recent, now, events: events.sublist(1), period: period);
+      expect(a.plays.length, recent.length);
+      expect(a.passport!.stamps.map((s) => (s.code, s.plays)),
+          b.passport!.stamps.map((s) => (s.code, s.plays)));
+      expect(a.garden.plants.map((p) => (p.artist, p.plays)),
+          b.garden.plants.map((p) => (p.artist, p.plays)));
+      expect(a.weather.days.map((d) => (d.sky, d.plays)),
+          b.weather.days.map((d) => (d.sky, d.plays)));
+      expect(a.clock.hours.map((h) => h.plays), b.clock.hours.map((h) => h.plays));
+      expect(a.thenNow?.headline, b.thenNow?.headline);
+      expect(a.keepers?.started, b.keepers?.started);
+      expect(a.dj?.yourPicks, b.dj?.yourPicks);
+      expect(a.rituals.rituals.map((r) => (r.when, r.what)),
+          b.rituals.rituals.map((r) => (r.when, r.what)));
+      expect(a.topSongs.map((s) => s.id), b.topSongs.map((s) => s.id));
+
+      // Rema was there in 2024, so is not called new.
+      final ng = a.passport!.stamps.firstWhere((s) => s.code == 'NG');
+      expect((ng.isNew, ng.older, ng.plays), (false, true, 3));
+      expect(a.garden.plants.firstWhere((p) => p.artist == 'Rema').growth,
+          isNot(Growth.sprout));
+    }
   });
 
   test('an act is counted once however it is credited', () {

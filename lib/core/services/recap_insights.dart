@@ -518,9 +518,11 @@ class RecapInsights {
         played.contains(key) ||
         key.length >= 6 && playedLetters.contains(letters(key));
 
+    final yearMs = ListeningSummary.yearBefore(summary.end).millisecondsSinceEpoch;
     final heardAsGuest = {
       for (final r in rows)
-        for (final g
+        if ((r['timestamp'] as int? ?? 0) >= yearMs)
+          for (final g
             in names.guestArtists(clean(r['author']), clean(r['title'])))
           names.artistKey(g),
     };
