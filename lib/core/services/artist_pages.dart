@@ -149,6 +149,9 @@ class ArtistPages {
   static const _maxSaved = 200;
 
   final _few = FewAtOnce(6);
+
+  /// Searches wait their turn at the SearchGate, so these take longer.
+  final _searches = FewAtOnce(6, timeout: const Duration(seconds: 80));
   final _pages = <String, ArtistPage>{};
   final _loading = <String, Future<ArtistPage?>>{};
   final _found = <String, Future<Artist?>>{};
@@ -168,7 +171,7 @@ class ArtistPages {
         final saved = _pages[key];
         if (saved != null) return saved.artist;
         final want = key.replaceAll(' ', '');
-        return (await _few(() => _source.searchArtists(name)))
+        return (await _searches(() => _source.searchArtists(name)))
             .where((a) => artistKey(a.name).replaceAll(' ', '') == want)
             .firstOrNull;
       } catch (e) {

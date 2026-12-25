@@ -438,7 +438,12 @@ class _HomeScreenState extends State<HomeScreen> {
             if (songs.isEmpty)
               const FeedLoading()
             else
-              TrackColumns(tracks: songs),
+              TrackColumns(
+                tracks: songs,
+                onNearEnd: identical(songs, charts.regionTopSongs)
+                    ? charts.showMoreOfChart
+                    : null,
+              ),
           ],
         );
       },

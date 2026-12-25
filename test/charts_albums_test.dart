@@ -36,10 +36,11 @@ class _Charts implements ChartsRepositoryImpl {
   _Charts(this.remoteDataSource);
 
   @override
-  Future<List<Track>> getRegionTopSongs(String region, {bool forceRefresh = false}) async => [];
+  Future<List<Album>> albumsOf(String artist) =>
+      remoteDataSource.youtubeDataSource.searchAlbums(artist);
 
   @override
-  Future<List<Track>> getGlobalTopSongs({bool forceRefresh = false}) async => [];
+  Future<List<Track>> regionChart(String region, {bool forceRefresh = false}) async => [];
 
   @override
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);

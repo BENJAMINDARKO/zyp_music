@@ -117,6 +117,19 @@ class ZYPMusic extends StatelessWidget {
     this.trackFeedbackService,
   });
 
+  /// One for the charts and the picks, so they share what they have found.
+  SongLists get _songLists {
+    Track by(String artist) => Track(id: '', title: '', author: artist);
+    return chartsRepository.songLists ??= SongLists(
+      chartsRepository.remoteDataSource.youtubeDataSource,
+      isAfrican: (a) async =>
+          africanCountries
+              .contains(await genreEnrichmentService.resolveCountry(by(a))) ||
+          familiesOf(await genreEnrichmentService.readNormalized(by(a)))
+              .any((f) => africanFamilies.contains(f.id)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return MultiProvider(
@@ -207,14 +220,7 @@ class ZYPMusic extends StatelessWidget {
             final playlists = context.read<PlaylistProvider>();
             final charts = context.read<ChartsProvider>();
             Track by(String artist) => Track(id: '', title: '', author: artist);
-            final lists = SongLists(
-              chartsRepository.remoteDataSource.youtubeDataSource,
-              isAfrican: (a) async =>
-                  africanCountries.contains(
-                      await genreEnrichmentService.resolveCountry(by(a))) ||
-                  familiesOf(await genreEnrichmentService.readNormalized(by(a)))
-                      .any((f) => africanFamilies.contains(f.id)),
-            );
+            final lists = _songLists;
             if (playlistRepository case final PlaylistRepositoryImpl r) {
               r.songLists = lists;
             }

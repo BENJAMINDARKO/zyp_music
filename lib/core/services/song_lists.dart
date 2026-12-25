@@ -58,10 +58,25 @@ class SongLists {
   static const _maxMatches = 4000;
 
   final _few = FewAtOnce(6);
+
+  /// Searches wait their turn at the SearchGate, so these take longer.
+  final _searches = FewAtOnce(6, timeout: const Duration(seconds: 80));
   final _lists = <String, ({DateTime at, List<Track> songs})>{};
 
   /// Other services' songs on YouTube Music, by [keyOf]. Null when not there.
   final _matches = <String, Track?>{};
+
+  /// When a song wasn't there. It may be uploaded later, so it is looked for
+  /// again after [_keepMissFor].
+  final _missedAt = <String, DateTime>{};
+  static const _keepMissFor = Duration(days: 7);
+
+  bool _knows(String key) {
+    if (!_matches.containsKey(key)) return false;
+    if (_matches[key] != null) return true;
+    final at = _missedAt[key];
+    return at != null && DateTime.now().difference(at) < _keepMissFor;
+  }
   final _artistIds = <String, String>{};
   final _loading = <String, Future<List<Track>>>{};
   final _matching = <String, Future<Track?>>{};
@@ -207,7 +222,7 @@ class SongLists {
   /// has none of its own for.
   Future<List<Playlist>> named(String label) async {
     try {
-      final found = await _few(() => _source.searchPlaylists(label));
+      final found = await _searches(() => _source.searchPlaylists(label));
       return [
         for (final p in found)
           if (p.title.toLowerCase().contains(label.toLowerCase())) p.toEntity(),
@@ -413,7 +428,7 @@ class SongLists {
     try {
       Set<String> names(String? by) =>
           AnchoredDj.credits(by).map(artistKey).toSet();
-      final found = await _few(
+      final found = await _searches(
           () => _source.searchAlbums('${album.name} ${leadArtist(album.artist)}'));
       _albums[key] = found
           .where((a) =>
@@ -429,22 +444,23 @@ class SongLists {
   }
 
   /// Whether [match] can answer for [song] without asking YouTube Music.
-  bool isMatched(Track song) => _matches.containsKey(keyOf(song));
+  bool isMatched(Track song) => _knows(keyOf(song));
 
   /// [song] as it is on YouTube Music, or null when it isn't there.
   Future<Track?> match(Track song) async {
     if (song.id.isNotEmpty) return song;
     await _restore();
     final key = keyOf(song);
-    if (_matches.containsKey(key)) return _matches[key];
+    if (_knows(key)) return _matches[key];
     return _matching[key] ??= () async {
       try {
-        final found = await _few(() =>
+        final found = await _searches(() =>
             _source.searchTracks('${song.title} ${leadArtist(song.author)}'));
         _matches[key] = found
             .map((t) => t.toEntity())
             .where((t) => isSame(song, t))
             .firstOrNull;
+        if (_matches[key] == null) _missedAt[key] = DateTime.now();
         _save();
         return _matches[key];
       } catch (e) {
@@ -483,7 +499,7 @@ class SongLists {
     final searches = terms.split('|');
     final named = words.split(',');
     final found = await Future.wait([
-      for (final s in searches) _few(() => _source.searchPlaylists(s)),
+      for (final s in searches) _searches(() => _source.searchPlaylists(s)),
     ]);
     final ids = {
       for (final f in found)
@@ -563,6 +579,15 @@ class SongLists {
             _matches[e.key as String] =
                 e.value == null ? null : trackFromJson(e.value);
           }
+          // Those saved before their time was kept count from now.
+          final misses = json['misses'] as Map? ?? const {};
+          for (final e in _matches.entries) {
+            if (e.value != null) continue;
+            final at = misses[e.key];
+            _missedAt[e.key] = at is int
+                ? DateTime.fromMillisecondsSinceEpoch(at)
+                : DateTime.now();
+          }
         } catch (e) {
           AppLogger.log('Saved playlists unreadable: $e', name: 'SongLists');
         }
@@ -619,6 +644,11 @@ class SongLists {
           for (final e in found.skip(
               found.length > _maxMatches ? found.length - _maxMatches : 0))
             e.key: e.value == null ? null : trackToJson(e.value!),
+        },
+        'misses': {
+          for (final e in _missedAt.entries)
+            if (_matches.containsKey(e.key) && _matches[e.key] == null)
+              e.key: e.value.millisecondsSinceEpoch,
         },
       }));
     } catch (e) {

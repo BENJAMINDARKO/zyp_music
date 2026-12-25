@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/services/search_gate.dart';
 import '../../core/services/genre_families.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/normalise.dart';
@@ -45,6 +46,9 @@ class _WalkthroughScreenState extends State<WalkthroughScreen> {
   final _search = TextEditingController();
   Timer? _searchSoon;
   List<Artist>? _results;
+
+  /// Why the search had no answer, when YouTube refused it.
+  String? _searchProblem;
   bool _searching = false;
   bool _saving = false;
 
@@ -188,14 +192,18 @@ class _WalkthroughScreenState extends State<WalkthroughScreen> {
     setState(() => _searching = true);
     _searchSoon = Timer(const Duration(milliseconds: 400), () async {
       var found = const <Artist>[];
+      String? problem;
       try {
         found = await context.read<PlaylistProvider>().searchArtists(query);
+      } on SearchLimited catch (e) {
+        problem = '$e';
       } catch (_) {
         // Shown as nothing found, which also says to check the connection.
       }
       if (!mounted || _search.text.trim() != query) return;
       setState(() {
         _results = found.take(12).toList();
+        _searchProblem = problem;
         _searching = false;
       });
     });
@@ -427,11 +435,12 @@ class _WalkthroughScreenState extends State<WalkthroughScreen> {
 
   Widget _searchResults(List<Artist> results) {
     if (results.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 16),
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Text(
-          'No artist found. Check the spelling and your connection.',
-          style: TextStyle(fontSize: 15, color: ZypColors.text2),
+          _searchProblem ??
+              'No artist found. Check the spelling and your connection.',
+          style: const TextStyle(fontSize: 15, color: ZypColors.text2),
         ),
       );
     }

@@ -25,7 +25,6 @@ import 'package:zyp_music/ui/screens/home_screen.dart';
 
 class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override List<Track> regionTopSongs = [];
-  @override List<Track> globalTopSongs = [];
   @override List<Album> featuredAlbums = [];
   @override List<String> regionTopArtists = [];
   @override String get region => 'GH';
@@ -33,10 +32,9 @@ class _MockChartsProvider extends ChangeNotifier implements ChartsProvider {
   @override void setTaste({required Future<List<String>> Function() artists, required Future<List<Track>> Function(List<Track> songs) order, Future<List<Album>> Function()? albums}) {}
   @override void picksChanged() {}
   @override bool isLoadingRegion = false;
-  @override bool isLoadingGlobal = false;
   @override bool isLoadingAlbums = false;
+  @override Future<void> showMoreOfChart() async {}
   @override Future<void> fetchRegionTopSongs({bool forceRefresh = false}) async {}
-  @override Future<void> fetchGlobalTopSongs({bool forceRefresh = false}) async {}
   @override Future<void> fetchFeaturedAlbums({bool forceRefresh = false}) async {}
   @override Future<String?> searchArtistId(String artistName) async => null;
 }
@@ -204,7 +202,6 @@ void main() {
 
     final chartsProvider = _MockChartsProvider();
     chartsProvider.regionTopSongs = _testTracks;
-    chartsProvider.globalTopSongs = _testTracks;
     chartsProvider.featuredAlbums = _testAlbums;
 
     final playlistProvider = _SeededPlaylistProvider();
